@@ -12,7 +12,7 @@ import { ProxyFailed, type ProxyResult } from "@animaquill/media/proxy";
 import { createProject } from "@animaquill/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Emitter } from "../workbench/emitter.ts";
-import type { ProxyJob, ProxyMaker, ProxyRequest } from "./maker.ts";
+import { GraphicsLost, type ProxyJob, type ProxyMaker, type ProxyRequest } from "./maker.ts";
 import { ProxyFiles, type ProxyProject } from "./proxies.ts";
 import { PROXY_FOLDER, partOf, proxyName, type ProxySpec } from "./spec.ts";
 
@@ -612,6 +612,164 @@ describe("making proxies", () => {
     expect(maker.made[0]?.cancelled).toBe(true);
     expect(proxies.getSnapshot().states.size).toBe(0);
     await vi.waitFor(() => expect(inFolder()).toEqual([]));
+  });
+});
+
+describe("a proxy whose graphics card went away on the way", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** One on its way, on a clock of the test. */
+  async function onItsWay() {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const maker = fakeMaker();
+    maker.hold();
+    const project = await setup({ maker });
+    const { proxies, hash } = project;
+    /** Lets what goes on by itself go on, for so long on the clock. */
+    const pass = async (ms: number) => {
+      await vi.advanceTimersByTimeAsync(ms);
+      // The folder and hashing files take turns of their own.
+      for (let turn = 0; turn < 20; turn += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    };
+    await vi.waitFor(() => expect(maker.made).toHaveLength(1));
+    const lose = async (index: number) => {
+      maker.made[index]?.fail(new GraphicsLost());
+      await pass(0);
+    };
+    return { ...project, warn, pass, lose, state: () => stateOf(proxies, hash) };
+  }
+
+  const accelerations = (request: ProxyRequest | undefined) =>
+    request?.encoders.map(({ hardwareAcceleration }) => hardwareAcceleration);
+
+  it("is made anew by itself, on the graphics card, and people see it start over", async () => {
+    const { maker, state, lose, pass, proxies, proxyOnDisk, inFolder, name, warn } =
+      await onItsWay();
+    maker.made[0]?.request.onProgress?.(0.6);
+    expect(state()).toEqual({ kind: "making", percent: 60 });
+    await lose(0);
+    expect(state()).toEqual({ kind: "making", percent: 0 });
+    // The graphics card starts anew as well: right away the next one would often fail too.
+    await pass(900);
+    expect(maker.made).toHaveLength(1);
+    await pass(200);
+    expect(maker.made).toHaveLength(2);
+    expect(accelerations(maker.made[1]?.request)).toEqual(["prefer-hardware", "prefer-software"]);
+    await maker.made[1]?.finish();
+    await proxies.settled();
+    expect(state()).toEqual({ kind: "ready" });
+    expect(proxyOnDisk()).toBe(proxyText(SPEC));
+    expect(inFolder()).toEqual([name]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("has nothing of the one before in its file, also where that was longer", async () => {
+    const { maker, lose, pass, proxies, proxyOnDisk } = await onItsWay();
+    const long = new TextEncoder().encode("黑".repeat(500));
+    await maker.made[0]?.request.write(long, 0);
+    await lose(0);
+    await pass(1100);
+    // What the one before still wanted to write goes nowhere.
+    await maker.made[0]?.request.write(long, 0).catch(() => {});
+    await maker.made[1]?.finish();
+    await proxies.settled();
+    expect(proxyOnDisk()).toBe(proxyText(SPEC));
+  });
+
+  it("fails after three, and the next one people ask for is made on the graphics card", async () => {
+    const { maker, lose, pass, proxies, hash, state, inFolder } = await onItsWay();
+    await lose(0);
+    await pass(1100);
+    await lose(1);
+    await pass(4900);
+    expect(maker.made).toHaveLength(2);
+    await pass(200);
+    expect(maker.made).toHaveLength(3);
+    expect(state()).toEqual({ kind: "making", percent: 0 });
+    await lose(2);
+    await proxies.settled();
+    expect(state()).toEqual({ kind: "failed", reason: "encoder" });
+    expect(inFolder()).toEqual([]);
+    await pass(60_000);
+    expect(maker.made).toHaveLength(3);
+    proxies.make(hash);
+    await pass(0);
+    expect(maker.made).toHaveLength(4);
+    expect(accelerations(maker.made[3]?.request)).toEqual(["prefer-hardware", "prefer-software"]);
+  });
+
+  it("does not start again once people stopped it, while it waits or on the next go", async () => {
+    const { maker, lose, pass, proxies, hash, state, inFolder } = await onItsWay();
+    await lose(0);
+    proxies.stop(hash);
+    await proxies.settled();
+    expect(state()).toEqual({ kind: "stopped" });
+    expect(inFolder()).toEqual([]);
+    await pass(60_000);
+    expect(maker.made).toHaveLength(1);
+    proxies.make(hash);
+    await pass(0);
+    await lose(1);
+    await pass(1100);
+    proxies.stop();
+    await proxies.settled();
+    expect(maker.made[2]?.cancelled).toBe(true);
+    expect(state()).toEqual({ kind: "stopped" });
+    await pass(60_000);
+    expect(maker.made).toHaveLength(3);
+  });
+
+  it.each([
+    ["the project closes", undefined],
+    ["another window writes the folder", { writes: false }],
+  ])("does not start again once %s", async (_, change) => {
+    const { maker, lose, pass, setProject, inFolder } = await onItsWay();
+    await lose(0);
+    setProject(change);
+    await pass(60_000);
+    expect(maker.made).toHaveLength(1);
+    expect(inFolder()).toEqual([]);
+  });
+
+  it("waits with the next go while something plays", async () => {
+    const { maker, lose, pass, play, proxies, state } = await onItsWay();
+    await lose(0);
+    play(true);
+    expect(proxies.getSnapshot().paused).toBe(true);
+    await pass(60_000);
+    expect(maker.made).toHaveLength(1);
+    play(false);
+    await pass(0);
+    expect(maker.made).toHaveLength(2);
+    // And on the next go as on any.
+    play(true);
+    play(false);
+    expect(maker.made[1]?.paused).toEqual([true, false]);
+    await maker.made[1]?.finish();
+    await proxies.settled();
+    expect(state()).toEqual({ kind: "ready" });
+  });
+
+  it("goes on with the processor where its encoder fails afterwards, and only this one", async () => {
+    const { maker, lose, pass, proxies, hash } = await onItsWay();
+    await lose(0);
+    await pass(1100);
+    // As in a browser that leaves the card alone after it went away a few times.
+    maker.made[1]?.fail(new ProxyFailed("encoder", { acceleration: "hardware" }));
+    await pass(0);
+    expect(accelerations(maker.made[2]?.request)).toEqual(["prefer-software"]);
+    await maker.made[2]?.finish();
+    await proxies.settled();
+    await proxies.removeAll();
+    proxies.make(hash);
+    await pass(0);
+    expect(accelerations(maker.made[3]?.request)).toEqual(["prefer-hardware", "prefer-software"]);
   });
 });
 

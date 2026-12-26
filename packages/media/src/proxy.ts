@@ -167,7 +167,10 @@ export function encoderFailure(config: VideoEncoderConfig, cause: unknown): Prox
 }
 
 export interface ProxyControl {
-  /** Stops making it. It rejects with the reason then, and the sink gets nothing more. */
+  /**
+   * Stops making it, also while a codec does not answer. It rejects with the reason then, and the
+   * sink gets nothing more.
+   */
   readonly signal?: AbortSignal;
   /**
    * Resolves once it may go on, before each frame: something that plays needs the decoder more. It
@@ -211,9 +214,27 @@ const WRITE_QUEUE = 16;
 
 const micro = (seconds: number) => Math.round(seconds * 1e6);
 
-/** Until the encoder has room, or failed. It says so with an event, which it may not send then. */
-async function roomIn(encoder: VideoEncoder): Promise<void> {
+/**
+ * Something that is waited for, or the reason of the signal as soon as that says stop: a codec whose
+ * graphics card went away may never answer again.
+ */
+function unlessStopped<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return work;
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    if (signal.aborted) stop();
+    signal.addEventListener("abort", stop, { once: true });
+    void work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
+/**
+ * Until the encoder has room, or failed, or nobody waits any more. It says so with an event, which
+ * it may not send then.
+ */
+async function roomIn(encoder: VideoEncoder, signal: AbortSignal | undefined): Promise<void> {
   while (encoder.encodeQueueSize > ENCODER_QUEUE && encoder.state === "configured") {
+    signal?.throwIfAborted();
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, 50);
       encoder.addEventListener(
@@ -382,14 +403,19 @@ export async function makeProxy(
       mark = now;
     };
     const picked = pickFrames(sampleSink.samples(), shape.fps);
+    /** The next frame, while it is waited for. */
+    let next: Promise<IteratorResult<PickedFrame<VideoSample>, void>> | undefined;
     try {
       for (;;) {
-        let step: IteratorResult<PickedFrame<VideoSample>>;
+        let step: IteratorResult<PickedFrame<VideoSample>, void>;
         mark = performance.now();
         try {
-          step = await picked.next();
+          next = picked.next();
+          step = await unlessStopped(next, signal);
+          next = undefined;
           lap("decodeMs");
         } catch (error) {
+          signal?.throwIfAborted();
           throw new ProxyFailed("read", { cause: error });
         }
         if (step.done) break;
@@ -418,23 +444,30 @@ export async function makeProxy(
         if (key) keys += 1;
         end = timestamp + duration;
         onProgress?.(sourceDuration > 0 ? Math.min(end / sourceDuration, 1) : 0);
-        await roomIn(current);
+        await roomIn(current, signal);
         // The disk keeps up, or what waits for it piles up in memory.
-        if (waiting > WRITE_QUEUE) await writes;
+        if (waiting > WRITE_QUEUE) await unlessStopped(writes, signal);
         lap("encodeMs");
         // Something that plays wants the decoder: this waits, holding on to what it has.
-        if (whenFree) await whenFree();
+        if (whenFree) await unlessStopped(whenFree(), signal);
         lap("pausedMs");
         signal?.throwIfAborted();
       }
     } finally {
-      await picked.return();
+      const over = picked.return();
+      if (!next) await over;
+      else {
+        // The decoder may never give it. If it does, it is for nobody.
+        void next.then((late) => !late.done && late.value.sample.close()).catch(() => {});
+        void over.catch(() => {});
+      }
     }
     if (frames === 0) throw new ProxyFailed("unreadable");
-    await current.flush().catch((error: unknown) => {
+    await unlessStopped(current.flush(), signal).catch((error: unknown) => {
+      signal?.throwIfAborted();
       throw failure ?? encoderFailed(error);
     });
-    await writes;
+    await unlessStopped(writes, signal);
     if (failure) throw failure;
     signal?.throwIfAborted();
     await opened.finish();

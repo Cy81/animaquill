@@ -9,9 +9,13 @@ import { dirname, join } from "node:path";
 import { createProject, writeProject, type NewProject } from "@animaquill/schema";
 import type { Page } from "@playwright/test";
 import {
+  ALL_FORMATS,
+  BufferSource,
   BufferTarget,
   EncodedPacket,
+  EncodedPacketSink,
   EncodedVideoPacketSource,
+  Input,
   Mp4OutputFormat,
   Output,
 } from "mediabunny";
@@ -291,3 +295,89 @@ export const stateIn = (page: Page, hash: string) =>
   }, hash);
 
 export const kindIn = async (page: Page, hash: string) => (await stateIn(page, hash)).kind;
+
+export interface Facts {
+  readonly codec: string | null;
+  readonly width: number;
+  readonly height: number;
+  readonly frames: number;
+  readonly keys: number;
+  readonly duration: number;
+}
+
+/** Reads a file the way a player does, with nothing of the editor. */
+export async function factsOf(file: Buffer): Promise<Facts> {
+  const input = new Input({ source: new BufferSource(file), formats: ALL_FORMATS });
+  const track = await input.getPrimaryVideoTrack();
+  if (!track) throw new Error("No video");
+  const packets = [];
+  for await (const packet of new EncodedPacketSink(track).packets()) packets.push(packet);
+  return {
+    codec: track.codec,
+    width: track.displayWidth,
+    height: track.displayHeight,
+    frames: packets.length,
+    keys: packets.filter(({ type }) => type === "key").length,
+    duration: await track.computeDuration(),
+  };
+}
+
+/** The frame at an index of a video file, decoded in the page: which one it shows, and its colour. */
+export async function decodedFrame(page: Page, file: Buffer, index: number) {
+  const input = new Input({ source: new BufferSource(file), formats: ALL_FORMATS });
+  const track = await input.getPrimaryVideoTrack();
+  if (!track) throw new Error("No video");
+  const config = await track.getDecoderConfig();
+  if (!config) throw new Error("No decoder config");
+  const all = [];
+  for await (const packet of new EncodedPacketSink(track).packets()) all.push(packet);
+  let from = index;
+  while (from > 0 && all[from]?.type !== "key") from -= 1;
+  const chunks = all.slice(from, index + 1).map(({ data, type, timestamp }) => ({
+    data: Buffer.from(data).toString("base64"),
+    key: type === "key",
+    timestamp: Math.round(timestamp * 1e6),
+  }));
+  const description = config.description
+    ? Buffer.from(config.description as Uint8Array).toString("base64")
+    : undefined;
+  const rest = {
+    codec: config.codec,
+    codedWidth: config.codedWidth,
+    codedHeight: config.codedHeight,
+  };
+  return page.evaluate(
+    async ({ config: plain, description: head, chunks: packets, bits }) => {
+      const bytes = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+      const frames: VideoFrame[] = [];
+      const decoder = new VideoDecoder({ output: (frame) => frames.push(frame), error: () => {} });
+      decoder.configure(head === undefined ? plain : { ...plain, description: bytes(head) });
+      for (const { data, key, timestamp } of packets) {
+        decoder.decode(
+          new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp, data: bytes(data) }),
+        );
+      }
+      await decoder.flush();
+      const last = frames.at(-1);
+      if (!last) return { index: -1, green: false };
+      const canvas = new OffscreenCanvas(last.displayWidth, last.displayHeight);
+      const context = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D;
+      context.drawImage(last, 0, 0);
+      for (const frame of frames) frame.close();
+      let shownIndex = 0;
+      for (let bit = 0; bit < bits; bit += 1) {
+        const x = Math.floor(((bit + 0.5) * canvas.width) / bits);
+        const [red = 0] = context.getImageData(x, Math.floor(canvas.height / 2), 1, 1).data;
+        if (red > 128) shownIndex |= 1 << bit;
+      }
+      const [r = 0, g = 0, b = 0] = context.getImageData(
+        canvas.width / 2,
+        canvas.height / 2,
+        1,
+        1,
+      ).data;
+      return { index: shownIndex, green: g > 150 && r < 100 && b < 100 };
+    },
+    { config: rest as VideoDecoderConfig, description, chunks, bits: BITS },
+  );
+}

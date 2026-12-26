@@ -12,10 +12,16 @@ import type { ProjectStore } from "@animaquill/core";
 import type { LocalFolder, LocalGrowingFile } from "@animaquill/host";
 import { FolderError } from "@animaquill/host";
 import { probeMedia } from "@animaquill/media";
-import { ProxyFailed, isProxy, type ProxyFailure, type ProxyTiming } from "@animaquill/media/proxy";
+import {
+  ProxyFailed,
+  isProxy,
+  type ProxyFailure,
+  type ProxyResult,
+  type ProxyTiming,
+} from "@animaquill/media/proxy";
 import { Emitter } from "../workbench/emitter.ts";
 import { ProxyFolder } from "./folder.ts";
-import type { ProxyJob, ProxyMaker } from "./maker.ts";
+import { GraphicsLost, type ProxyJob, type ProxyMaker } from "./maker.ts";
 import {
   RECIPE,
   digestOf,
@@ -135,6 +141,11 @@ export const LOOK_EVERY_MS = 5000;
 const SETTLE_MS = 300;
 /** A failure that may not happen again gets this many more tries by itself. */
 const TRIES = 2;
+/**
+ * How long to wait before the second go at a proxy where the graphics card went away, and before the
+ * third, which is the last: it takes a moment to come back, and what starts before that often fails.
+ */
+const GRAPHICS_WAITS_MS = [1000, 5000];
 /** Of how long it is, a proxy may differ from its video by this much and two of its frames. */
 const LENGTH_SLACK_SECONDS = 0.1;
 
@@ -149,6 +160,8 @@ interface Entry {
   /** The proxy, while it is ready. */
   file: File | undefined;
   failures: number;
+  /** The processor makes this one, see `ProxyFiles.#noHardware` for all of them. */
+  noHardware: boolean;
   /** How making it went, where this window made it. */
   made: ProxyMade | undefined;
 }
@@ -164,6 +177,8 @@ interface Job {
   work: ProxyJob | undefined;
   /** Why it was stopped, by this side: people, another window that writes now, or nothing more. */
   stop: "stopped" | "lost" | "gone" | undefined;
+  /** While it waits for its next go: something it waits for may have changed. */
+  wake: (() => void) | undefined;
 }
 
 interface Opened {
@@ -307,8 +322,7 @@ export class ProxyFiles implements StandIns {
       if (hash !== undefined && entry.hash !== hash) continue;
       const { kind } = entry.state;
       if (open.job?.entry === entry) {
-        open.job.stop = "stopped";
-        open.job.work?.cancel();
+        this.#halt(open.job, "stopped");
       } else if (kind === "waiting" || kind === "failed" || kind === "checking") {
         entry.state = { kind: "stopped" };
       }
@@ -330,6 +344,7 @@ export class ProxyFiles implements StandIns {
     const { kind } = entry.state;
     if (kind !== "none" && kind !== "stopped" && kind !== "failed") return;
     entry.failures = 0;
+    entry.noHardware = false;
     entry.state = { kind: "waiting" };
     this.#changed();
     this.#pump(open);
@@ -476,8 +491,7 @@ export class ProxyFiles implements StandIns {
     if (open.writes !== project.writes) {
       open.writes = project.writes;
       if (!project.writes && open.job) {
-        open.job.stop = "lost";
-        open.job.work?.cancel();
+        this.#halt(open.job, "lost");
       }
       this.#changed();
       if (project.writes) this.#track(open, this.#begin(open));
@@ -542,8 +556,7 @@ export class ProxyFiles implements StandIns {
     open.stop();
     clearTimeout(open.settle);
     if (open.job) {
-      open.job.stop = "gone";
-      open.job.work?.cancel();
+      this.#halt(open.job, "gone");
     }
     if (this.#open === open) this.#open = undefined;
     this.#changed();
@@ -649,6 +662,7 @@ export class ProxyFiles implements StandIns {
         state: { kind: "checking" },
         file: undefined,
         failures: 0,
+        noHardware: false,
         made: undefined,
       };
       open.entries.set(hash, entry);
@@ -675,8 +689,7 @@ export class ProxyFiles implements StandIns {
   /** Stops what is going on with a proxy that is not wanted any more, and forgets it. */
   #drop(open: Opened, entry: Entry): void {
     if (open.job?.entry === entry) {
-      open.job.stop = "gone";
-      open.job.work?.cancel();
+      this.#halt(open.job, "gone");
     }
     open.entries.delete(entry.hash);
     this.#changed();
@@ -745,26 +758,85 @@ export class ProxyFiles implements StandIns {
   }
 
   async #make(open: Opened, entry: Entry): Promise<void> {
-    const job: Job = { entry, work: undefined, stop: undefined };
+    const job: Job = { entry, work: undefined, stop: undefined, wake: undefined };
     open.job = job;
     entry.state = { kind: "making", percent: 0 };
     this.#changed();
-    let growing: LocalGrowingFile | undefined;
-    let whole = false;
+    /** Whether the graphics card went away on a go before this one. */
+    let wasLost = false;
     try {
       const source = await open.file(entry.hash);
       // Nothing to make it of: the file of the video is not there, or not that file any more.
       if (!source) throw new ProxyFailed("read");
+      let result: ProxyResult | undefined;
+      for (let go = 0; !result; go += 1) {
+        try {
+          result = await this.#write(open, job, source);
+        } catch (error) {
+          const wait = GRAPHICS_WAITS_MS[go];
+          if (!(error instanceof GraphicsLost) || job.stop || wait === undefined) throw error;
+          wasLost = true;
+          entry.state = { kind: "making", percent: 0 };
+          this.#changed();
+          await this.#untilNextGo(job, wait);
+        }
+      }
+      const file = await open.place.commit(entry.name).catch(async (error: unknown) => {
+        await open.place.discard(entry.name).catch(() => {});
+        throw error;
+      });
+      entry.file = file;
+      entry.failures = 0;
+      entry.made = result.timing && { seconds: result.sourceDuration, ...result.timing };
+      entry.state = { kind: "ready" };
+    } catch (error) {
+      const reason = failureOf(error);
+      if (job.stop === "stopped") entry.state = { kind: "stopped" };
+      else if (job.stop) entry.state = { kind: "waiting" };
+      else {
+        console.warn("A proxy could not be made", error);
+        // Only where the graphics card is known to have failed at it. After it went away a few
+        // times a browser may leave it alone for a while, which says nothing about its encoder:
+        // then only this proxy goes on without it.
+        if (error instanceof ProxyFailed && error.acceleration === "hardware") {
+          if (wasLost) entry.noHardware = true;
+          else this.#noHardware = true;
+        }
+        entry.failures += 1;
+        const isAgain =
+          !(error instanceof GraphicsLost) && mayPass(reason) && entry.failures < TRIES;
+        entry.state = isAgain ? { kind: "waiting" } : { kind: "failed", reason };
+      }
+    } finally {
+      if (open.job === job) open.job = undefined;
+      this.#changed();
+      // What waited for nothing to be on its way, then the next one.
+      this.#track(open, this.#tidyThenPump(open));
+    }
+  }
+
+  /**
+   * One go at a proxy, in a file of its own, which is whole and checked once this resolves. One that
+   * does not get there leaves nothing: the next go may be shorter, and must not have its end.
+   */
+  async #write(open: Opened, job: Job, source: Blob): Promise<ProxyResult> {
+    const { entry } = job;
+    const stopIfAsked = () => {
       if (job.stop) throw new DOMException("Stopped", "AbortError");
+    };
+    let growing: LocalGrowingFile | undefined;
+    let whole = false;
+    try {
+      stopIfAsked();
       growing = await open.place.start(entry.name);
-      if (job.stop) throw new DOMException("Stopped", "AbortError");
+      stopIfAsked();
       const into = growing;
+      const noHardware = this.#noHardware || entry.noHardware;
       const work = this.#options.maker.make({
         file: source,
         spec: entry.spec,
         encoders: proxyEncoders(entry.spec).filter(
-          ({ hardwareAcceleration }) =>
-            !this.#noHardware || hardwareAcceleration !== "prefer-hardware",
+          ({ hardwareAcceleration }) => !noHardware || hardwareAcceleration !== "prefer-hardware",
         ),
         write: (data, position) => into.write(data, position),
         onProgress: (share) => {
@@ -784,36 +856,39 @@ export class ProxyFiles implements StandIns {
           LENGTH_SLACK_SECONDS + (2 * entry.spec.fps.den) / entry.spec.fps.num &&
         (await this.#check(written, entry.spec));
       if (!isWhole) throw new ProxyFailed("encoder");
-      if (job.stop) throw new DOMException("Stopped", "AbortError");
-      const file = await open.place.commit(entry.name);
-      entry.file = file;
-      entry.failures = 0;
-      entry.made = result.timing && { seconds: result.sourceDuration, ...result.timing };
-      entry.state = { kind: "ready" };
+      stopIfAsked();
+      return result;
     } catch (error) {
       if (!whole) await growing?.abandon().catch(() => {});
       else await open.place.discard(entry.name).catch(() => {});
-      const reason = failureOf(error);
-      if (job.stop === "stopped") entry.state = { kind: "stopped" };
-      else if (job.stop) entry.state = { kind: "waiting" };
-      else {
-        console.warn("A proxy could not be made", error);
-        // Only where the graphics card is known to have failed at it.
-        if (error instanceof ProxyFailed && error.acceleration === "hardware") {
-          this.#noHardware = true;
-        }
-        entry.failures += 1;
-        entry.state =
-          mayPass(reason) && entry.failures < TRIES
-            ? { kind: "waiting" }
-            : { kind: "failed", reason };
-      }
+      throw error;
     } finally {
-      if (open.job === job) open.job = undefined;
-      this.#changed();
-      // What waited for nothing to be on its way, then the next one.
-      this.#track(open, this.#tidyThenPump(open));
+      job.work = undefined;
     }
+  }
+
+  /** So long, and while something plays, or until the proxy is not wanted any more. */
+  async #untilNextGo(job: Job, ms: number): Promise<void> {
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      job.wake = () => {
+        if (!job.stop) return;
+        clearTimeout(timer);
+        resolve();
+      };
+      job.wake();
+    });
+    while (this.#playing && !job.stop) {
+      await new Promise<void>((resolve) => (job.wake = resolve));
+    }
+    job.wake = undefined;
+  }
+
+  /** Stops what is on its way, or waits for its next go. */
+  #halt(job: Job, why: NonNullable<Job["stop"]>): void {
+    job.stop = why;
+    job.work?.cancel();
+    job.wake?.();
   }
 
   #followPlaying(): void {
@@ -823,6 +898,7 @@ export class ProxyFiles implements StandIns {
     const work = this.#open?.job?.work;
     if (playing) work?.pause();
     else work?.resume();
+    this.#open?.job?.wake?.();
     this.#changed();
     const open = this.#open;
     if (open && !playing) this.#pump(open);

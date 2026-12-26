@@ -5,7 +5,7 @@
  */
 import { ProxyFailed } from "@animaquill/media/proxy";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { workerProxyMaker } from "./maker.ts";
+import { GraphicsLost, workerProxyMaker } from "./maker.ts";
 import type { ProxyAnswer, ProxyOrder } from "./proxy-worker.ts";
 
 const SPEC = { width: 960, height: 540, fps: { num: 30, den: 1 } };
@@ -193,6 +193,17 @@ describe("making a proxy in a worker", () => {
       write: async () => {},
     });
     await expect(job.done).rejects.toMatchObject({ reason: "encoder", acceleration: "hardware" });
+  });
+
+  it("says when the graphics card went away, which is no failure of it", async () => {
+    fakeWorker({ fails: "graphics-lost" });
+    const job = workerProxyMaker().make({
+      file: new Blob(["视频"]),
+      spec: SPEC,
+      encoders: [],
+      write: async () => {},
+    });
+    await expect(job.done).rejects.toBeInstanceOf(GraphicsLost);
   });
 
   it("makes none where the browser has no workers", async () => {

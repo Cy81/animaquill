@@ -7,6 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./compositor": "./src/compositor.ts",
+    "./encoding": "./src/encoding.ts",
+    "./graphics-watch": "./src/graphics-watch.ts",
     "./text": "./src/text/layouts.ts",
     "./text-painter": "./src/text/painter.ts",
     "./effects": "./src/effects/built-in.ts",

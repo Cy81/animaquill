@@ -21,9 +21,23 @@ export interface ProxyRequest {
   readonly onProgress?: (share: number) => void;
 }
 
+/**
+ * The graphics card went away while a proxy was made, or the connection to it: what came of it may
+ * be black, and says nothing about the video or the encoder. The next go may well make it.
+ */
+export class GraphicsLost extends Error {
+  override readonly name = "GraphicsLost";
+
+  constructor(options?: { readonly cause?: unknown }) {
+    super("The graphics card went away while a proxy was made", options);
+  }
+}
+
 /** A proxy on its way. */
 export interface ProxyJob {
-  /** Rejects with a `ProxyFailed`, or with an "AbortError" once cancelled. */
+  /**
+   * Rejects with a `ProxyFailed`, with a `GraphicsLost`, or with an "AbortError" once cancelled.
+   */
   readonly done: Promise<ProxyResult>;
   /** Something that plays needs the decoder: making waits, holding on to what it has. */
   pause(): void;
@@ -132,7 +146,12 @@ export function workerProxyMaker({
           job.reject(
             reason === "cancelled"
               ? cancelled()
-              : new ProxyFailed(reason, { cause: message, ...(acceleration && { acceleration }) }),
+              : reason === "graphics-lost"
+                ? new GraphicsLost({ cause: message })
+                : new ProxyFailed(reason, {
+                    cause: message,
+                    ...(acceleration && { acceleration }),
+                  }),
           );
           break;
         }

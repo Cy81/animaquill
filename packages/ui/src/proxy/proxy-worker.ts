@@ -1,8 +1,12 @@
 /**
  * Makes proxies away from the page, see `workerProxyMaker`: decodes, makes smaller, encodes and puts
- * the frames in a file, whose bytes go to the page, which writes them where they belong.
+ * the frames in a file, whose bytes go to the page, which writes them where they belong. Where the
+ * graphics card goes away meanwhile it stops and says so: frames may be black from then on, without
+ * any error, and what the codecs say then is no failure of theirs.
  */
 import { makeProxy, ProxyFailed, type ProxyResult } from "@animaquill/media/proxy";
+import { isCardToBlame } from "@animaquill/render/encoding";
+import { GraphicsWatch } from "@animaquill/render/graphics-watch";
 import type { ProxySpec } from "./spec.ts";
 
 export type ProxyOrder =
@@ -34,7 +38,7 @@ export type ProxyAnswer =
   | {
       readonly kind: "failed";
       readonly job: number;
-      readonly reason: ProxyFailed["reason"] | "cancelled";
+      readonly reason: ProxyFailed["reason"] | "cancelled" | "graphics-lost";
       readonly message: string;
       /** Where the encoder ran, for a failure of it, see `ProxyFailed.acceleration`. */
       readonly acceleration?: "hardware" | "software";
@@ -63,11 +67,22 @@ const answer = (message: ProxyAnswer, transfer: Transferable[] = []) =>
  */
 const ownBytes = (data: Uint8Array): ArrayBuffer => data.slice().buffer;
 
+/** Stops a proxy. Whatever waits goes on, to find out that it is over. */
+function stop(job: Job, reason: unknown): void {
+  job.stopper.abort(reason);
+  job.paused?.resolve();
+  job.paused = undefined;
+  for (const resolve of job.writes.values()) resolve();
+  job.writes.clear();
+}
+
 async function make(order: Extract<ProxyOrder, { kind: "make" }>): Promise<void> {
   const { job: id, file, spec, encoders, frameMs = 0 } = order;
   const job: Job = { stopper: new AbortController(), paused: undefined, writes: new Map() };
   jobs.set(id, job);
   const { signal } = job.stopper;
+  const watch = new GraphicsWatch(() => stop(job, new Error("The graphics card went away")));
+  const isLost = () => watch.isLost();
   let told = 0;
   try {
     const result = await makeProxy(
@@ -101,9 +116,16 @@ async function make(order: Extract<ProxyOrder, { kind: "make" }>): Promise<void>
         },
       },
     );
+    // Right after the last frame as well: nobody else would find out.
+    if (isLost()) throw signal.reason;
     answer({ kind: "done", job: id, result });
   } catch (error) {
-    const reason = signal.aborted
+    const isCancelled = signal.aborted && !isLost();
+    if (!isCancelled && (await isCardToBlame(isLost))) {
+      answer({ kind: "failed", job: id, reason: "graphics-lost", message: String(error) });
+      return;
+    }
+    const reason = isCancelled
       ? "cancelled"
       : error instanceof ProxyFailed
         ? error.reason
@@ -112,6 +134,7 @@ async function make(order: Extract<ProxyOrder, { kind: "make" }>): Promise<void>
     const acceleration = error instanceof ProxyFailed ? error.acceleration : undefined;
     answer({ kind: "failed", job: id, reason, message, ...(acceleration && { acceleration }) });
   } finally {
+    watch.dispose();
     jobs.delete(id);
   }
 }
@@ -143,12 +166,7 @@ addEventListener("message", (event: MessageEvent<ProxyOrder>) => {
       job.paused = undefined;
       break;
     case "cancel":
-      job.stopper.abort(new DOMException("The proxy was not wanted any more", "AbortError"));
-      // Whatever waits goes on, to find out that it is over.
-      job.paused?.resolve();
-      job.paused = undefined;
-      for (const resolve of job.writes.values()) resolve();
-      job.writes.clear();
+      stop(job, new DOMException("The proxy was not wanted any more", "AbortError"));
       break;
   }
 });
