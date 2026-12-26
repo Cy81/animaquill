@@ -1,8 +1,9 @@
 import type { ToCompositor } from "@animaquill/render";
-import { Farewell } from "@animaquill/scene";
+import { Farewell, WATCHDOG_RULES } from "@animaquill/scene";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CompositorProcess } from "./process.ts";
 import { COMPOSITOR_PATIENCE_MS, sendAway } from "./send-away.ts";
+import { COMPOSITOR_RULES } from "./watch.ts";
 
 type Listener = (event: { readonly source: unknown; readonly data: unknown }) => void;
 
@@ -42,6 +43,13 @@ function setup({ canMove = true } = {}) {
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
+describe("how long a compositor may take to leave", () => {
+  it("is longer than a scene that hangs, and leaves time for the next one to say hello", () => {
+    expect(COMPOSITOR_PATIENCE_MS).toBeGreaterThan(WATCHDOG_RULES.limitMs.running);
+    expect(COMPOSITOR_PATIENCE_MS).toBeLessThanOrEqual(COMPOSITOR_RULES.limitMs.hello / 2);
+  });
+});
+
 describe("a compositor that nobody needs any more", () => {
   it("moves out of what goes away, is told to leave, and goes when it did", () => {
     const { all, frame, body, told, gone, say } = setup();
@@ -49,7 +57,7 @@ describe("a compositor that nobody needs any more", () => {
     expect(body.moveBefore).toHaveBeenCalledWith(frame, null);
     expect(frame.style).toMatchObject({ position: "fixed", width: "320px", height: "180px" });
     expect(told.map(({ type }) => type)).toEqual(["leave"]);
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(14_000);
     expect(frame.remove).not.toHaveBeenCalled();
     say({ type: "left", nonce: (told[0] as { nonce: number }).nonce });
     expect(frame.remove).toHaveBeenCalledOnce();

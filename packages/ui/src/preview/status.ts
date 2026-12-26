@@ -5,8 +5,8 @@ import { Emitter } from "../workbench/emitter.ts";
 import type { OpeningRecord } from "./opening-record.ts";
 import { CompositorProcess } from "./process.ts";
 
-/** So many times within a minute the graphics card may go away before the preview stays off. */
-const LOSSES = { most: 5, forgiveAfterMs: 60_000 };
+/** So many times within this long the graphics card may go away before the preview stays off. */
+const LOSSES = { most: 5, withinMs: 60_000 };
 
 /** How long opening scenes one by one waits for the first picture of one before the next. */
 const ONE_AT_MOST_MS = 20_000;
@@ -95,8 +95,8 @@ export class PreviewStatus {
   /** The clips with the scene that opens now, see `openOneByOne`. */
   #opening: readonly string[] = [];
   #strikes = new Strikes(WATCHDOG_RULES.strikes, WATCHDOG_RULES.forgiveAfterMs);
-  /** Counted on their own: no scene is to blame for them. */
-  #losses = new Strikes(LOSSES.most, LOSSES.forgiveAfterMs);
+  /** When the graphics card went away of late. Counted on their own: no scene is to blame. */
+  #losses: readonly number[] = [];
   #snapshot: PreviewSnapshot = {
     compositor: "running",
     generation: 0,
@@ -209,7 +209,6 @@ export class PreviewStatus {
   worked(): void {
     this.#record?.answered();
     this.#strikes.worked(performance.now());
-    this.#losses.worked(performance.now());
     if (this.#snapshot.compositor !== "running") this.#set({ compositor: "running" });
   }
 
@@ -249,7 +248,10 @@ export class PreviewStatus {
    */
   lostGraphics(): void {
     const { generation } = this.#snapshot;
-    if (this.#losses.hung(performance.now())) {
+    const now = performance.now();
+    // By the clock and not by its answers: behind another tab nobody asks it for hours.
+    this.#losses = [...this.#losses.filter((at) => now - at < LOSSES.withinMs), now];
+    if (this.#losses.length < LOSSES.most) {
       this.#set({ generation: generation + 1, scenes: this.#stillOpening });
     } else this.#set({ compositor: "graphics-stopped", scenes: new Map() });
   }
@@ -257,7 +259,7 @@ export class PreviewStatus {
   /** Somebody asked for it, which starts the count over. */
   restart({ runScenes = this.#snapshot.runScenes } = {}): void {
     this.#strikes = new Strikes(WATCHDOG_RULES.strikes, WATCHDOG_RULES.forgiveAfterMs);
-    this.#losses = new Strikes(LOSSES.most, LOSSES.forgiveAfterMs);
+    this.#losses = [];
     const { generation } = this.#snapshot;
     this.#set({ compositor: "running", generation: generation + 1, runScenes, scenes: new Map() });
   }

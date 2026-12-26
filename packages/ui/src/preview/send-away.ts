@@ -3,10 +3,13 @@ import { Farewell, WATCHDOG_RULES } from "@animaquill/scene";
 import type { CompositorProcess } from "./process.ts";
 
 /**
- * How long a compositor has to say that it left. It waits for its scenes first, and each of those
- * has as long as a slow one may take. Past that nothing in there answers, nor sends pictures.
+ * How long a compositor has to say that it left. It waits for its scenes first, and one that is
+ * silent for longer than `running` hangs. Only without a graphics card a picture can take longer than
+ * that, and there none of it is on a card that could be lost. No longer than this, either: one that
+ * hangs keeps the next one in its process from starting, which counts as one that does not come up
+ * when it said nothing for as long as `COMPOSITOR_RULES` has for `hello`.
  */
-export const COMPOSITOR_PATIENCE_MS = WATCHDOG_RULES.slowLimitMs + 5000;
+export const COMPOSITOR_PATIENCE_MS = WATCHDOG_RULES.limitMs.running + 5000;
 
 /**
  * For those that nobody sees. Only a few: each of them is a page with scenes or videos of its own,

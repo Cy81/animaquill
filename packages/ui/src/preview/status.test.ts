@@ -98,13 +98,23 @@ describe("a compositor that lost the graphics card", () => {
     expect(status.getSnapshot()).toMatchObject({ compositor: "running", generation: 6 });
   });
 
-  it("is forgiven once one worked for a minute", () => {
+  it("counts only those of the last minute, also where nothing answers in between", () => {
     const { status } = setup();
-    for (let loss = 1; loss < 5; loss += 1) status.lostGraphics();
-    vi.advanceTimersByTime(60_000);
-    status.worked();
-    status.lostGraphics();
+    // As behind another tab, where nobody asks the compositor whether it is there.
+    for (let loss = 1; loss <= 12; loss += 1) {
+      status.lostGraphics();
+      expect(status.getSnapshot().compositor).toBe("running");
+      vi.advanceTimersByTime(15_000);
+    }
+    // Each of them counts for a minute, whatever came before: four are within one here.
+    for (const pause of [10_000, 10_000]) {
+      vi.advanceTimersByTime(pause);
+      status.lostGraphics();
+    }
     expect(status.getSnapshot().compositor).toBe("running");
+    vi.advanceTimersByTime(1000);
+    status.lostGraphics();
+    expect(status.getSnapshot().compositor).toBe("graphics-stopped");
   });
 });
 
