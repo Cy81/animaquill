@@ -21,6 +21,7 @@ import {
   type SceneStatus,
 } from "@animaquill/render";
 import { memoryCanvas } from "../graphics/memory.ts";
+import { pageGraphics } from "../graphics/page-graphics.ts";
 import { auditionPlan } from "../audition/plan.ts";
 import { Emitter } from "../workbench/emitter.ts";
 
@@ -65,6 +66,11 @@ export const CLIP_PICTURE_TIMING = {
   settleMs: 900,
 } as const;
 
+/**
+ * How often a scene is tried in a row, when the graphics card goes away each time it is drawn. Its
+ * compositor draws it a few times by itself each time already.
+ */
+const MOST_TRIES = 2;
 /** Clips looked at together, to find those that show the same. */
 const BATCH = 6;
 /** Clips that wait at most: the ones that showed last. */
@@ -115,6 +121,8 @@ export interface ClipPicturesOptions {
   readonly shrink?: (file: Blob, height: number) => Promise<ImageBitmap | undefined>;
   /** For tests. */
   readonly decode?: (file: Blob) => Promise<ImageBitmap>;
+  /** For tests: how often the graphics card went away so far. */
+  readonly losses?: () => number;
 }
 
 /**
@@ -278,6 +286,11 @@ export class ClipPictures {
   readonly #made = new Recent();
   /** Scenes that could not be rendered, by `sceneKey`: no clip of them is, until their files change. */
   readonly #failed = new Set<string>();
+  /**
+   * How often the graphics card went away while a scene was drawn for these, by `sceneKey`, since a
+   * picture of it came out last.
+   */
+  readonly #lost = new Map<string, number>();
   /** Scene clips that showed and were not looked at since the project changed last. */
   readonly #waiting = new Map<string, true>();
   readonly #checked = new Set<string>();
@@ -308,6 +321,10 @@ export class ClipPictures {
     this.#options = options;
     this.#store = options.session.store;
     options.session.subscribe(() => this.#followSession());
+  }
+
+  get #losses(): number {
+    return (this.#options.losses ?? (() => pageGraphics.losses))();
   }
 
   /** Hears when there is something new to show. */
@@ -407,6 +424,7 @@ export class ClipPictures {
     this.#made.clear();
     this.#shown.clear();
     this.#failed.clear();
+    this.#lost.clear();
     this.#waiting.clear();
     this.#checked.clear();
     this.#leftOut.clear();
@@ -663,6 +681,7 @@ export class ClipPictures {
     running.compositor = compositor;
     running.scene = sceneOf(layer);
     running.stopped = false;
+    const before = this.#losses;
     try {
       const { image } = await compositor.look({
         cells: sheet.moments.map((at) => ({ seconds: at, marks: [] })),
@@ -679,6 +698,7 @@ export class ClipPictures {
         decoded.close();
         return true;
       }
+      this.#lost.delete(sceneOf(layer));
       this.#made.set(key, { ...strip, image: decoded, gap: SHEET_GAP });
       for (const id of ids) this.#shown.set(id, key);
       this.#emitter.emit();
@@ -692,7 +712,13 @@ export class ClipPictures {
       if (reason === "graphics-lost") {
         // Nothing is wrong with the scene. It is asked for again when it shows the next time, and
         // not right away: the compositor tried a few times by itself.
-        for (const id of ids) this.#checked.delete(id);
+        // One that takes the card down each time ends, though. That it went meanwhile is what
+        // counts: while the browser holds WebGL back after a loss, trying fails the same way.
+        const scene = sceneOf(layer);
+        const times = (this.#lost.get(scene) ?? 0) + (this.#losses > before ? 1 : 0);
+        this.#lost.set(scene, times);
+        if (times >= MOST_TRIES) this.#failed.add(scene);
+        else for (const id of ids) this.#checked.delete(id);
         return true;
       }
       this.#failed.add(sceneOf(layer));

@@ -76,9 +76,11 @@ it("tells of each loss, and is unsure for three minutes after it", () => {
   const lost = vi.fn();
   graphics.onLost(lost);
   expect(graphics.isUnsure).toBe(false);
+  expect(graphics.losses).toBe(0);
   lose();
   lose();
   expect(lost).toHaveBeenCalledTimes(2);
+  expect(graphics.losses).toBe(2);
   expect(graphics.isUnsure).toBe(true);
   expect(graphics.forSetup()).toEqual({ isCardUnsure: true });
   pass(3 * 60_000);

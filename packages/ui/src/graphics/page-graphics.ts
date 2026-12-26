@@ -60,6 +60,11 @@ export class PageGraphics {
     return this.#now - this.#lostAt < UNSURE_MS;
   }
 
+  /** How often it went so far, as of right now: for whoever has to know whether it did meanwhile. */
+  get losses(): number {
+    return this.#look();
+  }
+
   /** What a compositor that starts now has to know of it, as a part of its setup. */
   forSetup(): Pick<SceneSetup, "isCardUnsure"> {
     return this.isUnsure ? { isCardUnsure: true } : {};

@@ -101,6 +101,9 @@ function setup(store: ProjectStore, files = new Map<string, Blob>()) {
     fail: new Set<string>(),
     /** The graphics card goes away each time. */
     lose: new Set<string>(),
+    /** The browser holds WebGL back after a loss, which looks the same from here. */
+    held: new Set<string>(),
+    losses: 0,
     hang: new Set<string>(),
     noOrigin: false,
     skip: [] as readonly string[],
@@ -126,7 +129,9 @@ function setup(store: ProjectStore, files = new Map<string, Blob>()) {
           const at = spec.cells[0]?.seconds ?? 0;
           const layer = plan.layers.find(({ start, end }) => start <= at && at < end);
           if (layer && state.fail.has(layer.id)) throw new Error("broken");
-          if (layer && state.lose.has(layer.id)) throw new StillFailed({ reason: "graphics-lost" });
+          if (layer && state.lose.has(layer.id)) state.losses += 1;
+          if (layer && (state.lose.has(layer.id) || state.held.has(layer.id)))
+            throw new StillFailed({ reason: "graphics-lost" });
           if (layer && state.hang.has(layer.id)) {
             hung();
             throw new StillFailed({
@@ -146,6 +151,7 @@ function setup(store: ProjectStore, files = new Map<string, Blob>()) {
     starting: (scene) => starting.push(scene),
     shrink: async () => pictureOf("image"),
     decode: async (file) => pictureOf(await file.text()),
+    losses: () => state.losses,
   });
   return { pictures, state, starting, plans, looks, files, session, listeners, disposed };
 }
@@ -369,6 +375,59 @@ describe("the pictures of scenes", () => {
     await wait();
     expect(looks).toHaveLength(3);
     expect(ask()).toEqual([true, true]);
+  });
+
+  it("end for a scene that takes the graphics card down each time, until another project", async () => {
+    const store = projectWithScenes(1);
+    const { pictures, state, looks, session, listeners } = setup(store);
+    state.lose.add("c0");
+    const ask = async (rounds: number) => {
+      for (let round = 0; round < rounds; round++) {
+        pictures.stripOf(clipOf(store, "c0"));
+        await wait();
+      }
+    };
+    await ask(5);
+    expect(looks).toHaveLength(2);
+    session.store = undefined;
+    for (const listener of listeners) listener();
+    session.store = store;
+    for (const listener of listeners) listener();
+    await ask(5);
+    expect(looks).toHaveLength(4);
+  });
+
+  it("start counting over once a picture of the scene came out", async () => {
+    const store = projectWithScenes(1);
+    const { pictures, state, looks } = setup(store);
+    // Two clips that show other parts of it, and each time it comes out the second time.
+    for (const id of addPieces(store, 2)) {
+      state.lose.add(id);
+      pictures.stripOf(clipOf(store, id));
+      await wait();
+      state.lose.clear();
+      expect(pictures.stripOf(clipOf(store, id))).toBeUndefined();
+      await wait();
+      expect(pictures.stripOf(clipOf(store, id))).toBeDefined();
+    }
+    expect(looks).toHaveLength(4);
+  });
+
+  it("are not given up on while the browser holds WebGL back, however often they are asked for", async () => {
+    const store = projectWithScenes(1);
+    const { pictures, state, looks } = setup(store);
+    // It went before that, because of something else.
+    state.losses = 2;
+    state.held.add("c0");
+    for (let round = 0; round < 5; round++) {
+      expect(pictures.stripOf(clipOf(store, "c0"))).toBeUndefined();
+      await wait();
+    }
+    expect(looks).toHaveLength(5);
+    state.held.clear();
+    pictures.stripOf(clipOf(store, "c0"));
+    await wait();
+    expect(pictures.stripOf(clipOf(store, "c0"))).toBeDefined();
   });
 
   it("stop for good once a scene hung, but for what this browser kept", async () => {
