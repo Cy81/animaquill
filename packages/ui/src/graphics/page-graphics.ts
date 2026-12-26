@@ -50,6 +50,11 @@ export class PageGraphics {
     return this.#emitter.subscribe(listener);
   }
 
+  /** Begins to look, so that it is known from now on when the card goes, whoever asks later. */
+  watch(): void {
+    this.#look();
+  }
+
   /** Whether it went a short while ago, so that what is not there may just not be there yet. */
   get isUnsure(): boolean {
     return this.#now - this.#lostAt < UNSURE_MS;

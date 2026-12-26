@@ -2243,6 +2243,7 @@ export class Workbench {
   #withoutScenes = false;
 
   async #beforeOpen(key: string): Promise<void> {
+    pageGraphics.watch();
     await this.preview.opening(key, { runScenes: !this.#withoutScenes });
   }
 

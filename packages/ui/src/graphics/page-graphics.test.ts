@@ -83,3 +83,16 @@ it("tells of each loss, and is unsure for three minutes after it", () => {
   pass(3 * 60_000);
   expect(graphics.isUnsure).toBe(false);
 });
+
+it("knows of a loss before anybody asked for anything, once it watches", () => {
+  const { graphics, watches, lose, pass } = setup();
+  lose();
+  expect(graphics.isUnsure).toBe(false);
+  graphics.watch();
+  graphics.watch();
+  expect(watches).toHaveLength(1);
+  lose();
+  expect(graphics.isUnsure).toBe(true);
+  pass(3 * 60_000);
+  expect(graphics.isUnsure).toBe(false);
+});

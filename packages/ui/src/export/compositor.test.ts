@@ -14,6 +14,7 @@ import {
   ownGlimpse,
   WindowClosed,
 } from "./compositor.ts";
+import { pageGraphics } from "../graphics/page-graphics.ts";
 import { fakeDocument, isQuestion, type FakePage } from "./compositor-support.ts";
 import { earsFor } from "./scene-troubles.ts";
 
@@ -652,6 +653,37 @@ describe("an export compositor whose graphics card goes away", () => {
       retired: ["https://scene.example"],
     });
     compositor.dispose();
+  });
+
+  it("does not say that graphics are turned off while the browser holds them back", async () => {
+    const unsure = vi.spyOn(pageGraphics, "isUnsure", "get");
+    try {
+      const { compositor, pages } = opened();
+      const failure = { reason: "graphics" } as const;
+      const ask = async () => {
+        const asked = [
+          compositor.still(1),
+          compositor.look({ cells: [], columns: 1, texts: false }),
+          compositor.glimpse(1),
+        ].map((one) => one.catch((error: unknown) => error as StillFailed));
+        await settle();
+        const [still, look, glimpse] = questionsOf(pages[0]).slice(-3);
+        pages[0]?.say({ type: "still", request: still?.request ?? 0, failure });
+        pages[0]?.say({ type: "look", request: look?.request ?? 0, cell: 2, failure });
+        pages[0]?.say({ type: "encode-answer", request: glimpse?.request ?? 0, failure });
+        return Promise.all(asked);
+      };
+      unsure.mockReturnValue(true);
+      const lately = (await ask()) as (StillFailed & { cell?: number })[];
+      expect(lately.map((error) => error.failure.reason)).toEqual(Array(3).fill("graphics-lost"));
+      expect(lately[1]?.cell).toBe(2);
+      unsure.mockReturnValue(false);
+      const usual = (await ask()) as StillFailed[];
+      expect(usual.map((error) => error.failure.reason)).toEqual(Array(3).fill("graphics"));
+      compositor.dispose();
+    } finally {
+      unsure.mockRestore();
+    }
   });
 
   it("still takes a page that loads again by itself for one that forgot everything", async () => {

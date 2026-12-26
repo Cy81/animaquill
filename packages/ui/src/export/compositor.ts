@@ -100,6 +100,22 @@ interface OpenPage {
 const stoppedAnswering = () => new StillFailed({ reason: "compositor" });
 const graphicsLost = () => new StillFailed({ reason: "graphics-lost" });
 
+/**
+ * For a while after the graphics card went away, a browser may give no WebGL to any page. A new
+ * compositor cannot tell that from a browser that has it turned off, and says so. This page knows:
+ * people should try again then, and not go looking through their settings.
+ */
+async function withoutBlame<Answer>(asked: Promise<Answer>): Promise<Answer> {
+  try {
+    return await asked;
+  } catch (error) {
+    const isMissing = error instanceof StillFailed && error.failure.reason === "graphics";
+    if (!isMissing || !pageGraphics.isUnsure) throw error;
+    // With which moment of a look it was.
+    throw Object.assign(graphicsLost(), { cell: (error as { cell?: number }).cell });
+  }
+}
+
 /** The window the compositor was in has been closed, and it went with it. */
 export class WindowClosed extends Error {
   constructor() {
@@ -299,9 +315,11 @@ export class ExportCompositor {
    * when the graphics card goes away, see `inMemory`.
    */
   async still(seconds: number): Promise<ImageBitmap> {
-    return pageGraphics.intact(
-      async () => inMemory(await this.#ask<ImageBitmap>({ type: "still", seconds })),
-      (lost) => lost.close(),
+    return withoutBlame(
+      pageGraphics.intact(
+        async () => inMemory(await this.#ask<ImageBitmap>({ type: "still", seconds })),
+        (lost) => lost.close(),
+      ),
     );
   }
 
@@ -310,7 +328,7 @@ export class ExportCompositor {
    * `StillFailed` when a moment of it has no picture, with which moment as `cell`.
    */
   async look(spec: LookSpec): Promise<LookResult> {
-    return this.#ask<LookResult>({ type: "look", ...spec });
+    return withoutBlame(this.#ask<LookResult>({ type: "look", ...spec }));
   }
 
   /**
@@ -335,7 +353,7 @@ export class ExportCompositor {
 
   /** What a moment looks like, small, see `Glimpse` of the core. Rejects like `still`. */
   async glimpse(seconds: number): Promise<GlimpseAnswer | undefined> {
-    return this.#ask<GlimpseAnswer | undefined>({ type: "glimpse", seconds });
+    return withoutBlame(this.#ask<GlimpseAnswer | undefined>({ type: "glimpse", seconds }));
   }
 
   /**
