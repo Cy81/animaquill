@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../../code/look.css" />
+    <style>
+      #stage {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        display: block;
+      }
+      #shell {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+      }
+      /* 时间码在这一层里，挪它就是挪这一层 */
+      #slip {
+        position: absolute;
+        inset: 0;
+        transform-origin: 0 0;
+      }
+      svg {
+        position: absolute;
+        left: 0;
+        top: 0;
+        overflow: visible;
+      }
+      /* 倒着放的画面压暗，只有播放头照到的那一道是亮的；时间码后面再垫深一点 */
+      #shade {
+        position: absolute;
+        inset: 0;
+      }
+      #scrim {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 460px;
+        background: linear-gradient(
+          180deg,
+          #080808c8 0%,
+          #080808c0 46%,
+          #08080870 72%,
+          #08080800 100%
+        );
+      }
+      /* 快停下时盖住第一帧顶上的那行抬头 */
+      #hood {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 560px;
+        background: linear-gradient(180deg, #080808 0%, #080808 78%, #08080800 100%);
+        opacity: 0;
+      }
+      #code {
+        position: absolute;
+        left: 0;
+        top: 0;
+        transform-origin: 0 0;
+        font-family: "AQ B612", "Noto Sans SC", sans-serif;
+        font-weight: 700;
+        color: #ff6a45;
+        white-space: nowrap;
+      }
+      .cell {
+        position: absolute;
+        top: 0;
+        text-align: center;
+        white-space: pre;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage" data-aq-layer="back" width="1080" height="1920"></canvas>
+    <div id="shell">
+      <div id="shade"></div>
+      <div id="hood"></div>
+      <div id="scrim"></div>
+      <svg id="back" width="1080" height="1920"></svg>
+      <div id="slip"><div id="code"></div></div>
+    </div>
+    <svg id="front" width="1080" height="1920"></svg>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

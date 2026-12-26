@@ -1,0 +1,32 @@
+{
+  "name": "就这版，发！（风暴拼成标）",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "上一个镜头的最后一帧退进预览，镜头翻下去贴着时间轴，播放头扫过整条片子；片段一格一格拔起来，汇成一场画面的风暴；风暴急停，卷成漩涡，咬合成标；标朝镜头冲过来，第 3 秒起是品牌定版：名字、两屏大字、网址，收成一张海报。定版里的字在 code/brand.js 开头。",
+  "params": [
+    {
+      "id": "word1",
+      "name": "第一行大字",
+      "type": "text",
+      "default": "你正在看的"
+    },
+    {
+      "id": "word2",
+      "name": "第二行大字",
+      "type": "text",
+      "default": "就是这版"
+    },
+    {
+      "id": "accent",
+      "name": "绿色的字",
+      "type": "text",
+      "default": "这版"
+    },
+    {
+      "id": "byline",
+      "name": "署名",
+      "type": "text",
+      "default": "用 AnimaQuill 做的"
+    }
+  ]
+}

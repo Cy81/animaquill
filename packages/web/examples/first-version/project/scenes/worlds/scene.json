@@ -1,0 +1,28 @@
+{
+  "name": "一个圆，十六个世界",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "圆形匹配剪辑：正中的圆一直按同一个速度转，周围的世界跟着鼓点换。前四拍是四件能拿它做的事，每拍一个大字砸在圆下面，写四个词，用空格隔开；后面越换越快，最后圆在黑里收成一个点。圆和大字都能单独挪。",
+  "params": [
+    {
+      "id": "labels",
+      "name": "前四拍的大字（用空格隔开）",
+      "type": "text",
+      "default": "讲知识 推新品 做片头 发新歌"
+    },
+    {
+      "id": "record",
+      "name": "唱片上的小字",
+      "type": "text",
+      "default": "ANIMAQUILL RECORDS"
+    },
+    {
+      "id": "turn",
+      "name": "圆转一圈几秒",
+      "type": "number",
+      "default": 1.5,
+      "min": 0.5,
+      "max": 6
+    }
+  ]
+}

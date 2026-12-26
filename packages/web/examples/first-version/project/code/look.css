@@ -1,0 +1,18 @@
+/* 每个镜头的网页都用它：画面 1080 × 1920，字的字体。颜色写在各个镜头和 code/ 里：白是人，荧光绿 #c8e98c 是 AI，朱红 #ff6a45 是播放头和时间码。 */
+:root {
+  --sans: "Noto Sans SC", sans-serif;
+  --num: "AQ B612", "Noto Sans SC", sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}

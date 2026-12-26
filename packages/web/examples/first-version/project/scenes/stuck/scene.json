@@ -1,0 +1,44 @@
+{
+  "name": "三秒到了，划不走",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "“3秒到了”砸在荧光绿的纸上，手指往上推，整页只动了一点就顶死，绷着抖；手指一松，整页弹回来，“划不走”三个大字砸满屏，下面盖上荧光绿的勾。镜头钻进去，背景是这个场景自己的源代码在滚，前面写着“没有一帧是拍的”；一道光扫过，代码变成一层一层的山，“全是AI写的”整句砸下来，最后整幅卷进正中，长成一个圆。",
+  "params": [
+    {
+      "id": "time_top",
+      "name": "第一行大字",
+      "type": "text",
+      "default": "3秒"
+    },
+    {
+      "id": "time_bottom",
+      "name": "第二行大字",
+      "type": "text",
+      "default": "到了"
+    },
+    {
+      "id": "hold",
+      "name": "勾上面的字",
+      "type": "text",
+      "default": "划不走"
+    },
+    {
+      "id": "real",
+      "name": "代码前的字（用 / 换行）",
+      "type": "text",
+      "default": "没有/一帧/是拍的"
+    },
+    {
+      "id": "written",
+      "name": "画面里的字（用 / 换行）",
+      "type": "text",
+      "default": "全是/AI写的"
+    },
+    {
+      "id": "written_mark",
+      "name": "标绿的字",
+      "type": "text",
+      "default": "AI"
+    }
+  ]
+}

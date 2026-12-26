@@ -1,0 +1,19 @@
+{
+  "name": "还能改吗？（句号是太阳）",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "把海报上的句号拎起来，它就成了太阳：白纸躺成平原，字立成石碑，一伸手天光就跟着走；改一个数，上万只鸟；你和 AI 一人一行，点亮夜里的城，再摘一颗星放回句号的位置。拖太阳，光、影子、关键帧线和光标都跟着它。海报上的字写在 code/poster.js 开头的表里。",
+  "params": [
+    { "id": "say1", "name": "第一句", "type": "text", "default": "每个字" },
+    { "id": "say2", "name": "第二句", "type": "text", "default": "每一帧" },
+    { "id": "say3", "name": "第三句", "type": "text", "default": "每个细节" },
+    { "id": "say4", "name": "第四句", "type": "text", "default": "都能改" },
+    { "id": "dawn", "name": "早上的牌子", "type": "text", "default": "清晨" },
+    { "id": "noon", "name": "中午的牌子", "type": "text", "default": "正午" },
+    { "id": "dusk", "name": "傍晚的牌子", "type": "text", "default": "黄昏" },
+    { "id": "bird", "name": "数字前面的字", "type": "text", "default": "鸟" },
+    { "id": "unit", "name": "数字后面的字", "type": "text", "default": "只" },
+    { "id": "you", "name": "白光标的名字", "type": "text", "default": "你" },
+    { "id": "ai", "name": "绿光标的名字", "type": "text", "default": "AI" }
+  ]
+}

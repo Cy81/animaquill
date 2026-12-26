@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../../code/look.css" />
+    <style>
+      body {
+        background: #171717;
+        position: relative;
+      }
+      /* 天、平原、石碑、太阳、鸟 */
+      #world {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        display: block;
+      }
+      /* 平着的海报；盖在最上面的大字、数值条、光标 */
+      .paper,
+      .front {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+      }
+      /* 纸色一直铺到画面外，海报挪开了也不露底 */
+      .paper {
+        background: #f4f4f2;
+      }
+      /* 不显示，只为了让编辑器知道要用哪几种字体 */
+      .faces {
+        position: absolute;
+        left: -999px;
+        top: 0;
+        visibility: hidden;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="world" data-aq-layer="back" width="1080" height="1920"></canvas>
+    <div class="paper"></div>
+    <div class="front"></div>
+    <div class="faces">
+      <span style="font: 900 20px &quot;Noto Sans SC&quot;"
+        >让 AI 做视频，你随时接手能改。鸟只每个字一帧细节都清晨正午黄昏</span
+      >
+      <span style="font: 800 20px &quot;Noto Sans SC&quot;">AnimaQuill 开源免费 1.0 你 AI</span>
+      <span style="font: 500 20px &quot;Noto Sans SC&quot;"
+        >AI 视频编辑器 2026 第一版 电脑浏览器打开就用 片长 秒 abcdefghijklmnopqrstuvwxyz.</span
+      >
+      <span style="font: 700 20px &quot;AQ B612&quot;">0123456789</span>
+    </div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

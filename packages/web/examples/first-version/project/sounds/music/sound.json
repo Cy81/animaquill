@@ -1,0 +1,9 @@
+{
+  "name": "宣传片配乐",
+  "entry": "music.js",
+  "runtime": 1,
+  "params": [
+    { "id": "duration", "name": "时长", "type": "number", "default": 33, "min": 1, "max": 33 },
+    { "id": "seed", "name": "种子", "type": "number", "default": 1 }
+  ]
+}

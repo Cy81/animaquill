@@ -49,7 +49,7 @@ npx animaquill
   </tr>
 </table>
 
-The start page has five examples: four hand-drawn animated shorts, and a film on why the sky is blue. Open one, take it apart and change it: in the hand-drawn ones you can drag the characters, change their faces, and rewrite what is on a phone or a blackboard. The first version of “天空为什么是蓝的” (why the sky is blue) was made by AI in AnimaQuill, from one message.
+The start page has six examples: four hand-drawn animated shorts, the promo of AnimaQuill itself, and a film on why the sky is blue. Open one, take it apart and change it: in the hand-drawn ones you can drag the characters, change their faces, and rewrite what is on a phone or a blackboard; in the promo, “还是用第一版吧” (let's go with the first version), pictures, music and sound effects are all code, and every big line can be dragged and rewritten. The first version of “天空为什么是蓝的” (why the sky is blue) was made by AI in AnimaQuill, from one message.
 
 ## Connect Claude Code or Codex
 

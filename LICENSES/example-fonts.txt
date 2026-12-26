@@ -11,6 +11,9 @@ Open Font License 1.1:
 
 Copyright 2018 The LongCang Project Authors (https://github.com/googlefonts/longcang)
 
+B612 (b612-latin-*.woff2), the same files as the editor's own, under the SIL Open Font License 1.1:
+see b612.txt.
+
 Permanent Marker (permanent-marker.woff2), packed as WOFF2, under the Apache License 2.0:
 
 Copyright (c) 2010 by Font Diner, Inc. All rights reserved.

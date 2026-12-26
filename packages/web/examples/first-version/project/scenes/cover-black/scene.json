@@ -1,0 +1,12 @@
+{
+  "name": "封面：五彩斑斓的黑",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "竖屏封面，一张静止的画。输入框里打着“五彩斑斓的”，最后一个字“黑”是一整块黑色的液态金属：面是黑的，一道光斜着劈过全字，从金到品红、紫、蓝、青。大字换成别的、写好几个字也能排成一块。",
+  "params": [
+    { "id": "ask", "name": "输入框里的字", "type": "text", "default": "五彩斑斓的" },
+    { "id": "words", "name": "大字", "type": "text", "default": "黑" },
+    { "id": "color", "name": "虹彩浓度", "type": "number", "default": 1, "min": 0, "max": 1.6 },
+    { "id": "light", "name": "灯光亮度", "type": "number", "default": 1, "min": 0.3, "max": 2 }
+  ]
+}

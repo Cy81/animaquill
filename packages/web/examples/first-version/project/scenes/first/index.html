@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../../code/look.css" />
+    <style>
+      body {
+        background: #0b0b0b;
+      }
+      #stage {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        display: block;
+      }
+      #still,
+      #slip {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+      }
+      #still {
+        overflow: hidden;
+      }
+      #slip {
+        transform-origin: 0 0;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage" data-aq-layer="back" width="1080" height="1920"></canvas>
+    <div id="still"><div id="slip"></div></div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

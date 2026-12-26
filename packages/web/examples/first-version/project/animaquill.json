@@ -1,0 +1,50 @@
+{
+  "formatVersion": 1,
+  "id": "example-first-version",
+  "name": "还是用第一版吧",
+  "description": "AnimaQuill 自己的宣传片，竖屏 33 秒，首尾相接：甲方一句话，片子就做出来了；然后节奏再快点、要震撼、要五彩斑斓的黑、LOGO 再大一点……最后还是用第一版。画面、配乐、音效全是代码。",
+  "languages": [
+    {
+      "id": "zh-CN",
+      "name": "中文"
+    }
+  ],
+  "formats": [
+    {
+      "id": "vertical",
+      "name": "竖屏",
+      "width": 1080,
+      "height": 1920,
+      "fps": "60",
+      "safeArea": {
+        "top": 0.115,
+        "right": 0.078,
+        "bottom": 0.198,
+        "left": 0.078
+      }
+    }
+  ],
+  "timelines": ["main", "cover"],
+  "cover": {
+    "timeline": "cover",
+    "time": "0"
+  },
+  "credits": [
+    {
+      "role": "画面",
+      "name": "代码画的，在 scenes/ 和 code/"
+    },
+    {
+      "role": "配乐",
+      "name": "代码写的，在 sounds/music/"
+    },
+    {
+      "role": "音效",
+      "name": "代码写的，在 sounds/sfx/"
+    },
+    {
+      "role": "数字和英文字体",
+      "name": "B612，The B612 Project Authors（OFL 1.1）"
+    }
+  ]
+}

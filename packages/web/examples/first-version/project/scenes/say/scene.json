@@ -1,0 +1,7 @@
+{
+  "name": "甲方的话",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [],
+  "description": "盖在所有镜头上面的对话条，底是透明的。从全片 5.0625 秒放到 30 秒。每一句都在强拍上回车，字飞到上面变成气泡；说的是什么写在 code/story.js。"
+}

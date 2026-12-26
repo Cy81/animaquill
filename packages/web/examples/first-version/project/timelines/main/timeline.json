@@ -1,0 +1,6161 @@
+{
+  "name": "正片",
+  "background": "#171717",
+  "sections": [
+    {
+      "id": "sec_hook",
+      "name": "钩子",
+      "duration": "3"
+    },
+    {
+      "id": "sec_turn",
+      "name": "三秒到了",
+      "duration": "3"
+    },
+    {
+      "id": "sec_client",
+      "name": "甲方的要求",
+      "duration": "12"
+    },
+    {
+      "id": "sec_edit",
+      "name": "还能改",
+      "duration": "6"
+    },
+    {
+      "id": "sec_final",
+      "name": "交片",
+      "duration": "6"
+    },
+    {
+      "id": "sec_loop",
+      "name": "还是用第一版吧",
+      "duration": "3"
+    }
+  ],
+  "markers": [
+    {
+      "id": "m_swipe",
+      "time": "0.9375",
+      "name": "假装被划走"
+    },
+    {
+      "id": "m_send",
+      "time": "1.5",
+      "name": "发送"
+    },
+    {
+      "id": "m_drop",
+      "time": "3",
+      "name": "3 秒到了"
+    },
+    {
+      "id": "m_stuck",
+      "time": "3.9375",
+      "name": "划不走"
+    },
+    {
+      "id": "m_fast",
+      "time": "6",
+      "name": "节奏再快点"
+    },
+    {
+      "id": "m_epic",
+      "time": "9",
+      "name": "要震撼"
+    },
+    {
+      "id": "m_black",
+      "time": "12",
+      "name": "五彩斑斓的黑"
+    },
+    {
+      "id": "m_logo",
+      "time": "15",
+      "name": "LOGO 再大一点"
+    },
+    {
+      "id": "m_edit",
+      "time": "18",
+      "name": "还能改吗"
+    },
+    {
+      "id": "m_final",
+      "time": "24",
+      "name": "就这版"
+    },
+    {
+      "id": "m_brand",
+      "time": "27",
+      "name": "定版"
+    },
+    {
+      "id": "m_first",
+      "time": "30",
+      "name": "还是用第一版吧"
+    },
+    {
+      "id": "m_rewind",
+      "time": "31.5",
+      "name": "倒带"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "track_picture",
+      "name": "画面",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "c_open",
+          "name": "一句话",
+          "start": "0",
+          "duration": "3",
+          "source": {
+            "kind": "scene",
+            "scene": "open"
+          }
+        },
+        {
+          "id": "c_three",
+          "name": "三秒到了",
+          "start": "3",
+          "duration": "3",
+          "source": {
+            "kind": "scene",
+            "scene": "stuck"
+          }
+        },
+        {
+          "id": "c_fast",
+          "name": "一个圆，十六个世界",
+          "start": "6",
+          "duration": "3",
+          "source": {
+            "kind": "scene",
+            "scene": "worlds"
+          }
+        },
+        {
+          "id": "c_epic",
+          "name": "时间轴之城",
+          "start": "9",
+          "duration": "3",
+          "source": {
+            "kind": "scene",
+            "scene": "city"
+          }
+        },
+        {
+          "id": "c_black",
+          "name": "五彩斑斓的黑",
+          "start": "12",
+          "duration": "3",
+          "source": {
+            "kind": "scene",
+            "scene": "black"
+          }
+        },
+        {
+          "id": "c_logo",
+          "name": "LOGO 再大一点",
+          "start": "15",
+          "duration": "3",
+          "source": {
+            "kind": "scene",
+            "scene": "logo"
+          }
+        },
+        {
+          "id": "c_edit",
+          "name": "都能改",
+          "start": "18",
+          "duration": "6",
+          "source": {
+            "kind": "scene",
+            "scene": "edit"
+          }
+        },
+        {
+          "id": "c_final",
+          "name": "交片",
+          "start": "24",
+          "duration": "6",
+          "source": {
+            "kind": "scene",
+            "scene": "deliver"
+          }
+        },
+        {
+          "id": "c_first",
+          "name": "还是用第一版吧",
+          "start": "30",
+          "duration": "1.5",
+          "source": {
+            "kind": "scene",
+            "scene": "first"
+          }
+        },
+        {
+          "id": "r_final",
+          "name": "倒带：交片",
+          "start": "31.5",
+          "duration": "0.35",
+          "source": {
+            "kind": "scene",
+            "scene": "deliver"
+          },
+          "time": {
+            "speed": 17.142857,
+            "reverse": true,
+            "zero": "6"
+          }
+        },
+        {
+          "id": "r_edit",
+          "name": "倒带：都能改",
+          "start": "31.85",
+          "duration": "0.25",
+          "source": {
+            "kind": "scene",
+            "scene": "edit"
+          },
+          "time": {
+            "speed": 23.52,
+            "reverse": true,
+            "zero": "6"
+          }
+        },
+        {
+          "id": "r_logo",
+          "name": "倒带：LOGO 再大一点",
+          "start": "32.1",
+          "duration": "0.15",
+          "source": {
+            "kind": "scene",
+            "scene": "logo"
+          },
+          "time": {
+            "speed": 19.066667,
+            "reverse": true,
+            "zero": "2.86"
+          }
+        },
+        {
+          "id": "r_black",
+          "name": "倒带：五彩斑斓的黑",
+          "start": "32.25",
+          "duration": "7/60",
+          "source": {
+            "kind": "scene",
+            "scene": "black"
+          },
+          "time": {
+            "speed": 24,
+            "reverse": true,
+            "zero": "2.96"
+          }
+        },
+        {
+          "id": "r_epic",
+          "name": "倒带：时间轴之城",
+          "start": "971/30",
+          "duration": "0.1",
+          "source": {
+            "kind": "scene",
+            "scene": "city"
+          },
+          "time": {
+            "speed": 27.4,
+            "reverse": true,
+            "zero": "2.88"
+          }
+        },
+        {
+          "id": "r_fast",
+          "name": "倒带：一个圆，十六个世界",
+          "start": "487/15",
+          "duration": "1/12",
+          "source": {
+            "kind": "scene",
+            "scene": "worlds"
+          },
+          "time": {
+            "speed": 34.32,
+            "reverse": true,
+            "zero": "2.86"
+          }
+        },
+        {
+          "id": "r_three",
+          "name": "倒带：三秒到了",
+          "start": "32.55",
+          "duration": "1/12",
+          "source": {
+            "kind": "scene",
+            "scene": "stuck"
+          },
+          "time": {
+            "speed": 33.6,
+            "reverse": true,
+            "zero": "2.8"
+          }
+        },
+        {
+          "id": "r_open",
+          "name": "倒带：一句话",
+          "start": "979/30",
+          "duration": "7/60",
+          "source": {
+            "kind": "scene",
+            "scene": "open"
+          },
+          "time": {
+            "speed": 23.314286,
+            "reverse": true,
+            "zero": "2.72"
+          }
+        },
+        {
+          "id": "c_loop",
+          "name": "回到第一帧",
+          "start": "32.75",
+          "duration": "0.25",
+          "source": {
+            "kind": "scene",
+            "scene": "open"
+          },
+          "time": {
+            "speed": 0,
+            "zero": "0"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_say",
+      "name": "甲方",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "say",
+          "name": "甲方的话",
+          "start": "5.0625",
+          "duration": "24.9375",
+          "source": {
+            "kind": "scene",
+            "scene": "say"
+          }
+        },
+        {
+          "id": "rewind",
+          "name": "倒带的时间码",
+          "start": "31.5",
+          "duration": "1.5",
+          "source": {
+            "kind": "scene",
+            "scene": "rewind"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_music",
+      "name": "音乐",
+      "kind": "audio",
+      "role": "music",
+      "properties": {
+        "audio.volume": 0
+      },
+      "clips": [
+        {
+          "id": "music",
+          "name": "配乐 160 BPM",
+          "start": "0",
+          "duration": "33",
+          "source": {
+            "kind": "sound",
+            "sound": "music"
+          },
+          "properties": {
+            "param.duration": 33,
+            "audio.volume": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 1.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "0.746",
+                  "value": 1.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "0.752",
+                  "value": -0.8,
+                  "interp": "linear"
+                },
+                {
+                  "time": "0.792",
+                  "value": -0.8,
+                  "interp": "linear"
+                },
+                {
+                  "time": "0.862",
+                  "value": 1.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "0.93",
+                  "value": 1.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "0.9335",
+                  "value": 1.1,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1",
+                  "value": -24.16,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.0075",
+                  "value": -26.8,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.121",
+                  "value": -26.8,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.125",
+                  "value": 1.1,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.128",
+                  "value": 1,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.16",
+                  "value": 1,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.166",
+                  "value": -6,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.168",
+                  "value": -6,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.18475",
+                  "value": -5.95,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.19275",
+                  "value": -16.93,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.206",
+                  "value": -16.89,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.211",
+                  "value": -16.38,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.21575",
+                  "value": -20.48,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.21875",
+                  "value": -8.38,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.238",
+                  "value": -6.4,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.257",
+                  "value": -4.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.276",
+                  "value": -1.03,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.2865",
+                  "value": -0.16,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.2925",
+                  "value": -7.66,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.3095",
+                  "value": -6.25,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.3125",
+                  "value": 5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.317",
+                  "value": 5.37,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.323",
+                  "value": 3.97,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.327",
+                  "value": 4.3,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.363",
+                  "value": 4.15,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.368",
+                  "value": 3.54,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.408",
+                  "value": 4.62,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.433",
+                  "value": 5.62,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.478",
+                  "value": 6.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.49",
+                  "value": 6.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.496",
+                  "value": 6.24,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.5",
+                  "value": -0.73,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.6",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.679",
+                  "value": 1.58,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.685",
+                  "value": 0.3,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.7",
+                  "value": 0.6,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.725",
+                  "value": 1.1,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.75",
+                  "value": 2.1,
+                  "interp": "linear"
+                },
+                {
+                  "time": "1.795",
+                  "value": 3,
+                  "interp": "linear"
+                },
+                {
+                  "time": "2.625",
+                  "value": 3,
+                  "interp": "linear"
+                },
+                {
+                  "time": "2.631",
+                  "value": 2.8,
+                  "interp": "linear"
+                },
+                {
+                  "time": "2.671",
+                  "value": 2.8,
+                  "interp": "linear"
+                },
+                {
+                  "time": "2.7",
+                  "value": 2.88,
+                  "interp": "linear"
+                },
+                {
+                  "time": "2.73",
+                  "value": 1.84,
+                  "interp": "linear"
+                },
+                {
+                  "time": "2.741",
+                  "value": -1.99,
+                  "interp": "linear"
+                },
+                {
+                  "time": "2.78",
+                  "value": -15.71,
+                  "interp": "linear"
+                },
+                {
+                  "time": "2.8",
+                  "value": -22,
+                  "interp": "linear"
+                },
+                {
+                  "time": "2.99",
+                  "value": -22,
+                  "interp": "linear"
+                },
+                {
+                  "time": "2.996",
+                  "value": -22.72,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3",
+                  "value": -5.37,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.002",
+                  "value": -5.67,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.042",
+                  "value": -5.08,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.112",
+                  "value": -3.06,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.25",
+                  "value": -1.03,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.3",
+                  "value": -1,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.37",
+                  "value": -1.09,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.376",
+                  "value": -2.3,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.416",
+                  "value": -2.35,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.45",
+                  "value": -1.82,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.486",
+                  "value": -1.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.7",
+                  "value": -1.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.748",
+                  "value": -0.62,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.75",
+                  "value": -1.13,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.754",
+                  "value": -2.55,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.794",
+                  "value": -6.07,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.8",
+                  "value": -6.46,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.836",
+                  "value": -9.67,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.864",
+                  "value": -9.05,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.928",
+                  "value": -9.09,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.9335",
+                  "value": -9.65,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.9375",
+                  "value": -5.7,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.974",
+                  "value": -4.72,
+                  "interp": "linear"
+                },
+                {
+                  "time": "4.044",
+                  "value": -2.26,
+                  "interp": "linear"
+                },
+                {
+                  "time": "4.12",
+                  "value": -0.23,
+                  "interp": "linear"
+                },
+                {
+                  "time": "4.136",
+                  "value": -0.24,
+                  "interp": "linear"
+                },
+                {
+                  "time": "4.142",
+                  "value": -4.54,
+                  "interp": "linear"
+                },
+                {
+                  "time": "4.182",
+                  "value": -4.57,
+                  "interp": "linear"
+                },
+                {
+                  "time": "4.252",
+                  "value": -0.32,
+                  "interp": "linear"
+                },
+                {
+                  "time": "4.5",
+                  "value": -0.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "5.2",
+                  "value": -0.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "5.248",
+                  "value": -1.25,
+                  "interp": "linear"
+                },
+                {
+                  "time": "5.254",
+                  "value": -3.25,
+                  "interp": "linear"
+                },
+                {
+                  "time": "5.27",
+                  "value": -3.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "5.294",
+                  "value": -3.42,
+                  "interp": "linear"
+                },
+                {
+                  "time": "5.364",
+                  "value": -1.29,
+                  "interp": "linear"
+                },
+                {
+                  "time": "5.6",
+                  "value": -0.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "5.68875",
+                  "value": -0.43,
+                  "interp": "linear"
+                },
+                {
+                  "time": "5.71875",
+                  "value": -3.4,
+                  "interp": "linear"
+                },
+                {
+                  "time": "5.996",
+                  "value": -3.17,
+                  "interp": "linear"
+                },
+                {
+                  "time": "6",
+                  "value": -0.17,
+                  "interp": "linear"
+                },
+                {
+                  "time": "6.2",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "6.741",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "6.747",
+                  "value": -2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "6.787",
+                  "value": -2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "6.857",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "7.126",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "7.132",
+                  "value": -2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "7.172",
+                  "value": -2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "7.242",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "7.4",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "7.493",
+                  "value": -0.28,
+                  "interp": "linear"
+                },
+                {
+                  "time": "7.499",
+                  "value": -1.1,
+                  "interp": "linear"
+                },
+                {
+                  "time": "7.539",
+                  "value": -1.22,
+                  "interp": "linear"
+                },
+                {
+                  "time": "7.6",
+                  "value": -0.7,
+                  "interp": "linear"
+                },
+                {
+                  "time": "7.609",
+                  "value": -0.59,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.242",
+                  "value": 0.04,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.248",
+                  "value": -2.06,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.288",
+                  "value": -2.05,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.336",
+                  "value": -0.6,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.342",
+                  "value": -2.02,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.358",
+                  "value": -1.54,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.382",
+                  "value": -1.54,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.432",
+                  "value": -0.39,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.438",
+                  "value": -0.45,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.452",
+                  "value": -0.12,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.478",
+                  "value": -0.12,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.524",
+                  "value": 0.02,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.53",
+                  "value": -1.46,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.548",
+                  "value": -1.41,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.57",
+                  "value": -1.41,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.595",
+                  "value": -0.87,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.625",
+                  "value": -5.22,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.64",
+                  "value": -4.89,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.804",
+                  "value": -4.87,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.81",
+                  "value": -5.07,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.85",
+                  "value": -5.06,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.92",
+                  "value": -4.85,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.991",
+                  "value": -4.83,
+                  "interp": "linear"
+                },
+                {
+                  "time": "8.996",
+                  "value": -7.08,
+                  "interp": "linear"
+                },
+                {
+                  "time": "9",
+                  "value": -3.53,
+                  "interp": "linear"
+                },
+                {
+                  "time": "9.037",
+                  "value": -3.53,
+                  "interp": "linear"
+                },
+                {
+                  "time": "9.107",
+                  "value": -0.82,
+                  "interp": "linear"
+                },
+                {
+                  "time": "9.2",
+                  "value": -0.8,
+                  "interp": "linear"
+                },
+                {
+                  "time": "9.6",
+                  "value": -0.3,
+                  "interp": "linear"
+                },
+                {
+                  "time": "9.751",
+                  "value": -0.29,
+                  "interp": "linear"
+                },
+                {
+                  "time": "9.757",
+                  "value": -1.59,
+                  "interp": "linear"
+                },
+                {
+                  "time": "9.797",
+                  "value": -1.59,
+                  "interp": "linear"
+                },
+                {
+                  "time": "9.867",
+                  "value": -0.29,
+                  "interp": "linear"
+                },
+                {
+                  "time": "10.116",
+                  "value": -0.28,
+                  "interp": "linear"
+                },
+                {
+                  "time": "10.122",
+                  "value": -2.78,
+                  "interp": "linear"
+                },
+                {
+                  "time": "10.162",
+                  "value": -2.78,
+                  "interp": "linear"
+                },
+                {
+                  "time": "10.232",
+                  "value": -0.27,
+                  "interp": "linear"
+                },
+                {
+                  "time": "10.83",
+                  "value": -0.25,
+                  "interp": "linear"
+                },
+                {
+                  "time": "10.846",
+                  "value": -15.25,
+                  "interp": "linear"
+                },
+                {
+                  "time": "10.871",
+                  "value": -16.33,
+                  "interp": "linear"
+                },
+                {
+                  "time": "10.875",
+                  "value": -4.66,
+                  "interp": "linear"
+                },
+                {
+                  "time": "10.916",
+                  "value": -5.87,
+                  "interp": "linear"
+                },
+                {
+                  "time": "10.972",
+                  "value": -0.84,
+                  "interp": "linear"
+                },
+                {
+                  "time": "10.978",
+                  "value": -0.9,
+                  "interp": "linear"
+                },
+                {
+                  "time": "10.986",
+                  "value": -0.18,
+                  "interp": "linear"
+                },
+                {
+                  "time": "11.018",
+                  "value": -0.28,
+                  "interp": "linear"
+                },
+                {
+                  "time": "11.088",
+                  "value": 0.11,
+                  "interp": "linear"
+                },
+                {
+                  "time": "11.2",
+                  "value": -0.23,
+                  "interp": "linear"
+                },
+                {
+                  "time": "11.22",
+                  "value": -0.23,
+                  "interp": "linear"
+                },
+                {
+                  "time": "11.25",
+                  "value": -3.23,
+                  "interp": "linear"
+                },
+                {
+                  "time": "11.9",
+                  "value": -3.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "11.996",
+                  "value": -3.3,
+                  "interp": "linear"
+                },
+                {
+                  "time": "12",
+                  "value": -0.35,
+                  "interp": "linear"
+                },
+                {
+                  "time": "12.003",
+                  "value": -1.4,
+                  "interp": "linear"
+                },
+                {
+                  "time": "12.043",
+                  "value": -1.44,
+                  "interp": "linear"
+                },
+                {
+                  "time": "12.1",
+                  "value": 0.21,
+                  "interp": "linear"
+                },
+                {
+                  "time": "12.113",
+                  "value": 0.61,
+                  "interp": "linear"
+                },
+                {
+                  "time": "12.75",
+                  "value": 0.92,
+                  "interp": "linear"
+                },
+                {
+                  "time": "12.756",
+                  "value": -1.27,
+                  "interp": "linear"
+                },
+                {
+                  "time": "12.796",
+                  "value": -1.25,
+                  "interp": "linear"
+                },
+                {
+                  "time": "12.8",
+                  "value": -1.12,
+                  "interp": "linear"
+                },
+                {
+                  "time": "12.866",
+                  "value": -8.45,
+                  "interp": "linear"
+                },
+                {
+                  "time": "12.87",
+                  "value": -9.02,
+                  "interp": "linear"
+                },
+                {
+                  "time": "13.121",
+                  "value": -8.89,
+                  "interp": "linear"
+                },
+                {
+                  "time": "13.125",
+                  "value": 1.11,
+                  "interp": "linear"
+                },
+                {
+                  "time": "13.132",
+                  "value": -2.18,
+                  "interp": "linear"
+                },
+                {
+                  "time": "13.172",
+                  "value": -2.16,
+                  "interp": "linear"
+                },
+                {
+                  "time": "13.242",
+                  "value": 1.17,
+                  "interp": "linear"
+                },
+                {
+                  "time": "13.3",
+                  "value": 1.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "13.496",
+                  "value": 1.35,
+                  "interp": "linear"
+                },
+                {
+                  "time": "13.5",
+                  "value": -2.65,
+                  "interp": "linear"
+                },
+                {
+                  "time": "13.507",
+                  "value": -2.55,
+                  "interp": "linear"
+                },
+                {
+                  "time": "13.513",
+                  "value": -4.06,
+                  "interp": "linear"
+                },
+                {
+                  "time": "13.553",
+                  "value": -3.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "13.623",
+                  "value": -0.91,
+                  "interp": "linear"
+                },
+                {
+                  "time": "13.8",
+                  "value": 1.58,
+                  "interp": "linear"
+                },
+                {
+                  "time": "14.0325",
+                  "value": 1.76,
+                  "interp": "linear"
+                },
+                {
+                  "time": "14.0625",
+                  "value": -3.21,
+                  "interp": "linear"
+                },
+                {
+                  "time": "14.256",
+                  "value": -3.06,
+                  "interp": "linear"
+                },
+                {
+                  "time": "14.262",
+                  "value": -4.46,
+                  "interp": "linear"
+                },
+                {
+                  "time": "14.302",
+                  "value": -4.43,
+                  "interp": "linear"
+                },
+                {
+                  "time": "14.372",
+                  "value": -2.98,
+                  "interp": "linear"
+                },
+                {
+                  "time": "14.6",
+                  "value": -2.8,
+                  "interp": "linear"
+                },
+                {
+                  "time": "14.996",
+                  "value": -2.6,
+                  "interp": "linear"
+                },
+                {
+                  "time": "15",
+                  "value": 1.4,
+                  "interp": "linear"
+                },
+                {
+                  "time": "15.002",
+                  "value": 0.9,
+                  "interp": "linear"
+                },
+                {
+                  "time": "15.042",
+                  "value": 0.92,
+                  "interp": "linear"
+                },
+                {
+                  "time": "15.112",
+                  "value": 2.46,
+                  "interp": "linear"
+                },
+                {
+                  "time": "15.6",
+                  "value": 2.7,
+                  "interp": "linear"
+                },
+                {
+                  "time": "15.746",
+                  "value": 2.7,
+                  "interp": "linear"
+                },
+                {
+                  "time": "15.75",
+                  "value": -0.3,
+                  "interp": "linear"
+                },
+                {
+                  "time": "16.2",
+                  "value": 2.7,
+                  "interp": "linear"
+                },
+                {
+                  "time": "16.4",
+                  "value": 2.7,
+                  "interp": "linear"
+                },
+                {
+                  "time": "16.493",
+                  "value": 2.61,
+                  "interp": "linear"
+                },
+                {
+                  "time": "16.496",
+                  "value": -0.74,
+                  "interp": "linear"
+                },
+                {
+                  "time": "16.5",
+                  "value": -7.09,
+                  "interp": "linear"
+                },
+                {
+                  "time": "16.539",
+                  "value": -7.13,
+                  "interp": "linear"
+                },
+                {
+                  "time": "16.549",
+                  "value": -6.18,
+                  "interp": "linear"
+                },
+                {
+                  "time": "16.555",
+                  "value": -7.61,
+                  "interp": "linear"
+                },
+                {
+                  "time": "16.595",
+                  "value": -3.82,
+                  "interp": "linear"
+                },
+                {
+                  "time": "16.609",
+                  "value": -2.1,
+                  "interp": "linear"
+                },
+                {
+                  "time": "16.62",
+                  "value": -1.79,
+                  "interp": "linear"
+                },
+                {
+                  "time": "16.665",
+                  "value": -4.6,
+                  "interp": "linear"
+                },
+                {
+                  "time": "16.72",
+                  "value": -9.6,
+                  "interp": "linear"
+                },
+                {
+                  "time": "16.871",
+                  "value": -9.74,
+                  "interp": "linear"
+                },
+                {
+                  "time": "16.875",
+                  "value": -1.75,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.06",
+                  "value": -1.92,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.243",
+                  "value": -5.04,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.246",
+                  "value": -6.79,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.25",
+                  "value": -4.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.289",
+                  "value": -4.53,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.359",
+                  "value": -1.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.618",
+                  "value": -1.44,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.624",
+                  "value": -4.55,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.664",
+                  "value": -4.58,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.734",
+                  "value": -1.55,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.807",
+                  "value": -1.62,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.813",
+                  "value": -2.42,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.853",
+                  "value": -2.46,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.9",
+                  "value": -1.97,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.923",
+                  "value": -5.18,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.96",
+                  "value": -10.76,
+                  "interp": "linear"
+                },
+                {
+                  "time": "17.996",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "18",
+                  "value": 0.8,
+                  "interp": "linear"
+                },
+                {
+                  "time": "18.002",
+                  "value": 0.6,
+                  "interp": "linear"
+                },
+                {
+                  "time": "18.042",
+                  "value": 0.64,
+                  "interp": "linear"
+                },
+                {
+                  "time": "18.112",
+                  "value": 1.31,
+                  "interp": "linear"
+                },
+                {
+                  "time": "18.3",
+                  "value": 1.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "18.741",
+                  "value": 1.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "18.747",
+                  "value": -2.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "18.787",
+                  "value": -2.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "18.857",
+                  "value": 1.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "19.3",
+                  "value": 1.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "19.5",
+                  "value": 0.3,
+                  "interp": "linear"
+                },
+                {
+                  "time": "19.8",
+                  "value": 1.3,
+                  "interp": "linear"
+                },
+                {
+                  "time": "19.865",
+                  "value": 1.31,
+                  "interp": "linear"
+                },
+                {
+                  "time": "19.871",
+                  "value": -0.09,
+                  "interp": "linear"
+                },
+                {
+                  "time": "19.911",
+                  "value": -0.08,
+                  "interp": "linear"
+                },
+                {
+                  "time": "19.981",
+                  "value": 1.33,
+                  "interp": "linear"
+                },
+                {
+                  "time": "20.242",
+                  "value": 1.36,
+                  "interp": "linear"
+                },
+                {
+                  "time": "20.248",
+                  "value": -1.64,
+                  "interp": "linear"
+                },
+                {
+                  "time": "20.288",
+                  "value": -1.63,
+                  "interp": "linear"
+                },
+                {
+                  "time": "20.358",
+                  "value": 1.38,
+                  "interp": "linear"
+                },
+                {
+                  "time": "20.617",
+                  "value": 1.42,
+                  "interp": "linear"
+                },
+                {
+                  "time": "20.623",
+                  "value": 0.22,
+                  "interp": "linear"
+                },
+                {
+                  "time": "20.663",
+                  "value": 0.22,
+                  "interp": "linear"
+                },
+                {
+                  "time": "20.733",
+                  "value": 1.43,
+                  "interp": "linear"
+                },
+                {
+                  "time": "21.366",
+                  "value": 1.52,
+                  "interp": "linear"
+                },
+                {
+                  "time": "21.372",
+                  "value": 0.92,
+                  "interp": "linear"
+                },
+                {
+                  "time": "21.412",
+                  "value": 0.93,
+                  "interp": "linear"
+                },
+                {
+                  "time": "21.482",
+                  "value": 1.54,
+                  "interp": "linear"
+                },
+                {
+                  "time": "21.9",
+                  "value": 1.6,
+                  "interp": "linear"
+                },
+                {
+                  "time": "22.115",
+                  "value": 2.03,
+                  "interp": "linear"
+                },
+                {
+                  "time": "22.121",
+                  "value": -0.36,
+                  "interp": "linear"
+                },
+                {
+                  "time": "22.161",
+                  "value": -0.28,
+                  "interp": "linear"
+                },
+                {
+                  "time": "22.231",
+                  "value": 2.26,
+                  "interp": "linear"
+                },
+                {
+                  "time": "22.5",
+                  "value": 2.8,
+                  "interp": "linear"
+                },
+                {
+                  "time": "22.709",
+                  "value": 2.8,
+                  "interp": "linear"
+                },
+                {
+                  "time": "22.715",
+                  "value": 2.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "22.755",
+                  "value": 2.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "22.825",
+                  "value": 2.8,
+                  "interp": "linear"
+                },
+                {
+                  "time": "23.31375",
+                  "value": 2.8,
+                  "interp": "linear"
+                },
+                {
+                  "time": "23.34375",
+                  "value": -0.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "23.82",
+                  "value": -0.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "23.88",
+                  "value": -25,
+                  "interp": "linear"
+                },
+                {
+                  "time": "23.994",
+                  "value": -25,
+                  "interp": "linear"
+                },
+                {
+                  "time": "23.996",
+                  "value": -17.67,
+                  "interp": "linear"
+                },
+                {
+                  "time": "24",
+                  "value": -3,
+                  "interp": "linear"
+                },
+                {
+                  "time": "24.041",
+                  "value": -2.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "24.047",
+                  "value": -2.43,
+                  "interp": "linear"
+                },
+                {
+                  "time": "24.087",
+                  "value": -1.95,
+                  "interp": "linear"
+                },
+                {
+                  "time": "24.157",
+                  "value": -1.1,
+                  "interp": "linear"
+                },
+                {
+                  "time": "24.17",
+                  "value": -0.94,
+                  "interp": "linear"
+                },
+                {
+                  "time": "24.2",
+                  "value": -3.43,
+                  "interp": "linear"
+                },
+                {
+                  "time": "24.7",
+                  "value": -3.25,
+                  "interp": "linear"
+                },
+                {
+                  "time": "24.741",
+                  "value": -0.12,
+                  "interp": "linear"
+                },
+                {
+                  "time": "24.746",
+                  "value": -1.4,
+                  "interp": "linear"
+                },
+                {
+                  "time": "24.75",
+                  "value": -4.73,
+                  "interp": "linear"
+                },
+                {
+                  "time": "24.787",
+                  "value": -4.88,
+                  "interp": "linear"
+                },
+                {
+                  "time": "24.857",
+                  "value": -3.15,
+                  "interp": "linear"
+                },
+                {
+                  "time": "25.1",
+                  "value": -4.11,
+                  "interp": "linear"
+                },
+                {
+                  "time": "25.4",
+                  "value": -4,
+                  "interp": "linear"
+                },
+                {
+                  "time": "25.496",
+                  "value": -2.99,
+                  "interp": "linear"
+                },
+                {
+                  "time": "25.5",
+                  "value": -1.45,
+                  "interp": "linear"
+                },
+                {
+                  "time": "25.6",
+                  "value": -1.07,
+                  "interp": "linear"
+                },
+                {
+                  "time": "25.8",
+                  "value": -2.4,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.5",
+                  "value": -2.4,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.55",
+                  "value": -4.4,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.6",
+                  "value": -8.26,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.615",
+                  "value": -8.79,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.621",
+                  "value": -13.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.625",
+                  "value": -8.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.661",
+                  "value": -7.27,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.731",
+                  "value": -1.26,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.78",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.81",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.85",
+                  "value": -9,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.96",
+                  "value": -14,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.994",
+                  "value": -14,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.996",
+                  "value": -15.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "27",
+                  "value": -6.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "27.028",
+                  "value": -6.31,
+                  "interp": "linear"
+                },
+                {
+                  "time": "27.034",
+                  "value": -9.27,
+                  "interp": "linear"
+                },
+                {
+                  "time": "27.04",
+                  "value": -9.23,
+                  "interp": "linear"
+                },
+                {
+                  "time": "27.074",
+                  "value": -6.82,
+                  "interp": "linear"
+                },
+                {
+                  "time": "27.11",
+                  "value": -2.72,
+                  "interp": "linear"
+                },
+                {
+                  "time": "27.144",
+                  "value": -1.04,
+                  "interp": "linear"
+                },
+                {
+                  "time": "27.16",
+                  "value": -0.93,
+                  "interp": "linear"
+                },
+                {
+                  "time": "27.2",
+                  "value": -1.64,
+                  "interp": "linear"
+                },
+                {
+                  "time": "27.206",
+                  "value": -2.24,
+                  "interp": "linear"
+                },
+                {
+                  "time": "27.246",
+                  "value": -2.95,
+                  "interp": "linear"
+                },
+                {
+                  "time": "27.3",
+                  "value": -3.51,
+                  "interp": "linear"
+                },
+                {
+                  "time": "27.316",
+                  "value": -3.38,
+                  "interp": "linear"
+                },
+                {
+                  "time": "27.6",
+                  "value": -3,
+                  "interp": "linear"
+                },
+                {
+                  "time": "28.3",
+                  "value": -2.4,
+                  "interp": "linear"
+                },
+                {
+                  "time": "28.6",
+                  "value": -0.6,
+                  "interp": "linear"
+                },
+                {
+                  "time": "29.25",
+                  "value": -0.69,
+                  "interp": "linear"
+                },
+                {
+                  "time": "29.256",
+                  "value": -1.19,
+                  "interp": "linear"
+                },
+                {
+                  "time": "29.296",
+                  "value": -1.2,
+                  "interp": "linear"
+                },
+                {
+                  "time": "29.366",
+                  "value": -0.71,
+                  "interp": "linear"
+                },
+                {
+                  "time": "30",
+                  "value": -0.8,
+                  "interp": "linear"
+                },
+                {
+                  "time": "31.4",
+                  "value": -0.05,
+                  "interp": "linear"
+                },
+                {
+                  "time": "31.41",
+                  "value": -60.05,
+                  "interp": "linear"
+                },
+                {
+                  "time": "31.5",
+                  "value": -60,
+                  "interp": "linear"
+                },
+                {
+                  "time": "31.55",
+                  "value": -59.37,
+                  "interp": "linear"
+                },
+                {
+                  "time": "31.594",
+                  "value": 1.18,
+                  "interp": "linear"
+                },
+                {
+                  "time": "31.7",
+                  "value": 2.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "32.743",
+                  "value": 2.1,
+                  "interp": "linear"
+                },
+                {
+                  "time": "32.749",
+                  "value": -1.5,
+                  "interp": "linear"
+                },
+                {
+                  "time": "32.789",
+                  "value": -1.52,
+                  "interp": "linear"
+                },
+                {
+                  "time": "32.859",
+                  "value": 2.05,
+                  "interp": "linear"
+                },
+                {
+                  "time": "33",
+                  "value": 2
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_keys",
+      "name": "键盘",
+      "kind": "audio",
+      "role": "effects",
+      "properties": {
+        "audio.volume": 0.5
+      },
+      "clips": [
+        {
+          "id": "fx_key_01",
+          "name": "打字“宣”",
+          "start": "0.09375",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 4,
+            "audio.volume": 1.8,
+            "audio.pan": -0.16,
+            "param.note": 7
+          }
+        },
+        {
+          "id": "fx_key_02",
+          "name": "打字“传”",
+          "start": "0.1875",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 5,
+            "audio.volume": 0.4
+          }
+        },
+        {
+          "id": "fx_key_03",
+          "name": "打字“片”",
+          "start": "0.28125",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 6,
+            "audio.volume": 2,
+            "audio.pan": 0.16,
+            "param.note": 12
+          }
+        },
+        {
+          "id": "fx_key_04",
+          "name": "打字“，”",
+          "start": "0.375",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 7,
+            "audio.volume": 0.6,
+            "audio.pan": -0.16
+          }
+        },
+        {
+          "id": "fx_key_05",
+          "name": "打字“前”",
+          "start": "0.46875",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 8,
+            "audio.volume": 0.7
+          }
+        },
+        {
+          "id": "fx_key_06",
+          "name": "打字“3”",
+          "start": "0.5625",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 9,
+            "audio.volume": 2.3,
+            "audio.pan": 0.16,
+            "param.note": 14
+          }
+        },
+        {
+          "id": "fx_key_07",
+          "name": "打字“秒”",
+          "start": "0.65625",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 10,
+            "audio.volume": 0.9,
+            "audio.pan": -0.16
+          }
+        },
+        {
+          "id": "fx_key_08",
+          "name": "打字“让”",
+          "start": "0.75",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 11,
+            "audio.volume": 0.5,
+            "param.note": 15
+          }
+        },
+        {
+          "id": "fx_key_09",
+          "name": "打字“人”",
+          "start": "0.84375",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 12,
+            "audio.volume": 1.1,
+            "audio.pan": 0.16
+          }
+        },
+        {
+          "id": "fx_key_10",
+          "name": "打字“划”",
+          "start": "1.125",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 13,
+            "audio.volume": 0.8,
+            "audio.pan": -0.16,
+            "param.note": 10
+          }
+        },
+        {
+          "id": "fx_key_11",
+          "name": "打字“不”",
+          "start": "1.21875",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 14,
+            "audio.volume": -3.8,
+            "param.note": 12
+          }
+        },
+        {
+          "id": "fx_key_12",
+          "name": "打字“走”",
+          "start": "1.3125",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 15,
+            "audio.pan": 0.16,
+            "param.note": 14
+          }
+        },
+        {
+          "id": "fx_enter_01",
+          "name": "按下发送",
+          "start": "1.5",
+          "duration": "0.45",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "回车",
+            "param.duration": 0.45,
+            "param.seed": 1
+          }
+        },
+        {
+          "id": "fx_key_13",
+          "name": "打字“节”",
+          "start": "5.71875",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 2,
+            "audio.volume": -2.4,
+            "audio.pan": -0.15,
+            "param.note": 7
+          }
+        },
+        {
+          "id": "fx_key_14",
+          "name": "打字“奏”",
+          "start": "5.765625",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 3,
+            "audio.volume": -1.8,
+            "audio.pan": -0.07,
+            "param.note": 12
+          }
+        },
+        {
+          "id": "fx_key_15",
+          "name": "打字“再”",
+          "start": "5.8125",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 4,
+            "audio.volume": -1.2,
+            "param.note": 14
+          }
+        },
+        {
+          "id": "fx_key_16",
+          "name": "打字“快”",
+          "start": "5.859375",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 5,
+            "audio.volume": -0.6,
+            "audio.pan": 0.07,
+            "param.note": 15
+          }
+        },
+        {
+          "id": "fx_key_17",
+          "name": "打字“点”",
+          "start": "5.90625",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 6,
+            "audio.pan": 0.15,
+            "param.note": 10
+          }
+        },
+        {
+          "id": "fx_enter_02",
+          "name": "回车",
+          "start": "6",
+          "duration": "0.45",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "回车",
+            "param.duration": 0.45,
+            "param.seed": 1,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_key_18",
+          "name": "打字“要”",
+          "start": "8.625",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 5,
+            "audio.volume": -2.4,
+            "audio.pan": -0.15,
+            "param.note": 7
+          }
+        },
+        {
+          "id": "fx_key_19",
+          "name": "打字“震”",
+          "start": "8.71875",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 6,
+            "audio.volume": -1.4,
+            "param.note": 12
+          }
+        },
+        {
+          "id": "fx_key_20",
+          "name": "打字“撼”",
+          "start": "8.8125",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 7,
+            "audio.volume": -0.6,
+            "audio.pan": 0.15,
+            "param.note": 14
+          }
+        },
+        {
+          "id": "fx_enter_03",
+          "name": "回车",
+          "start": "9",
+          "duration": "0.45",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "回车",
+            "param.duration": 0.45,
+            "param.seed": 1,
+            "audio.volume": -3.6
+          }
+        },
+        {
+          "id": "fx_key_21",
+          "name": "打字“要”",
+          "start": "11.25",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 8,
+            "audio.volume": -0.9,
+            "audio.pan": -0.15,
+            "param.note": 7
+          }
+        },
+        {
+          "id": "fx_key_22",
+          "name": "打字“五”",
+          "start": "11.34375",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 9,
+            "audio.volume": -2,
+            "audio.pan": -0.1
+          }
+        },
+        {
+          "id": "fx_key_23",
+          "name": "打字“彩”",
+          "start": "11.4375",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 10,
+            "audio.pan": -0.05,
+            "param.note": 12
+          }
+        },
+        {
+          "id": "fx_key_24",
+          "name": "打字“斑”",
+          "start": "11.53125",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 11,
+            "audio.volume": -1.1
+          }
+        },
+        {
+          "id": "fx_key_25",
+          "name": "打字“斓”",
+          "start": "11.625",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 12,
+            "audio.volume": 0.8,
+            "audio.pan": 0.05,
+            "param.note": 14
+          }
+        },
+        {
+          "id": "fx_key_26",
+          "name": "打字“的”",
+          "start": "11.71875",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 13,
+            "audio.volume": 1.2,
+            "audio.pan": 0.1,
+            "param.note": 15
+          }
+        },
+        {
+          "id": "fx_key_27",
+          "name": "打字“黑”",
+          "start": "11.8125",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 14,
+            "audio.volume": 1.7,
+            "audio.pan": 0.15,
+            "param.note": 10
+          }
+        },
+        {
+          "id": "fx_enter_04",
+          "name": "回车",
+          "start": "12",
+          "duration": "0.45",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "回车",
+            "param.duration": 0.45,
+            "param.seed": 1,
+            "audio.volume": -3.2
+          }
+        },
+        {
+          "id": "fx_key_28",
+          "name": "打字“L”",
+          "start": "14.0625",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 3,
+            "audio.volume": -2.4,
+            "audio.pan": -0.15,
+            "param.note": 7
+          }
+        },
+        {
+          "id": "fx_key_29",
+          "name": "打字“O”",
+          "start": "14.15625",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 4,
+            "audio.volume": -3.6,
+            "audio.pan": -0.11
+          }
+        },
+        {
+          "id": "fx_key_30",
+          "name": "打字“G”",
+          "start": "14.25",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 5,
+            "audio.volume": -3.2,
+            "audio.pan": -0.07
+          }
+        },
+        {
+          "id": "fx_key_31",
+          "name": "打字“O”",
+          "start": "14.34375",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 6,
+            "audio.volume": -1.4,
+            "audio.pan": -0.04,
+            "param.note": 12
+          }
+        },
+        {
+          "id": "fx_key_32",
+          "name": "打字“空格”",
+          "start": "14.4375",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 7,
+            "audio.volume": -2.6
+          }
+        },
+        {
+          "id": "fx_key_33",
+          "name": "打字“再”",
+          "start": "14.53125",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 8,
+            "audio.volume": -2.2,
+            "audio.pan": 0.04
+          }
+        },
+        {
+          "id": "fx_key_34",
+          "name": "打字“大”",
+          "start": "14.625",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 9,
+            "audio.volume": -0.4,
+            "audio.pan": 0.07,
+            "param.note": 14
+          }
+        },
+        {
+          "id": "fx_key_35",
+          "name": "打字“一”",
+          "start": "14.71875",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 10,
+            "audio.volume": -0.1,
+            "audio.pan": 0.11,
+            "param.note": 15
+          }
+        },
+        {
+          "id": "fx_key_36",
+          "name": "打字“点”",
+          "start": "14.8125",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 11,
+            "audio.volume": 0.3,
+            "audio.pan": 0.15,
+            "param.note": 10
+          }
+        },
+        {
+          "id": "fx_enter_05",
+          "name": "回车",
+          "start": "15",
+          "duration": "0.45",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "回车",
+            "param.duration": 0.45,
+            "param.seed": 1,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_key_37",
+          "name": "打字“还”",
+          "start": "17.4375",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 7,
+            "audio.volume": -2.4,
+            "audio.pan": -0.15,
+            "param.note": 7
+          }
+        },
+        {
+          "id": "fx_key_38",
+          "name": "打字“能”",
+          "start": "17.53125",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 8,
+            "audio.volume": -1.8,
+            "audio.pan": -0.07,
+            "param.note": 12
+          }
+        },
+        {
+          "id": "fx_key_39",
+          "name": "打字“改”",
+          "start": "17.625",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 9,
+            "audio.volume": -3.1,
+            "param.note": 14
+          }
+        },
+        {
+          "id": "fx_key_40",
+          "name": "打字“吗”",
+          "start": "17.71875",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 10,
+            "audio.volume": -0.6,
+            "audio.pan": 0.07,
+            "param.note": 15
+          }
+        },
+        {
+          "id": "fx_key_41",
+          "name": "打字“？”",
+          "start": "17.8125",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 11,
+            "audio.volume": -0.6,
+            "audio.pan": 0.15,
+            "param.note": 19
+          }
+        },
+        {
+          "id": "fx_enter_06",
+          "name": "回车",
+          "start": "18",
+          "duration": "0.45",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "回车",
+            "param.duration": 0.45,
+            "param.seed": 1,
+            "audio.volume": -4.2
+          }
+        },
+        {
+          "id": "fx_key_42",
+          "name": "打字“就”",
+          "start": "23.34375",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 4,
+            "audio.volume": -2.4,
+            "audio.pan": -0.15,
+            "param.note": 7
+          }
+        },
+        {
+          "id": "fx_key_43",
+          "name": "打字“这”",
+          "start": "23.4375",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 5,
+            "audio.volume": -3.4,
+            "audio.pan": -0.09
+          }
+        },
+        {
+          "id": "fx_key_44",
+          "name": "打字“版”",
+          "start": "23.53125",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 6,
+            "audio.volume": -1.4,
+            "audio.pan": -0.03,
+            "param.note": 12
+          }
+        },
+        {
+          "id": "fx_key_45",
+          "name": "打字“，”",
+          "start": "23.625",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 7,
+            "audio.volume": -0.9,
+            "audio.pan": 0.03,
+            "param.note": 14
+          }
+        },
+        {
+          "id": "fx_key_46",
+          "name": "打字“发”",
+          "start": "23.71875",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 8,
+            "audio.volume": -0.4,
+            "audio.pan": 0.09,
+            "param.note": 15
+          }
+        },
+        {
+          "id": "fx_key_47",
+          "name": "打字“！”",
+          "start": "23.8125",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 9,
+            "audio.volume": 0.1,
+            "audio.pan": 0.15,
+            "param.note": 19
+          }
+        },
+        {
+          "id": "fx_enter_07",
+          "name": "回车",
+          "start": "24",
+          "duration": "0.45",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "回车",
+            "param.duration": 0.45,
+            "param.seed": 1,
+            "audio.volume": -8
+          }
+        },
+        {
+          "id": "fx_key_48",
+          "name": "打字“还”",
+          "start": "30.035",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 9,
+            "audio.volume": -2,
+            "audio.pan": -0.15,
+            "param.note": 7
+          }
+        },
+        {
+          "id": "fx_key_49",
+          "name": "打字“是”",
+          "start": "30.09375",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 10,
+            "audio.volume": -3.3,
+            "audio.pan": -0.15
+          }
+        },
+        {
+          "id": "fx_key_50",
+          "name": "打字“用”",
+          "start": "30.1875",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 11,
+            "audio.volume": -3.1,
+            "audio.pan": -0.09
+          }
+        },
+        {
+          "id": "fx_key_51",
+          "name": "打字“第”",
+          "start": "30.28125",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 12,
+            "audio.volume": -1.4,
+            "audio.pan": -0.03,
+            "param.note": 12
+          }
+        },
+        {
+          "id": "fx_key_52",
+          "name": "打字“一”",
+          "start": "30.375",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 13,
+            "audio.volume": -2.6,
+            "audio.pan": 0.03
+          }
+        },
+        {
+          "id": "fx_key_53",
+          "name": "打字“版”",
+          "start": "30.46875",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 14,
+            "audio.volume": -2.4,
+            "audio.pan": 0.09
+          }
+        },
+        {
+          "id": "fx_key_54",
+          "name": "打字“吧”",
+          "start": "30.5625",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.2,
+            "param.seed": 15,
+            "audio.volume": -0.7,
+            "audio.pan": 0.15,
+            "param.note": 14
+          }
+        },
+        {
+          "id": "fx_enter_08",
+          "name": "回车",
+          "start": "30.65625",
+          "duration": "0.27",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "回车",
+            "param.duration": 0.27,
+            "param.seed": 1,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_key_55",
+          "name": "历史气泡 1",
+          "start": "30.722",
+          "duration": "0.09",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.09,
+            "param.seed": 3,
+            "audio.volume": -13,
+            "audio.pan": 0.25,
+            "param.note": 7
+          }
+        },
+        {
+          "id": "fx_key_56",
+          "name": "历史气泡 2",
+          "start": "30.748",
+          "duration": "0.09",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.09,
+            "param.seed": 4,
+            "audio.volume": -13,
+            "audio.pan": 0.25,
+            "param.note": 10
+          }
+        },
+        {
+          "id": "fx_key_57",
+          "name": "历史气泡 3",
+          "start": "30.774",
+          "duration": "0.09",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.09,
+            "param.seed": 5,
+            "audio.volume": -13,
+            "audio.pan": 0.25,
+            "param.note": 12
+          }
+        },
+        {
+          "id": "fx_key_58",
+          "name": "历史气泡 4",
+          "start": "30.8",
+          "duration": "0.09",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.09,
+            "param.seed": 6,
+            "audio.volume": -13,
+            "audio.pan": 0.25,
+            "param.note": 14
+          }
+        },
+        {
+          "id": "fx_key_59",
+          "name": "历史气泡 5",
+          "start": "30.826",
+          "duration": "0.09",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.09,
+            "param.seed": 7,
+            "audio.volume": -13,
+            "audio.pan": 0.25,
+            "param.note": 15
+          }
+        },
+        {
+          "id": "fx_key_60",
+          "name": "历史气泡 6",
+          "start": "30.852",
+          "duration": "0.09",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "键",
+            "param.duration": 0.09,
+            "param.seed": 8,
+            "audio.volume": -13,
+            "audio.pan": 0.25,
+            "param.note": 19
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_hits",
+      "name": "重音",
+      "kind": "audio",
+      "role": "effects",
+      "properties": {
+        "audio.volume": 0.5
+      },
+      "clips": [
+        {
+          "id": "fx_open_01",
+          "name": "镜头拉开，露出编辑器",
+          "start": "1.6875",
+          "duration": "1.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "拉开",
+            "param.duration": 1.2,
+            "param.seed": 1,
+            "audio.volume": -0.9
+          }
+        },
+        {
+          "id": "fx_dive_01",
+          "name": "扎进预览",
+          "start": "2.35",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "扎进",
+            "param.duration": 0.6,
+            "param.seed": 1,
+            "audio.volume": -8
+          }
+        },
+        {
+          "id": "fx_slam_01",
+          "name": "“3秒”砸下来",
+          "start": "3",
+          "duration": "2.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "重砸",
+            "param.duration": 2.2,
+            "param.seed": 1,
+            "audio.volume": -1.8
+          }
+        },
+        {
+          "id": "fx_hit_01",
+          "name": "“到了”砸下来",
+          "start": "3.375",
+          "duration": "0.9",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.9,
+            "param.seed": 2,
+            "audio.volume": -1.7
+          }
+        },
+        {
+          "id": "fx_hit_02",
+          "name": "推了一点就顶死",
+          "start": "3.75",
+          "duration": "0.12",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.12,
+            "param.seed": 1,
+            "audio.volume": -2.5
+          }
+        },
+        {
+          "id": "fx_slam_02",
+          "name": "“划不走”砸满屏",
+          "start": "3.9375",
+          "duration": "1.1",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "重砸",
+            "param.duration": 1.1,
+            "param.seed": 2,
+            "audio.volume": -3.4
+          }
+        },
+        {
+          "id": "fx_dive_02",
+          "name": "从勾里钻进代码",
+          "start": "4.3",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "扎进",
+            "param.duration": 0.2,
+            "param.seed": 2,
+            "audio.volume": -6
+          }
+        },
+        {
+          "id": "fx_hit_03",
+          "name": "“没有”",
+          "start": "4.5",
+          "duration": "0.12",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.12,
+            "param.seed": 3,
+            "audio.volume": -7,
+            "audio.pan": -0.2
+          }
+        },
+        {
+          "id": "fx_hit_04",
+          "name": "“一帧”",
+          "start": "4.53",
+          "duration": "0.12",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.12,
+            "param.seed": 4,
+            "audio.volume": -6,
+            "audio.pan": 0.2
+          }
+        },
+        {
+          "id": "fx_hit_05",
+          "name": "“是拍的”",
+          "start": "4.56",
+          "duration": "0.8",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.8,
+            "param.seed": 5,
+            "audio.volume": -1.5
+          }
+        },
+        {
+          "id": "fx_hit_06",
+          "name": "“全是 AI 写的”整句砸下来",
+          "start": "5.25",
+          "duration": "0.7",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.7,
+            "param.seed": 7,
+            "audio.volume": -0.6
+          }
+        },
+        {
+          "id": "fx_street_01",
+          "name": "贴着街道冲刺",
+          "start": "9",
+          "duration": "1.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "街道冲刺",
+            "param.duration": 1.6,
+            "param.seed": 1,
+            "audio.volume": -4.4
+          }
+        },
+        {
+          "id": "fx_rise_01",
+          "name": "楼群升起 1",
+          "start": "9",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "楼群升起",
+            "param.duration": 0.6,
+            "param.seed": 1,
+            "audio.volume": -4.1,
+            "audio.pan": -0.2
+          }
+        },
+        {
+          "id": "fx_rise_02",
+          "name": "楼群升起 2",
+          "start": "9.375",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "楼群升起",
+            "param.duration": 0.6,
+            "param.seed": 2,
+            "audio.volume": -1.7,
+            "audio.pan": 0.2
+          }
+        },
+        {
+          "id": "fx_wall_01",
+          "name": "朱红的光墙穿过镜头",
+          "start": "9.575",
+          "duration": "1.1",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "光墙",
+            "param.duration": 1.1,
+            "param.seed": 1,
+            "audio.volume": -3.4
+          }
+        },
+        {
+          "id": "fx_rise_03",
+          "name": "楼群升起 3",
+          "start": "9.75",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "楼群升起",
+            "param.duration": 0.6,
+            "param.seed": 3,
+            "audio.volume": -1.7,
+            "audio.pan": -0.2
+          }
+        },
+        {
+          "id": "fx_rise_04",
+          "name": "楼群升起 4",
+          "start": "10.125",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "楼群升起",
+            "param.duration": 0.6,
+            "param.seed": 4,
+            "audio.volume": -1.5,
+            "audio.pan": 0.2
+          }
+        },
+        {
+          "id": "fx_sky_01",
+          "name": "镜头冲天而起",
+          "start": "10.5",
+          "duration": "0.36",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "冲天",
+            "param.duration": 0.36,
+            "param.seed": 1,
+            "audio.volume": -0.1
+          }
+        },
+        {
+          "id": "fx_dive_03",
+          "name": "一圈光收到正中，城灭了",
+          "start": "10.615",
+          "duration": "0.26",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "扎进",
+            "param.duration": 0.26,
+            "param.seed": 1,
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_slam_03",
+          "name": "“震撼”从城里砸出来",
+          "start": "10.875",
+          "duration": "1.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "重砸",
+            "param.duration": 1.2,
+            "param.seed": 3,
+            "audio.volume": -1.5
+          }
+        },
+        {
+          "id": "fx_hit_07",
+          "name": "整座城跟着跳 1",
+          "start": "11.25",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.6,
+            "param.seed": 2,
+            "audio.volume": -4.5
+          }
+        },
+        {
+          "id": "fx_hit_08",
+          "name": "整座城跟着跳 2",
+          "start": "11.625",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.6,
+            "param.seed": 3,
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_dive_04",
+          "name": "一头扎进黑楼顶",
+          "start": "11.64",
+          "duration": "0.36",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "扎进",
+            "param.duration": 0.36,
+            "param.seed": 1,
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_dive_05",
+          "name": "刺往字里收",
+          "start": "12.51",
+          "duration": "0.24",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "扎进",
+            "param.duration": 0.24,
+            "param.seed": 1,
+            "audio.volume": -5
+          }
+        },
+        {
+          "id": "fx_hit_09",
+          "name": "刺扎进字里",
+          "start": "12.75",
+          "duration": "0.28",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.28,
+            "param.seed": 3,
+            "audio.volume": -2.2
+          }
+        },
+        {
+          "id": "fx_explode_01",
+          "name": "虹彩炸开",
+          "start": "13.125",
+          "duration": "0.9",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "炸开",
+            "param.duration": 0.9,
+            "param.seed": 1,
+            "audio.volume": -2.3
+          }
+        },
+        {
+          "id": "fx_hit_10",
+          "name": "虹彩顶出来的那一下",
+          "start": "13.125",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.6,
+            "param.seed": 2,
+            "audio.volume": -2.3
+          }
+        },
+        {
+          "id": "fx_hit_11",
+          "name": "刺冒到最高，镜头压低",
+          "start": "13.5",
+          "duration": "0.5",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.5,
+            "param.seed": 1,
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_dive_06",
+          "name": "黑刺伸向画框，绷紧",
+          "start": "14.54",
+          "duration": "0.46",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "扎进",
+            "param.duration": 0.46,
+            "param.seed": 1,
+            "audio.volume": -5
+          }
+        },
+        {
+          "id": "fx_grow_01",
+          "name": "回车一按，标就大了一点",
+          "start": "15",
+          "duration": "0.67",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "标变大",
+            "param.duration": 0.67,
+            "param.seed": 1,
+            "audio.volume": -1
+          }
+        },
+        {
+          "id": "fx_hit_12",
+          "name": "“再大一点”拍下来",
+          "start": "15.75",
+          "duration": "0.3",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.3,
+            "param.seed": 1,
+            "audio.volume": -7
+          }
+        },
+        {
+          "id": "fx_grow_02",
+          "name": "标又弹一下，第二圈冲击波",
+          "start": "15.98",
+          "duration": "0.74",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "标变大",
+            "param.duration": 0.74,
+            "param.seed": 2,
+            "audio.volume": -6
+          }
+        },
+        {
+          "id": "fx_slam_04",
+          "name": "“再大！”：标撑出画框，全段最重",
+          "start": "16.5",
+          "duration": "0.45",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "重砸",
+            "param.duration": 0.45,
+            "param.seed": 2,
+            "audio.volume": -2.3
+          }
+        },
+        {
+          "id": "fx_swallow_01",
+          "name": "被黑吞掉",
+          "start": "17.59",
+          "duration": "0.5",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "吞没",
+            "param.duration": 0.5,
+            "param.seed": 1,
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_hit_13",
+          "name": "“每个字”",
+          "start": "18.375",
+          "duration": "0.35",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.35,
+            "param.seed": 1,
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_hit_14",
+          "name": "“接手”一拍换成“能改”，推近",
+          "start": "18.75",
+          "duration": "0.5",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.5,
+            "param.seed": 5,
+            "audio.volume": 0.5
+          }
+        },
+        {
+          "id": "fx_hit_15",
+          "name": "“每一帧”",
+          "start": "19.5",
+          "duration": "0.45",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.45,
+            "param.seed": 2,
+            "audio.volume": -1
+          }
+        },
+        {
+          "id": "fx_hit_16",
+          "name": "“每个细节”和参数条",
+          "start": "21",
+          "duration": "0.35",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.35,
+            "param.seed": 3,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_hit_17",
+          "name": "“都能改”",
+          "start": "22.5",
+          "duration": "0.35",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.35,
+            "param.seed": 4,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_slam_05",
+          "name": "第二次高潮",
+          "start": "24",
+          "duration": "1.4",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "重砸",
+            "param.duration": 1.4,
+            "param.seed": 4,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_hit_18",
+          "name": "“你正在看的”",
+          "start": "24.1875",
+          "duration": "0.4",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.4,
+            "param.seed": 1,
+            "audio.volume": -5
+          }
+        },
+        {
+          "id": "fx_hit_19",
+          "name": "“就是这版”落下",
+          "start": "24.75",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.6,
+            "param.seed": 2,
+            "audio.volume": -1.5
+          }
+        },
+        {
+          "id": "fx_hit_20",
+          "name": "炸开底下的一记",
+          "start": "25.5",
+          "duration": "0.4",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.4,
+            "param.seed": 3,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_hit_21",
+          "name": "咬合：底下一锤",
+          "start": "26.625",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.2,
+            "param.seed": 4,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_dive_07",
+          "name": "标迎面冲来，从洞里穿过去",
+          "start": "26.745",
+          "duration": "0.24",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "扎进",
+            "param.duration": 0.24,
+            "param.seed": 2,
+            "audio.volume": -7
+          }
+        },
+        {
+          "id": "fx_slam_06",
+          "name": "标砸实了",
+          "start": "27",
+          "duration": "1.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "重砸",
+            "param.duration": 1.6,
+            "param.seed": 1,
+            "audio.volume": -0.7
+          }
+        },
+        {
+          "id": "fx_brand_01",
+          "name": "标落定",
+          "start": "27",
+          "duration": "2.8",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "标落定",
+            "param.duration": 2.8,
+            "param.seed": 1,
+            "audio.volume": -2.2
+          }
+        },
+        {
+          "id": "fx_hit_22",
+          "name": "名字砸到",
+          "start": "27.375",
+          "duration": "0.3",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.3,
+            "param.seed": 1,
+            "audio.volume": -4.5
+          }
+        },
+        {
+          "id": "fx_hit_23",
+          "name": "“让AI做视频，你随时能改”上卷砸到",
+          "start": "27.75",
+          "duration": "0.45",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.45,
+            "param.seed": 3,
+            "audio.volume": -1.5
+          }
+        },
+        {
+          "id": "fx_hit_24",
+          "name": "“开源免费”上卷砸到",
+          "start": "28.5",
+          "duration": "0.45",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.45,
+            "param.seed": 4,
+            "audio.volume": -1.5
+          }
+        },
+        {
+          "id": "fx_hit_25",
+          "name": "收成标和网址",
+          "start": "29.25",
+          "duration": "0.5",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.5,
+            "param.seed": 2,
+            "audio.volume": -0.8
+          }
+        },
+        {
+          "id": "fx_off_01",
+          "name": "音乐断掉",
+          "start": "30",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "断电",
+            "param.duration": 0.6,
+            "param.seed": 1,
+            "audio.volume": -6
+          }
+        },
+        {
+          "id": "fx_hit_26",
+          "name": "“好的。”砸到位",
+          "start": "30.9375",
+          "duration": "0.13",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.13,
+            "param.seed": 5,
+            "audio.volume": 2.1
+          }
+        },
+        {
+          "id": "fx_rewind_01",
+          "name": "整条片子倒回去",
+          "start": "31.594",
+          "duration": "1.26",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "倒带",
+            "param.duration": 1.26,
+            "param.seed": 1,
+            "audio.volume": -1.6
+          }
+        },
+        {
+          "id": "fx_hit_27",
+          "name": "急停在 0:00/00",
+          "start": "32.75",
+          "duration": "0.22",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "砸字",
+            "param.duration": 0.22,
+            "param.seed": 1,
+            "audio.volume": -5.5
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_bits",
+      "name": "细节",
+      "kind": "audio",
+      "role": "effects",
+      "properties": {
+        "audio.volume": 0.5
+      },
+      "clips": [
+        {
+          "id": "fx_swipe_01",
+          "name": "手指按下，整页划走",
+          "start": "0.9085",
+          "duration": "0.4",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "手指划",
+            "param.duration": 0.4,
+            "param.seed": 1,
+            "audio.volume": 0.5
+          }
+        },
+        {
+          "id": "fx_next_01",
+          "name": "隔壁那条视频",
+          "start": "0.9375",
+          "duration": "0.4",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "隔壁",
+            "param.duration": 0.4,
+            "param.seed": 1,
+            "audio.volume": -2.5
+          }
+        },
+        {
+          "id": "fx_meow_01",
+          "name": "猫：喵",
+          "start": "0.99",
+          "duration": "0.42",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "喵",
+            "param.duration": 0.42,
+            "param.seed": 1,
+            "audio.volume": -6
+          }
+        },
+        {
+          "id": "fx_yank_01",
+          "name": "“划”砸进来，拽回一截",
+          "start": "1.125",
+          "duration": "0.45",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "拽回",
+            "param.duration": 0.45,
+            "param.seed": 1,
+            "audio.volume": -0.7,
+            "audio.pan": -0.12
+          }
+        },
+        {
+          "id": "fx_yank_02",
+          "name": "“不”砸进来，拽回一截",
+          "start": "1.21875",
+          "duration": "0.5",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "拽回",
+            "param.duration": 0.5,
+            "param.seed": 2,
+            "audio.volume": 0.5,
+            "audio.pan": 0.12
+          }
+        },
+        {
+          "id": "fx_yank_03",
+          "name": "“走”砸进来，拽回一截",
+          "start": "1.3125",
+          "duration": "0.55",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "拽回",
+            "param.duration": 0.55,
+            "param.seed": 3,
+            "audio.volume": -0.7
+          }
+        },
+        {
+          "id": "fx_grab_01",
+          "name": "手指按到发送",
+          "start": "1.40625",
+          "duration": "0.12",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "抓住",
+            "param.duration": 0.12,
+            "param.seed": 2,
+            "audio.pan": 0.2
+          }
+        },
+        {
+          "id": "fx_light_01",
+          "name": "发送键点亮",
+          "start": "1.5",
+          "duration": "1.1",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点亮",
+            "param.duration": 1.1,
+            "param.seed": 1,
+            "audio.volume": -1.9
+          }
+        },
+        {
+          "id": "fx_cut_01",
+          "name": "满屏绿裁成一格一格",
+          "start": "1.6435",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "剪",
+            "param.duration": 0.2,
+            "param.seed": 1,
+            "audio.volume": -0.9
+          }
+        },
+        {
+          "id": "fx_block_01",
+          "name": "片段落进时间轴 1",
+          "start": "1.755",
+          "duration": "0.16",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "落块",
+            "param.duration": 0.16,
+            "param.seed": 1,
+            "audio.volume": -6,
+            "audio.pan": -0.45
+          }
+        },
+        {
+          "id": "fx_block_02",
+          "name": "片段落进时间轴 2",
+          "start": "42511/24000",
+          "duration": "0.16",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "落块",
+            "param.duration": 0.16,
+            "param.seed": 2,
+            "audio.volume": -8,
+            "audio.pan": -0.27
+          }
+        },
+        {
+          "id": "fx_block_03",
+          "name": "片段落进时间轴 3",
+          "start": "17161/9600",
+          "duration": "0.16",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "落块",
+            "param.duration": 0.16,
+            "param.seed": 3,
+            "audio.volume": -7,
+            "audio.pan": -0.09
+          }
+        },
+        {
+          "id": "fx_block_04",
+          "name": "片段落进时间轴 4",
+          "start": "86587/48000",
+          "duration": "0.16",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "落块",
+            "param.duration": 0.16,
+            "param.seed": 4,
+            "audio.volume": -8,
+            "audio.pan": 0.09
+          }
+        },
+        {
+          "id": "fx_block_05",
+          "name": "片段落进时间轴 5",
+          "start": "8737/4800",
+          "duration": "0.16",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "落块",
+            "param.duration": 0.16,
+            "param.seed": 5,
+            "audio.volume": -7,
+            "audio.pan": 0.27
+          }
+        },
+        {
+          "id": "fx_block_06",
+          "name": "片段落进时间轴 6",
+          "start": "1.8365",
+          "duration": "0.3",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "落块",
+            "param.duration": 0.3,
+            "param.seed": 6,
+            "audio.volume": -3,
+            "audio.pan": 0.45
+          }
+        },
+        {
+          "id": "fx_count_01",
+          "name": "倒数 3",
+          "start": "1.875",
+          "duration": "0.5",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "倒数",
+            "param.duration": 0.5,
+            "param.seed": 1,
+            "audio.volume": -1
+          }
+        },
+        {
+          "id": "fx_count_02",
+          "name": "倒数 2",
+          "start": "2.25",
+          "duration": "0.5",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "倒数",
+            "param.duration": 0.5,
+            "param.seed": 2,
+            "audio.volume": -0.2
+          }
+        },
+        {
+          "id": "fx_count_03",
+          "name": "倒数 1",
+          "start": "2.625",
+          "duration": "0.5",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "倒数",
+            "param.duration": 0.5,
+            "param.seed": 3,
+            "audio.volume": 0.4
+          }
+        },
+        {
+          "id": "fx_swipe_02",
+          "name": "手指又来划",
+          "start": "3.712",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "手指划",
+            "param.duration": 0.2,
+            "param.seed": 1,
+            "audio.volume": -7
+          }
+        },
+        {
+          "id": "fx_snap_back_01",
+          "name": "绷着，打滑，啪",
+          "start": "3.712",
+          "duration": "0.6755",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "绷断",
+            "param.duration": 0.6755,
+            "param.seed": 1,
+            "audio.volume": -5.4
+          }
+        },
+        {
+          "id": "fx_snap_01",
+          "name": "整页撞回原位",
+          "start": "3.855",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "吸附",
+            "param.duration": 0.2,
+            "param.seed": 2,
+            "audio.volume": -5
+          }
+        },
+        {
+          "id": "fx_stamp_01",
+          "name": "荧光绿的勾",
+          "start": "4.125",
+          "duration": "0.7",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "盖章",
+            "param.duration": 0.7,
+            "param.seed": 1,
+            "audio.volume": -1.6
+          }
+        },
+        {
+          "id": "fx_color_01",
+          "name": "背后的代码亮一下，往前冲",
+          "start": "4.875",
+          "duration": "0.5",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "换色",
+            "param.duration": 0.5,
+            "param.seed": 1,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_scan_01",
+          "name": "一道光扫过代码",
+          "start": "5.24",
+          "duration": "0.58",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "扫描",
+            "param.duration": 0.58,
+            "param.seed": 1,
+            "audio.volume": -2.5
+          }
+        },
+        {
+          "id": "fx_bar_01",
+          "name": "对话条弹上来",
+          "start": "5.53125",
+          "duration": "0.35",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "条子",
+            "param.duration": 0.35,
+            "param.seed": 1,
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_dot_01",
+          "name": "画面卷成一颗球",
+          "start": "5.8",
+          "duration": "0.14",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "收点",
+            "param.duration": 0.14,
+            "param.seed": 1,
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_world_01",
+          "name": "世界：太阳：讲知识",
+          "start": "6",
+          "duration": "0.42",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "切换",
+            "param.duration": 0.42,
+            "param.seed": 1,
+            "audio.volume": -0.6
+          }
+        },
+        {
+          "id": "fx_bubble_01",
+          "name": "气泡到位",
+          "start": "6.192",
+          "duration": "0.3",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "气泡",
+            "param.duration": 0.3,
+            "param.seed": 6,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_world_02",
+          "name": "世界：披萨：推新品",
+          "start": "6.375",
+          "duration": "0.42",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "切换",
+            "param.duration": 0.42,
+            "param.seed": 2,
+            "audio.volume": 1,
+            "audio.pan": -0.1
+          }
+        },
+        {
+          "id": "fx_world_03",
+          "name": "世界：手表：做片头",
+          "start": "6.75",
+          "duration": "0.42",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "切换",
+            "param.duration": 0.42,
+            "param.seed": 3,
+            "audio.volume": -0.7,
+            "audio.pan": 0.1
+          }
+        },
+        {
+          "id": "fx_world_04",
+          "name": "世界：唱片：发新歌",
+          "start": "7.125",
+          "duration": "0.42",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "切换",
+            "param.duration": 0.42,
+            "param.seed": 4,
+            "audio.volume": -1.7
+          }
+        },
+        {
+          "id": "fx_world_05",
+          "name": "世界：饼图",
+          "start": "7.5",
+          "duration": "0.21",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "切换",
+            "param.duration": 0.21,
+            "param.seed": 5,
+            "audio.volume": 1,
+            "audio.pan": -0.18
+          }
+        },
+        {
+          "id": "fx_world_06",
+          "name": "世界：眼睛",
+          "start": "7.6575",
+          "duration": "0.21",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "切换",
+            "param.duration": 0.21,
+            "param.seed": 6,
+            "audio.volume": -5,
+            "audio.pan": 0.18
+          }
+        },
+        {
+          "id": "fx_world_07",
+          "name": "世界：像素",
+          "start": "7.875",
+          "duration": "0.21",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "切换",
+            "param.duration": 0.21,
+            "param.seed": 7,
+            "audio.volume": 1,
+            "audio.pan": -0.18
+          }
+        },
+        {
+          "id": "fx_world_08",
+          "name": "世界：水墨",
+          "start": "8.0625",
+          "duration": "0.21",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "切换",
+            "param.duration": 0.21,
+            "param.seed": 8,
+            "audio.volume": 1,
+            "audio.pan": 0.18
+          }
+        },
+        {
+          "id": "fx_check_01",
+          "name": "要求完成",
+          "start": "8.25",
+          "duration": "0.7",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "勾",
+            "param.duration": 0.7,
+            "param.seed": 1,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_world_09",
+          "name": "世界：开关",
+          "start": "8.25",
+          "duration": "0.105",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "切换",
+            "param.duration": 0.105,
+            "param.seed": 9,
+            "audio.volume": 1.7,
+            "audio.pan": -0.18
+          }
+        },
+        {
+          "id": "fx_world_10",
+          "name": "世界：篮球",
+          "start": "8.34375",
+          "duration": "0.105",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "切换",
+            "param.duration": 0.105,
+            "param.seed": 10,
+            "audio.volume": 1,
+            "audio.pan": 0.18
+          }
+        },
+        {
+          "id": "fx_world_11",
+          "name": "世界：月亮",
+          "start": "8.4375",
+          "duration": "0.105",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "切换",
+            "param.duration": 0.105,
+            "param.seed": 11,
+            "audio.volume": 2.9,
+            "audio.pan": -0.18
+          }
+        },
+        {
+          "id": "fx_bar_02",
+          "name": "对话条弹上来",
+          "start": "8.4375",
+          "duration": "0.35",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "条子",
+            "param.duration": 0.35,
+            "param.seed": 1,
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_world_12",
+          "name": "世界：镜头",
+          "start": "8.53125",
+          "duration": "0.105",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "切换",
+            "param.duration": 0.105,
+            "param.seed": 12,
+            "audio.volume": -1.8,
+            "audio.pan": 0.18
+          }
+        },
+        {
+          "id": "fx_world_13",
+          "name": "世界：齿轮",
+          "start": "8.625",
+          "duration": "0.105",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "切换",
+            "param.duration": 0.105,
+            "param.seed": 13,
+            "audio.volume": -0.5,
+            "audio.pan": -0.18
+          }
+        },
+        {
+          "id": "fx_world_14",
+          "name": "世界：土星",
+          "start": "8.68875",
+          "duration": "0.105",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "切换",
+            "param.duration": 0.105,
+            "param.seed": 14,
+            "audio.volume": -2.5,
+            "audio.pan": 0.18
+          }
+        },
+        {
+          "id": "fx_world_15",
+          "name": "世界：车轮",
+          "start": "8.7885",
+          "duration": "0.07",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "切换",
+            "param.duration": 0.07,
+            "param.seed": 15,
+            "audio.volume": -0.7
+          }
+        },
+        {
+          "id": "fx_snap_02",
+          "name": "四周的黑合拢，撞成一颗绿球",
+          "start": "8.873",
+          "duration": "0.09",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "吸附",
+            "param.duration": 0.09,
+            "param.seed": 1,
+            "audio.volume": -7
+          }
+        },
+        {
+          "id": "fx_dot_02",
+          "name": "圆收成一个点",
+          "start": "8.90625",
+          "duration": "0.094",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "收点",
+            "param.duration": 0.094,
+            "param.seed": 1,
+            "audio.volume": -6.5
+          }
+        },
+        {
+          "id": "fx_bubble_02",
+          "name": "气泡到位",
+          "start": "9.192",
+          "duration": "0.3",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "气泡",
+            "param.duration": 0.3,
+            "param.seed": 9,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_giant_01",
+          "name": "整座城往下一沉",
+          "start": "10.875",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "巨物",
+            "param.duration": 0.6,
+            "param.seed": 1,
+            "audio.volume": -10.8
+          }
+        },
+        {
+          "id": "fx_bar_03",
+          "name": "对话条弹上来",
+          "start": "11.0625",
+          "duration": "0.35",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "条子",
+            "param.duration": 0.35,
+            "param.seed": 1,
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_check_02",
+          "name": "要求完成",
+          "start": "11.25",
+          "duration": "0.7",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "勾",
+            "param.duration": 0.7,
+            "param.seed": 1,
+            "audio.volume": -1
+          }
+        },
+        {
+          "id": "fx_liquid_01",
+          "name": "刺花从黑里长出来",
+          "start": "12",
+          "duration": "0.72",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "液体涌动",
+            "param.duration": 0.72,
+            "param.seed": 1,
+            "audio.volume": -2.5
+          }
+        },
+        {
+          "id": "fx_bubble_03",
+          "name": "气泡到位",
+          "start": "12.192",
+          "duration": "0.3",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "气泡",
+            "param.duration": 0.3,
+            "param.seed": 12,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_ripple_01",
+          "name": "刺花又顶高一下",
+          "start": "12.375",
+          "duration": "0.36",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "涟漪",
+            "param.duration": 0.36,
+            "param.seed": 1,
+            "audio.volume": -1,
+            "audio.pan": 0.2
+          }
+        },
+        {
+          "id": "fx_cut_02",
+          "name": "扎进去的金属声",
+          "start": "12.706",
+          "duration": "0.12",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "剪",
+            "param.duration": 0.12,
+            "param.seed": 1,
+            "audio.volume": -8
+          }
+        },
+        {
+          "id": "fx_scan_02",
+          "name": "一丝高光滑过笔画",
+          "start": "12.78",
+          "duration": "0.5",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "扫描",
+            "param.duration": 0.5,
+            "param.seed": 1,
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_ripple_02",
+          "name": "虹彩从笔画里涌出来",
+          "start": "13.125",
+          "duration": "1.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "涟漪",
+            "param.duration": 1.2,
+            "param.seed": 4,
+            "audio.volume": 0.2
+          }
+        },
+        {
+          "id": "fx_scan_03",
+          "name": "光快扫过去",
+          "start": "13.49",
+          "duration": "0.4",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "扫描",
+            "param.duration": 0.4,
+            "param.seed": 2,
+            "audio.volume": -7
+          }
+        },
+        {
+          "id": "fx_ripple_03",
+          "name": "最亮的一圈荡开",
+          "start": "13.5",
+          "duration": "0.95",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "涟漪",
+            "param.duration": 0.95,
+            "param.seed": 3,
+            "audio.volume": -0.5
+          }
+        },
+        {
+          "id": "fx_ripple_04",
+          "name": "刺浪从左滚到右 1",
+          "start": "13.875",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "涟漪",
+            "param.duration": 0.6,
+            "param.seed": 4,
+            "audio.volume": 2,
+            "audio.pan": -0.5
+          }
+        },
+        {
+          "id": "fx_bar_04",
+          "name": "对话条弹上来",
+          "start": "13.875",
+          "duration": "0.35",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "条子",
+            "param.duration": 0.35,
+            "param.seed": 1,
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_ripple_05",
+          "name": "刺浪从左滚到右 2",
+          "start": "14.0625",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "涟漪",
+            "param.duration": 0.6,
+            "param.seed": 5,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_check_03",
+          "name": "要求完成",
+          "start": "14.25",
+          "duration": "0.7",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "勾",
+            "param.duration": 0.7,
+            "param.seed": 1,
+            "audio.volume": -1
+          }
+        },
+        {
+          "id": "fx_ripple_06",
+          "name": "刺浪从左滚到右 3",
+          "start": "14.25",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "涟漪",
+            "param.duration": 0.6,
+            "param.seed": 6,
+            "audio.volume": 1.8,
+            "audio.pan": 0.5
+          }
+        },
+        {
+          "id": "fx_ripple_07",
+          "name": "边上的光又亮一下",
+          "start": "14.625",
+          "duration": "0.36",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "涟漪",
+            "param.duration": 0.36,
+            "param.seed": 2,
+            "audio.volume": -1
+          }
+        },
+        {
+          "id": "fx_bubble_04",
+          "name": "气泡到位",
+          "start": "15.192",
+          "duration": "0.3",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "气泡",
+            "param.duration": 0.3,
+            "param.seed": 15,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_giant_02",
+          "name": "标成了几百米高的石头",
+          "start": "15.75",
+          "duration": "0.75",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "巨物",
+            "param.duration": 0.75,
+            "param.seed": 1,
+            "audio.volume": -3.1
+          }
+        },
+        {
+          "id": "fx_topple_01",
+          "name": "冲击波推倒一片楼，字飞出去",
+          "start": "15.75",
+          "duration": "0.74",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "推倒",
+            "param.duration": 0.74,
+            "param.seed": 1,
+            "audio.volume": -3.7
+          }
+        },
+        {
+          "id": "fx_vacuum_01",
+          "name": "拉出大气层，世界没了声音",
+          "start": "16.5",
+          "duration": "0.75",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "真空",
+            "param.duration": 0.75,
+            "param.seed": 1,
+            "audio.volume": -5.8
+          }
+        },
+        {
+          "id": "fx_giant_03",
+          "name": "比大陆还大",
+          "start": "16.875",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "巨物",
+            "param.duration": 0.6,
+            "param.seed": 2,
+            "audio.volume": -1.5
+          }
+        },
+        {
+          "id": "fx_eclipse_01",
+          "name": "挡住太阳，一圈日冕",
+          "start": "17.06",
+          "duration": "0.9",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "日食",
+            "param.duration": 0.9,
+            "param.seed": 1,
+            "audio.volume": 0.1
+          }
+        },
+        {
+          "id": "fx_check_04",
+          "name": "要求完成",
+          "start": "17.25",
+          "duration": "0.7",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "勾",
+            "param.duration": 0.7,
+            "param.seed": 1,
+            "audio.volume": -3.8
+          }
+        },
+        {
+          "id": "fx_bar_05",
+          "name": "对话条弹上来",
+          "start": "17.25",
+          "duration": "0.35",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "条子",
+            "param.duration": 0.35,
+            "param.seed": 1,
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_giant_04",
+          "name": "再胀一下",
+          "start": "17.625",
+          "duration": "0.42",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "巨物",
+            "param.duration": 0.42,
+            "param.seed": 3,
+            "audio.volume": -2.8
+          }
+        },
+        {
+          "id": "fx_swipe_03",
+          "name": "从黑里拉出来",
+          "start": "18.03",
+          "duration": "0.3",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "手指划",
+            "param.duration": 0.3,
+            "param.seed": 2,
+            "audio.volume": -1
+          }
+        },
+        {
+          "id": "fx_bubble_05",
+          "name": "气泡到位",
+          "start": "18.192",
+          "duration": "0.3",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "气泡",
+            "param.duration": 0.3,
+            "param.seed": 18,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_grab_02",
+          "name": "抓住手柄",
+          "start": "18.375",
+          "duration": "0.18",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "抓住",
+            "param.duration": 0.18,
+            "param.seed": 1,
+            "audio.volume": -3
+          }
+        },
+        {
+          "id": "fx_home_01",
+          "name": "四行字一行接一行滑回原位",
+          "start": "18.404",
+          "duration": "0.34",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "归位",
+            "param.duration": 0.34,
+            "param.seed": 1,
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_swipe_04",
+          "name": "光标划过“接手”",
+          "start": "18.455",
+          "duration": "0.12",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "手指划",
+            "param.duration": 0.12,
+            "param.seed": 3,
+            "audio.volume": -10
+          }
+        },
+        {
+          "id": "fx_swipe_05",
+          "name": "拉回来读整句",
+          "start": "19.13",
+          "duration": "0.3",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "手指划",
+            "param.duration": 0.3,
+            "param.seed": 4,
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_swipe_06",
+          "name": "黑带推走",
+          "start": "19.385",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "手指划",
+            "param.duration": 0.2,
+            "param.seed": 5,
+            "audio.volume": 1
+          }
+        },
+        {
+          "id": "fx_grab_03",
+          "name": "抓住句号",
+          "start": "19.5",
+          "duration": "0.18",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "抓住",
+            "param.duration": 0.18,
+            "param.seed": 3,
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_sunrise_01",
+          "name": "句号拎起来成了太阳",
+          "start": "19.5",
+          "duration": "0.62",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "日出",
+            "param.duration": 0.62,
+            "param.seed": 1,
+            "audio.volume": -1
+          }
+        },
+        {
+          "id": "fx_stones_01",
+          "name": "四行字立成石碑",
+          "start": "19.57",
+          "duration": "0.73",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "立碑",
+            "param.duration": 0.73,
+            "param.seed": 1,
+            "audio.volume": -3
+          }
+        },
+        {
+          "id": "fx_sky_key_01",
+          "name": "太阳走到清晨",
+          "start": "19.875",
+          "duration": "0.85",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "天光",
+            "param.duration": 0.85,
+            "param.seed": 1,
+            "audio.volume": -1,
+            "audio.pan": -0.2
+          }
+        },
+        {
+          "id": "fx_check_05",
+          "name": "要求完成",
+          "start": "20.25",
+          "duration": "0.7",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "勾",
+            "param.duration": 0.7,
+            "param.seed": 1,
+            "audio.volume": -1
+          }
+        },
+        {
+          "id": "fx_sky_key_02",
+          "name": "太阳走到正午",
+          "start": "20.25",
+          "duration": "0.85",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "天光",
+            "param.duration": 0.85,
+            "param.seed": 2,
+            "audio.volume": -1.9
+          }
+        },
+        {
+          "id": "fx_sky_key_03",
+          "name": "太阳走到黄昏",
+          "start": "20.625",
+          "duration": "0.85",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "天光",
+            "param.duration": 0.85,
+            "param.seed": 3,
+            "audio.volume": -0.7,
+            "audio.pan": 0.2
+          }
+        },
+        {
+          "id": "fx_dot_03",
+          "name": "“每一帧”被太阳吸走",
+          "start": "20.8",
+          "duration": "0.19",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "收点",
+            "param.duration": 0.19,
+            "param.seed": 1,
+            "audio.volume": -7
+          }
+        },
+        {
+          "id": "fx_birds_01",
+          "name": "三百只鸟",
+          "start": "21.205",
+          "duration": "0.9",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "鸟群",
+            "param.duration": 0.9,
+            "param.seed": 1,
+            "audio.volume": -2.9
+          }
+        },
+        {
+          "id": "fx_birds_02",
+          "name": "三千只",
+          "start": "21.58",
+          "duration": "0.9",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "鸟群",
+            "param.duration": 0.9,
+            "param.seed": 2,
+            "audio.volume": -1
+          }
+        },
+        {
+          "id": "fx_birds_03",
+          "name": "三万只",
+          "start": "21.955",
+          "duration": "0.9",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "鸟群",
+            "param.duration": 0.9,
+            "param.seed": 3,
+            "audio.volume": -1
+          }
+        },
+        {
+          "id": "fx_birds_04",
+          "name": "大鸟掠出右上角",
+          "start": "22.16",
+          "duration": "0.5",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "鸟群",
+            "param.duration": 0.5,
+            "param.seed": 4,
+            "audio.volume": 2.5,
+            "audio.pan": 0.2
+          }
+        },
+        {
+          "id": "fx_grab_04",
+          "name": "抓住太阳",
+          "start": "22.5",
+          "duration": "0.18",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "抓住",
+            "param.duration": 0.18,
+            "param.seed": 5,
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_nightfall_01",
+          "name": "把太阳拽进地平线",
+          "start": "22.5075",
+          "duration": "0.68",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "入夜",
+            "param.duration": 0.68,
+            "param.seed": 1,
+            "audio.volume": 0.6
+          }
+        },
+        {
+          "id": "fx_lamp_01",
+          "name": "AI 点亮第一行",
+          "start": "22.6875",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点灯",
+            "param.duration": 0.6,
+            "param.seed": 1,
+            "audio.volume": -2.4,
+            "audio.pan": 0.25
+          }
+        },
+        {
+          "id": "fx_lamp_02",
+          "name": "你点亮第二行",
+          "start": "22.78125",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点灯",
+            "param.duration": 0.6,
+            "param.seed": 3,
+            "audio.pan": -0.25
+          }
+        },
+        {
+          "id": "fx_lamp_03",
+          "name": "AI 点亮第三行",
+          "start": "22.875",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点灯",
+            "param.duration": 0.6,
+            "param.seed": 5,
+            "audio.pan": 0.25
+          }
+        },
+        {
+          "id": "fx_lamp_04",
+          "name": "你点亮第四行",
+          "start": "22.96875",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点灯",
+            "param.duration": 0.6,
+            "param.seed": 6,
+            "audio.pan": -0.25
+          }
+        },
+        {
+          "id": "fx_star_01",
+          "name": "摘下一颗星，飞回句号的位置",
+          "start": "23.0625",
+          "duration": "0.75",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "摘星",
+            "param.duration": 0.75,
+            "param.seed": 1,
+            "audio.volume": 0.5
+          }
+        },
+        {
+          "id": "fx_bar_06",
+          "name": "对话条弹上来",
+          "start": "23.15625",
+          "duration": "0.35",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "条子",
+            "param.duration": 0.35,
+            "param.seed": 1,
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_roll_01",
+          "name": "播放头扫过，一段一段亮",
+          "start": "24.17",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点名",
+            "param.duration": 0.6,
+            "param.seed": 1,
+            "audio.volume": -6
+          }
+        },
+        {
+          "id": "fx_bubble_06",
+          "name": "气泡到位",
+          "start": "24.192",
+          "duration": "0.3",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "气泡",
+            "param.duration": 0.3,
+            "param.seed": 24
+          }
+        },
+        {
+          "id": "fx_check_06",
+          "name": "要求完成",
+          "start": "24.75",
+          "duration": "0.7",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "勾",
+            "param.duration": 0.7,
+            "param.seed": 1,
+            "audio.volume": -1
+          }
+        },
+        {
+          "id": "fx_storm_01",
+          "name": "一格一格飞起来，卷成风暴",
+          "start": "24.79",
+          "duration": "0.71",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "纸片风暴",
+            "param.duration": 0.71,
+            "param.seed": 1,
+            "audio.volume": -4
+          }
+        },
+        {
+          "id": "fx_line_01",
+          "name": "小字“用 AnimaQuill 做的”轻落",
+          "start": "24.9",
+          "duration": "0.3",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "字到位",
+            "param.duration": 0.3,
+            "param.seed": 2,
+            "audio.volume": -3
+          }
+        },
+        {
+          "id": "fx_scatter_01",
+          "name": "风暴当拍炸开，镜头甩向侧面",
+          "start": "25.5",
+          "duration": "0.6",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "纸片散开",
+            "param.duration": 0.6,
+            "param.seed": 1,
+            "audio.volume": -2
+          }
+        },
+        {
+          "id": "fx_vortex_01",
+          "name": "漩涡越转越快",
+          "start": "25.65",
+          "duration": "0.95",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "漩涡",
+            "param.duration": 0.95,
+            "param.seed": 1,
+            "audio.volume": -3
+          }
+        },
+        {
+          "id": "fx_snap_03",
+          "name": "咬合：磁铁扣死",
+          "start": "26.608",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "吸附",
+            "param.duration": 0.2,
+            "param.seed": 2,
+            "audio.volume": -6
+          }
+        },
+        {
+          "id": "fx_lock_01",
+          "name": "咬合成标，咔",
+          "start": "26.625",
+          "duration": "0.24",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "拼成",
+            "param.duration": 0.24,
+            "param.seed": 1,
+            "audio.volume": -2.9
+          }
+        },
+        {
+          "id": "fx_snap_04",
+          "name": "“能改”的选框松开",
+          "start": "27.983",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "吸附",
+            "param.duration": 0.2,
+            "param.seed": 2,
+            "audio.volume": -9
+          }
+        },
+        {
+          "id": "fx_snap_05",
+          "name": "整屏轻顶一下",
+          "start": "28.108",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "吸附",
+            "param.duration": 0.2,
+            "param.seed": 1,
+            "audio.volume": -10
+          }
+        },
+        {
+          "id": "fx_scan_04",
+          "name": "一道绿光从左扫到右",
+          "start": "28.79",
+          "duration": "0.52",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "扫描",
+            "param.duration": 0.52,
+            "param.seed": 2,
+            "audio.volume": -12
+          }
+        },
+        {
+          "id": "fx_snap_06",
+          "name": "两行往前轻顶一下",
+          "start": "28.858",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "吸附",
+            "param.duration": 0.2,
+            "param.seed": 3,
+            "audio.volume": -7
+          }
+        },
+        {
+          "id": "fx_swipe_07",
+          "name": "绿光从标尖射出",
+          "start": "29.31",
+          "duration": "0.2",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "手指划",
+            "param.duration": 0.2,
+            "param.seed": 6,
+            "audio.volume": 1,
+            "audio.pan": 0.15
+          }
+        },
+        {
+          "id": "fx_lamp_05",
+          "name": "立成光标",
+          "start": "29.4375",
+          "duration": "0.37",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点灯",
+            "param.duration": 0.37,
+            "param.seed": 8,
+            "audio.volume": -3,
+            "audio.pan": 0.2
+          }
+        },
+        {
+          "id": "fx_bar_07",
+          "name": "底下弹起空输入条",
+          "start": "29.4375",
+          "duration": "0.35",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "条子",
+            "param.duration": 0.35,
+            "param.seed": 1,
+            "audio.volume": -7
+          }
+        },
+        {
+          "id": "fx_bar_08",
+          "name": "大输入框冲上来",
+          "start": "30",
+          "duration": "0.35",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "条子",
+            "param.duration": 0.35,
+            "param.seed": 1,
+            "audio.volume": -6
+          }
+        },
+        {
+          "id": "fx_stamp_02",
+          "name": "“好的。”像盖了个章",
+          "start": "30.9375",
+          "duration": "0.12",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "盖章",
+            "param.duration": 0.12,
+            "param.seed": 1,
+            "audio.volume": -0.9
+          }
+        },
+        {
+          "id": "fx_swipe_08",
+          "name": "两句话被拽走",
+          "start": "31.594",
+          "duration": "0.22",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "手指划",
+            "param.duration": 0.22,
+            "param.seed": 7,
+            "audio.pan": -0.2
+          }
+        },
+        {
+          "id": "fx_snap_07",
+          "name": "播放头落成光标",
+          "start": "32.833",
+          "duration": "0.09",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "吸附",
+            "param.duration": 0.09,
+            "param.seed": 1,
+            "audio.volume": -9
+          }
+        }
+      ]
+    }
+  ]
+}

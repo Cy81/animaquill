@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../../code/look.css" />
+    <style>
+      body {
+        background: #171717;
+      }
+      #brand,
+      #desk {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+      }
+      #desk {
+        background: #0b0b0b;
+      }
+      #editor {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        box-shadow:
+          0 0 0 2px #3a3a3a,
+          0 0 160px rgba(255, 255, 255, 0.09);
+      }
+      /* 卡片的画布盖在最上面，空的地方是透明的：卡片要从编辑器的时间轴里飞出来，也要从标上炸开 */
+      #storm {
+        position: absolute;
+        left: 0;
+        top: 0;
+        display: block;
+        width: 1080px;
+        height: 1920px;
+        z-index: 2;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="brand"></div>
+    <div id="desk"><div id="editor"></div></div>
+    <canvas id="storm" data-aq-layer="front" width="1080" height="1920"></canvas>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

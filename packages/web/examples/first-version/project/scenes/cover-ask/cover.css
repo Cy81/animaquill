@@ -1,0 +1,48 @@
+/* 封面上的网页元素：输入框、里面的字和光标、标、发送键。 */
+body {
+  background: #050604;
+}
+canvas {
+  display: block;
+  width: 1080px;
+  height: 1920px;
+}
+/* 铺满画面的两层：输入框、鼠标箭头。整层一起挪 */
+#card,
+#front {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+}
+.box {
+  position: absolute;
+  inset: 0;
+  border-radius: 56px;
+}
+.word {
+  position: absolute;
+  white-space: pre;
+  font-weight: 900;
+  font-family: var(--sans);
+  color: #f7f7f7;
+}
+.caret {
+  position: absolute;
+  border-radius: 5px;
+  background: #c8e98c;
+}
+.brand {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font: 700 64px/1 var(--num);
+  color: #f7f7f7;
+  white-space: nowrap;
+}
+.send {
+  position: absolute;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}

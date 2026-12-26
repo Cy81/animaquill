@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../../code/look.css" />
+    <style>
+      body {
+        background: #101010;
+      }
+      #stage {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        display: block;
+      }
+      /* 不显示，只为了让编辑器知道要用哪几种字体 */
+      .faces {
+        position: absolute;
+        left: -999px;
+        top: 0;
+        visibility: hidden;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage" data-aq-layer="back" width="1080" height="1920"></canvas>
+    <div class="faces">
+      <span style="font: 900 20px &quot;Noto Sans SC&quot;">做一条宣传片，前3秒让人划不走 321</span>
+      <span style="font: 500 20px &quot;Noto Sans SC&quot;">预览 时间轴</span>
+      <span style="font: 400 20px &quot;AQ B612&quot;">0123456789:/</span>
+      <span style="font: 700 20px &quot;AQ B612&quot;">0123456789:/</span>
+    </div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

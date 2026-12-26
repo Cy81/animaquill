@@ -1,0 +1,52 @@
+{
+  "assets": {
+    "font-b612-regular": {
+      "name": "B612 Regular",
+      "kind": "font",
+      "path": "assets/fonts/b612-latin-400-normal.woff2",
+      "hash": "sha256-qW5H_q7ED1tTtsjpQeh7p3MteTXUfypVQiNYXzbGeF0=",
+      "size": 21160,
+      "font": {
+        "family": "AQ B612",
+        "weight": [400, 400],
+        "style": "normal"
+      },
+      "license": "OFL-1.1"
+    },
+    "font-b612-bold": {
+      "name": "B612 Bold",
+      "kind": "font",
+      "path": "assets/fonts/b612-latin-700-normal.woff2",
+      "hash": "sha256-lfOdsXRYiDEQDn4yoDKdT5GVKmwo8v2R8geVHjqMZ4g=",
+      "size": 13244,
+      "font": {
+        "family": "AQ B612",
+        "weight": [700, 700],
+        "style": "normal"
+      },
+      "license": "OFL-1.1"
+    },
+    "thumbs": {
+      "name": "整片缩略图",
+      "kind": "image",
+      "path": "assets/thumbs.webp",
+      "hash": "sha256-5-TiNDoBZjcERQO_gmK97tEglRygXZ5D60Geu1QpUgk=",
+      "size": 457922,
+      "info": {
+        "width": 9504,
+        "height": 256
+      }
+    },
+    "editlast": {
+      "name": "改稿镜头的最后一帧",
+      "kind": "image",
+      "path": "assets/edit-last.webp",
+      "hash": "sha256-dHYYUUfyJfG63tHc0nAKnhF43BBx8UIsLdMsd-VlaHA=",
+      "size": 196776,
+      "info": {
+        "width": 1080,
+        "height": 1920
+      }
+    }
+  }
+}

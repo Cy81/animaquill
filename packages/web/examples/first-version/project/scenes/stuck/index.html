@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>三秒到了，划不走</title>
+    <link rel="stylesheet" href="../../code/look.css" />
+    <style>
+      body {
+        background: #171717;
+      }
+      #lime {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+      }
+      .full {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+      }
+      #code,
+      #hot {
+        perspective: 1500px;
+      }
+      .sheet {
+        position: absolute;
+        left: 0;
+        top: -300px;
+        width: 1900px;
+        transform-origin: 540px 1260px;
+        font:
+          400 31px/46px "AQ B612",
+          "Noto Sans SC",
+          sans-serif;
+        color: #585c56;
+        white-space: pre;
+      }
+      .sheet div {
+        height: 46px;
+      }
+      .sheet i {
+        font-style: normal;
+        color: #868e80;
+      }
+      .sheet b {
+        font-weight: 400;
+        color: #71914a;
+      }
+      .sheet u {
+        text-decoration: none;
+        color: #3e413d;
+      }
+      #hot .sheet {
+        color: #b4d47c;
+      }
+      #stage {
+        position: absolute;
+        left: 0;
+        top: 0;
+        overflow: hidden;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="lime" data-aq-layer="back" width="1080" height="1920"></canvas>
+    <div id="code" class="full"><div class="sheet"></div></div>
+    <div id="hot" class="full"><div class="sheet"></div></div>
+    <svg
+      id="stage"
+      width="1080"
+      height="1920"
+      viewBox="0 0 1080 1920"
+      xmlns="http://www.w3.org/2000/svg"
+    ></svg>
+    <script type="module" src="scene.js"></script>
+  </body>
+</html>
