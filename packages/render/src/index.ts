@@ -351,8 +351,12 @@ export type ToCompositor =
         readonly serial: number;
       };
     }
-  /** What it asked for with `needs` is not there, so that waiting for it is over. */
-  | { readonly type: "no-file"; readonly id: string }
+  /**
+   * What it asked for with `needs` is not there, so that waiting for it is over. It asks again when
+   * it needs the file the next time, unless the editor `sendsLater`: that knows that it has none, and
+   * sends it by itself once there is one.
+   */
+  | { readonly type: "no-file"; readonly id: string; readonly sendsLater?: true }
   /** A jump is somebody moving the playhead, as opposed to time carrying it along while playing. */
   | { readonly type: "seek"; readonly seconds: number; readonly jump: boolean }
   /**

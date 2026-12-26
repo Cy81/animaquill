@@ -1922,8 +1922,9 @@ function handle(data: ToCompositor): void {
     return;
   }
   if (data.type === "no-file") {
-    // Somebody may bring it back, so that the next one gets to ask again.
-    asked.delete(data.id);
+    // Somebody may bring it back, so that the next one gets to ask again. Where the editor sends it
+    // by itself then, asking for each frame would only have it look through what it stores.
+    if (!data.sendsLater) asked.delete(data.id);
     missingFiles.add(data.id);
     // It went away after it came, as a file of a project folder can: what was read of it goes too.
     standIns.delete(data.id);

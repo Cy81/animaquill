@@ -3,6 +3,8 @@
  * does not, what is to blame and what people can do about it right there. That of a video that is
  * too large is in `proxies.spec.ts`.
  */
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { addAnthropic, closeSettings } from "./ai-support.ts";
 import { canCapture, goTo, importFolder, openForScenes, projectFolder } from "./scene-support.ts";
@@ -139,6 +141,52 @@ test.describe("a scene", () => {
     await expect(draft).toContainText("星空");
     await expect(draft).toContainText(/每秒只画出 \d+ 张，应该有 30 张/);
     await expect(draft).toBeFocused();
+  });
+
+  test("is judged also under an image whose file is missing", async ({ page }) => {
+    await page.addInitScript(() => {
+      const heard = { judged: 0, asked: 0 };
+      Object.assign(window, { heard });
+      addEventListener("message", ({ data }) => {
+        if (data?.type === "health") heard.judged += data.second.judged;
+        if (data?.type === "needs") heard.asked += 1;
+      });
+    });
+    await openForScenes(page);
+    const folder = projectFolder(
+      { stars: FAST },
+      [{ duration: "8" }, { duration: "8", above: true }],
+      FORMAT,
+    );
+    const path = join(folder, "timelines/main/timeline.json");
+    const timeline = JSON.parse(readFileSync(path, "utf8"));
+    timeline.tracks[1].clips[0].source = { kind: "image", media: { asset: "logo" } };
+    writeFileSync(path, JSON.stringify(timeline));
+    const logo = {
+      name: "角标.png",
+      kind: "image",
+      path: "assets/logo.png",
+      hash: `sha256-${"A".repeat(43)}`,
+      size: 70,
+      info: { width: 1, height: 1 },
+    };
+    writeFileSync(join(folder, "assets.json"), JSON.stringify({ assets: { logo } }));
+    await importFolder(page, folder);
+    await page
+      .getByRole("dialog", { name: "项目已导入" })
+      .getByRole("button", { name: "关闭" })
+      .click();
+    const heard = () =>
+      page.evaluate(
+        () => (window as unknown as { heard: { judged: number; asked: number } }).heard,
+      );
+    // Seconds in which the page stood still say nothing.
+    await expect(async () => {
+      await playPast(page, 4);
+      expect((await heard()).judged).toBeGreaterThan(1);
+    }).toPass({ timeout: 60_000 });
+    // Not for each frame.
+    expect((await heard()).asked).toBe(1);
   });
 
   test("shows on a line that takes nothing from the ruler under it", async ({ page }) => {

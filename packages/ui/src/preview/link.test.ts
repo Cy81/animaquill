@@ -1002,6 +1002,52 @@ describe("an asset whose file comes back", () => {
   });
 });
 
+describe("a file that is missing", () => {
+  const hash = `sha256-${"A".repeat(43)}=`;
+  type Context = ReturnType<typeof setup>;
+
+  it.each([
+    [
+      "of an image",
+      ({ run, clip }: Context) => {
+        const asset = { kind: "image", path: "assets/logo.png", hash };
+        run({ type: "asset.add", params: { id: "file", asset } });
+        clip("image", { start: "6", source: { kind: "image", media: { asset: "file" } } });
+      },
+    ],
+    [
+      "of an effect",
+      ({ run }: Context) => {
+        const asset = { kind: "other", path: "assets/film.cube", hash };
+        run({ type: "asset.add", params: { id: "file", asset } });
+        run({ type: "effect.add", params: { timeline: "main", clip: "c", id: "fx", type: "lut" } });
+        run(set("c", "effect.fx.file", { asset: "file" }));
+      },
+    ],
+  ])("%s is looked for once, and goes over by itself when it comes back", async (_, use) => {
+    const files = new Map<string, Blob>();
+    const get = vi.spyOn(files, "get");
+    const context = setup(undefined, { files });
+    const { hello, fromCompositor, ofType, restore } = context;
+    use(context);
+    hello();
+    fromCompositor({ type: "needs", id: hash });
+    // The compositor does not ask again after this.
+    const missing = { type: "no-file", id: hash, sendsLater: true };
+    await vi.waitFor(() => expect(ofType("no-file")).toEqual([missing]));
+    expect(get).toHaveBeenCalledTimes(1);
+    const file = new Blob(["one"]);
+    files.set(hash, file);
+    restore(hash);
+    await vi.waitFor(() => expect(ofType("file")).toEqual([{ type: "file", id: hash, file }]));
+    // Gone again: the compositor asks the next time it needs it.
+    files.clear();
+    restore(hash);
+    await vi.waitFor(() => expect(ofType("no-file")).toHaveLength(2));
+    expect(ofType("no-file")[1]).toEqual({ type: "no-file", id: hash });
+  });
+});
+
 describe("what the compositor says about scenes", () => {
   it("goes to the status of the preview", () => {
     const { hello, fromCompositor, status } = setup();

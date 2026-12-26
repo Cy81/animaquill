@@ -916,7 +916,11 @@ export class PreviewLink {
     } else if (again) {
       this.#sent.delete(id);
       this.#send({ type: "no-file", id });
-    } else this.#onProblem(id);
+    } else {
+      this.#onProblem(id);
+      // The picture goes without it from now on. `onRestored` sends it once there is one.
+      this.#send({ type: "no-file", id, sendsLater: true });
+    }
   }
 
   #sendStandIn(id: string, { file, width, height }: StandIn): void {
