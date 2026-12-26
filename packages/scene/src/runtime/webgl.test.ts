@@ -7,8 +7,13 @@ interface Held {
   readonly once?: boolean;
 }
 
-/** What a canvas gets here, and how many contexts are alive. */
-let state: { held: Held | undefined; asked: number; alive: number };
+/** What a canvas gets here, how many contexts are alive, and the last one that was made. */
+let state: {
+  held: Held | undefined;
+  asked: number;
+  alive: number;
+  last?: { readonly canvas: unknown; readonly context: object };
+};
 
 /** It gives one kind of context for good, and none where too much is asked of it. */
 class Canvas extends EventTarget {
@@ -30,7 +35,9 @@ class Canvas extends EventTarget {
     }
     this.#kind = type;
     state.alive += 1;
-    return { getExtension: () => ({ loseContext: () => (state.alive -= 1) }) };
+    const context = { getExtension: () => ({ loseContext: () => (state.alive -= 1) }) };
+    state.last = { canvas: this, context };
+    return context;
   }
 }
 
@@ -84,13 +91,19 @@ describe.each(["HTMLCanvasElement", "OffscreenCanvas"] as const)("no WebGL on an
     }
   });
 
-  it("is said where it was missing for a moment only, which the code has seen by then", () => {
+  it("is nothing to the code where it was missing for a moment only, each time", () => {
     const { said, canvas } = page();
-    state.held = { why: "Could not create a WebGL context", once: true };
-    expect(canvas().getContext("webgl2")).toBeNull();
-    expect(said).toEqual([false]);
-    vi.advanceTimersByTime(1000);
-    expect(said).toEqual([false, "there"]);
+    for (let time = 1; time <= 2; time += 1) {
+      state.held = { why: "Could not create a WebGL context", once: true };
+      const used = canvas();
+      const context = used.getContext("webgl2");
+      expect(context).not.toBeNull();
+      // It is the one of this canvas, and what it took to find out went again.
+      expect(state.last).toEqual({ canvas: used, context });
+      expect(state.alive).toBe(time);
+    }
+    expect(said).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("means nothing where the canvas has another context, or too much was asked", () => {

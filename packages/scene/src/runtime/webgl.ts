@@ -26,7 +26,8 @@ const saysBlocked = (event: Event) =>
  * Says once when code of the project wants WebGL that this page gets none of right now, and once
  * more when it would. A canvas can get none for reasons of its own, as with another context on it or
  * with more asked of the context than there is: a new canvas without any wishes gets one then, and
- * there is nothing to say. What code gets is what the browser gave, either way.
+ * there is nothing to say. What code gets is what the browser gave, either way: the second time,
+ * where it was missing for a moment only.
  *
  * Where the graphics card went away twice within two minutes, Chrome gives none to the canvas
  * elements of the sites that had some both times, until the two minutes are over; after the third
@@ -38,7 +39,10 @@ export function watchWebGl({ onNone, onThere, later }: WebGlWatch): void {
   const { addEventListener } = EventTarget.prototype;
   const create = document.createElement.bind(document);
   const Offscreen = OffscreenCanvas;
-  /** What new canvases got here. A card that goes away takes this page with it. */
+  /**
+   * What new canvases got here while one with a reason of its own did not. A card that goes away
+   * takes this page with it.
+   */
   const there = new Set<unknown>();
   let isSaid = false;
 
@@ -68,10 +72,12 @@ export function watchWebGl({ onNone, onThere, later }: WebGlWatch): void {
       if (!/^(experimental-)?webgl2?$/.test(String(type))) return null;
       const { isThere, blocked } = ask(type);
       if (isThere) {
-        there.add(type);
         // Right after the card went there can be none for a moment. Then it is there for this
-        // canvas as well, and the code is about to hear that it is not.
-        if (!getContext.call(this, type, ...options)) return null;
+        // canvas as well by now, and nothing is missing.
+        const second = getContext.call(this, type, ...options);
+        // The canvas has a reason of its own, which does not change.
+        if (second === null) there.add(type);
+        return second;
       }
       isSaid = true;
       onNone(blocked);
