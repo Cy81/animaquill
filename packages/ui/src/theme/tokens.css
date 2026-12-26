@@ -543,6 +543,12 @@ button {
   outline-offset: 1px;
 }
 
+/* A canvas that lost what was on it, which the browser paints white, see graphics/canvas-life.ts. */
+canvas[data-blank] {
+  opacity: 0 !important;
+  transition: none !important;
+}
+
 /* Scrolled to with room for that line. */
 :where(button, input, select, textarea, a, summary, [tabindex]) {
   scroll-margin: 4px;

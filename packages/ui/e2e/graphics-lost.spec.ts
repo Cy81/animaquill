@@ -23,6 +23,9 @@ import { chooseLayout, resourcesIn, showTab, waitSaved } from "./support.ts";
 
 test.use({ withProject: false, launchOptions: emulatedCard });
 
+/** Where something is on the page. */
+type Place = { x: number; y: number; width: number; height: number };
+
 /** Longer than a new compositor takes on a busy machine, and than the browser takes for a canvas. */
 const BACK = { timeout: 60_000 };
 
@@ -244,6 +247,95 @@ test("the preview comes back by itself, where it was", async ({ page }) => {
   // Nothing to read about it: it only blinked.
   await expect(notices(page)).toHaveCount(0);
   await expect(page.getByText(/显卡反复|重新启动|没有响应/)).toHaveCount(0);
+});
+
+/** Which share of each place is nearly white at most, in what the page showed over some time. */
+const mostWhite = (page: Page, pictures: readonly string[], places: readonly Place[]) =>
+  page.evaluate(
+    async ([all, boxes]) => {
+      const most = boxes.map(() => 0);
+      for (const base64 of all) {
+        const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+        // oxlint-disable-next-line no-await-in-loop -- one after the other
+        const image = await createImageBitmap(new Blob([bytes]));
+        const context = new OffscreenCanvas(image.width, image.height).getContext("2d", {
+          willReadFrequently: true,
+        });
+        context?.drawImage(image, 0, 0);
+        const scale = image.width / innerWidth;
+        for (const [index, { x, y, width, height }] of boxes.entries()) {
+          const box = [x, y, width, height].map((side) => Math.round(side * scale));
+          const [left = 0, top = 0, wide = 0, high = 0] = box;
+          const data = context?.getImageData(left, top, wide, high).data ?? [];
+          let white = 0;
+          for (let at = 0; at < data.length; at += 4) {
+            if (Math.min(data[at] ?? 0, data[at + 1] ?? 0, data[at + 2] ?? 0) > 230) white += 1;
+          }
+          most[index] = Math.max(most[index] ?? 0, white / (wide * high));
+        }
+      }
+      return most;
+    },
+    [pictures, places] as const,
+  );
+
+/** Everything the page shows from here on: a flash falls between pictures that are asked for. */
+async function film(page: Page) {
+  const session = await page.context().newCDPSession(page);
+  const pictures: string[] = [];
+  session.on("Page.screencastFrame", ({ data, sessionId }) => {
+    pictures.push(data);
+    void session.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+  });
+  await session.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
+  return async () => {
+    await session.send("Page.stopScreencast");
+    await session.detach();
+    return pictures;
+  };
+}
+
+test("neither the preview nor the timeline turns white while it plays", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openProject(page);
+  await previewButton(page, "播放").click();
+  await page.mouse.move(2, 2);
+  await expect.poll(async () => (await shown(page)).red, BACK).toBeGreaterThan(100);
+  const places = await Promise.all(
+    [content(page, "preview"), content(page, "timeline")].map(async (place) => {
+      const box = await place.boundingBox();
+      if (!box) throw new Error("Not on screen");
+      return box;
+    }),
+  );
+  const usual = await mostWhite(page, [(await page.screenshot()).toString("base64")], places);
+  await page.evaluate(() => {
+    const seen = { lost: 0, back: 0 };
+    Object.assign(window, { seen });
+    addEventListener("contextlost", () => (seen.lost += 1), true);
+    addEventListener("contextrestored", () => (seen.back += 1), true);
+  });
+  const stop = await film(page);
+  await loseGraphics(page);
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const { seen } = window as unknown as { seen: { lost: number; back: number } };
+          return seen.lost > 0 && seen.back >= seen.lost;
+        }),
+      BACK,
+    )
+    .toBe(true);
+  // Drawn again, and there to see.
+  await expect(page.locator("canvas[data-blank]")).toHaveCount(0);
+  const pictures = await stop();
+  expect(pictures.length).toBeGreaterThan(0);
+  const most = await mostWhite(page, pictures, places);
+  const said = `${pictures.length} pictures, usually ${usual.join()}, at most ${most.join()}`;
+  for (const [index, white] of most.entries()) {
+    expect(white, said).toBeLessThan((usual[index] ?? 0) + 0.03);
+  }
 });
 
 test("the preview plays on", async ({ page }) => {

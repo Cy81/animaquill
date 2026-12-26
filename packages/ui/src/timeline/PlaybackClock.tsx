@@ -4,6 +4,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession, useWorkbench } from "../app/context.ts";
 import { loadLater } from "../app/part-loader.ts";
+import { hideLost } from "../graphics/canvas-life.ts";
 import { projectKeyOf } from "../workbench/session.ts";
 import { triedApart } from "../mixer/track-clip.ts";
 import { microphoneOf } from "../voice/microphone.ts";
@@ -131,6 +132,7 @@ export function PlaybackClock() {
     };
 
     let frame = requestAnimationFrame(function step() {
+      hideLost();
       const now = audio.now();
       timeline.tick(now);
       followSound(now);
