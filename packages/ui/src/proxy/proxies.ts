@@ -144,6 +144,7 @@ const TRIES = 2;
 /**
  * How long to wait before the second go at a proxy where the graphics card went away, and before the
  * third, which is the last: it takes a moment to come back, and what starts before that often fails.
+ * The third is made by the processor alone, as some cards go away whenever they encode or decode.
  */
 const GRAPHICS_WAITS_MS = [1000, 5000];
 /** Of how long it is, a proxy may differ from its video by this much and two of its frames. */
@@ -201,6 +202,11 @@ interface Opened {
   /** Offers that wait until it is known whether their video needs a proxy, see `offer`. */
   readonly offers: Map<string, () => void>;
   job: Job | undefined;
+  /**
+   * The graphics card kept going away until the processor made a proxy, so it makes the next ones
+   * too. Not kept for the next time: by then the card may be well.
+   */
+  onProcessor: boolean;
   /** Whether what is of no use in the folder of proxies went, which happens once each time. */
   tidied: boolean;
   /** While it goes: nothing gets made meanwhile, or it would look like what a crash left. */
@@ -516,6 +522,7 @@ export class ProxyFiles implements StandIns {
       offered: new Set(),
       offers: new Map(),
       job: undefined,
+      onProcessor: false,
       tidied: false,
       tidying: false,
       reconciling: undefined,
@@ -770,8 +777,10 @@ export class ProxyFiles implements StandIns {
       if (!source) throw new ProxyFailed("read");
       let result: ProxyResult | undefined;
       for (let go = 0; !result; go += 1) {
+        const isLast = go === GRAPHICS_WAITS_MS.length;
         try {
-          result = await this.#write(open, job, source);
+          result = await this.#write(open, job, source, open.onProcessor || isLast);
+          if (isLast) open.onProcessor = true;
         } catch (error) {
           const wait = GRAPHICS_WAITS_MS[go];
           if (!(error instanceof GraphicsLost) || job.stop || wait === undefined) throw error;
@@ -819,7 +828,7 @@ export class ProxyFiles implements StandIns {
    * One go at a proxy, in a file of its own, which is whole and checked once this resolves. One that
    * does not get there leaves nothing: the next go may be shorter, and must not have its end.
    */
-  async #write(open: Opened, job: Job, source: Blob): Promise<ProxyResult> {
+  async #write(open: Opened, job: Job, source: Blob, onProcessor: boolean): Promise<ProxyResult> {
     const { entry } = job;
     const stopIfAsked = () => {
       if (job.stop) throw new DOMException("Stopped", "AbortError");
@@ -831,13 +840,14 @@ export class ProxyFiles implements StandIns {
       growing = await open.place.start(entry.name);
       stopIfAsked();
       const into = growing;
-      const noHardware = this.#noHardware || entry.noHardware;
+      const noHardware = onProcessor || this.#noHardware || entry.noHardware;
       const work = this.#options.maker.make({
         file: source,
         spec: entry.spec,
         encoders: proxyEncoders(entry.spec).filter(
           ({ hardwareAcceleration }) => !noHardware || hardwareAcceleration !== "prefer-hardware",
         ),
+        ...(onProcessor && { softwareDecoding: true }),
         write: (data, position) => into.write(data, position),
         onProgress: (share) => {
           const percent = Math.min(99, Math.floor(share * 100));

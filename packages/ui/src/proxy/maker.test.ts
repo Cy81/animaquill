@@ -195,6 +195,21 @@ describe("making a proxy in a worker", () => {
     await expect(job.done).rejects.toMatchObject({ reason: "encoder", acceleration: "hardware" });
   });
 
+  it("tells the worker to leave the decoder of the graphics card alone, where asked to", async () => {
+    fakeWorker();
+    const make = workerProxyMaker();
+    const request = {
+      file: new Blob(["视频"]),
+      spec: SPEC,
+      encoders: [{ codec: "avc1.64001F", width: 960, height: 540 }],
+      write: sink().write,
+    };
+    await make.make(request).done;
+    await make.make({ ...request, softwareDecoding: true }).done;
+    const orders = asked.filter(({ kind }) => kind === "make");
+    expect(orders.map((order) => "softwareDecoding" in order)).toEqual([false, true]);
+  });
+
   it("says when the graphics card went away, which is no failure of it", async () => {
     fakeWorker({ fails: "graphics-lost" });
     const job = workerProxyMaker().make({

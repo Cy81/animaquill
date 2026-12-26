@@ -107,3 +107,17 @@ function paintProbe(): Probe | undefined {
     return undefined;
   }
 }
+
+/** After this what draws has noticed what a codec said first. */
+const NOTICED_AFTER_MS = 500;
+
+/**
+ * Whether something failed because the graphics card went away, which says nothing about the encoder,
+ * the file or the scene. A codec on the card, or a page that draws on it, says that it failed before
+ * the canvases here are found empty, so there is another look a moment later.
+ */
+export async function isCardToBlame(isLost: () => boolean): Promise<boolean> {
+  if (isLost()) return true;
+  await new Promise((resolve) => setTimeout(resolve, NOTICED_AFTER_MS));
+  return isLost();
+}

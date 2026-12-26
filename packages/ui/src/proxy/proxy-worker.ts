@@ -5,8 +5,7 @@
  * any error, and what the codecs say then is no failure of theirs.
  */
 import { makeProxy, ProxyFailed, type ProxyResult } from "@animaquill/media/proxy";
-import { isCardToBlame } from "@animaquill/render/encoding";
-import { GraphicsWatch } from "@animaquill/render/graphics-watch";
+import { GraphicsWatch, isCardToBlame } from "@animaquill/render/graphics-watch";
 import type { ProxySpec } from "./spec.ts";
 
 export type ProxyOrder =
@@ -16,6 +15,8 @@ export type ProxyOrder =
       readonly file: Blob;
       readonly spec: ProxySpec;
       readonly encoders: VideoEncoderConfig[];
+      /** See `ProxyControl`. */
+      readonly softwareDecoding?: boolean;
       /** For tests: how long to wait after each frame, to see a proxy on its way. */
       readonly frameMs?: number;
     }
@@ -77,7 +78,7 @@ function stop(job: Job, reason: unknown): void {
 }
 
 async function make(order: Extract<ProxyOrder, { kind: "make" }>): Promise<void> {
-  const { job: id, file, spec, encoders, frameMs = 0 } = order;
+  const { job: id, file, spec, encoders, softwareDecoding = false, frameMs = 0 } = order;
   const job: Job = { stopper: new AbortController(), paused: undefined, writes: new Map() };
   jobs.set(id, job);
   const { signal } = job.stopper;
@@ -104,6 +105,7 @@ async function make(order: Extract<ProxyOrder, { kind: "make" }>): Promise<void>
       },
       {
         signal,
+        softwareDecoding,
         whenFree: async () => {
           if (frameMs > 0) await new Promise((resolve) => setTimeout(resolve, frameMs));
           await job.paused?.promise;

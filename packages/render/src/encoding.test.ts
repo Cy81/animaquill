@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isCardToBlame, whileItMoves } from "./encoding.ts";
+import { whileItMoves } from "./encoding.ts";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -40,23 +40,5 @@ describe("waiting for an encoder", () => {
     vi.setSystemTime(Date.now() + 3_600_000);
     await vi.advanceTimersByTimeAsync(5000);
     expect(failed).not.toHaveBeenCalled();
-  });
-});
-
-describe("what a failure is blamed on", () => {
-  it("is the graphics card where that is found gone, right away or a moment later", async () => {
-    await expect(isCardToBlame(() => true)).resolves.toBe(true);
-    let lost = false;
-    const blamed = isCardToBlame(() => lost);
-    await vi.advanceTimersByTimeAsync(100);
-    lost = true;
-    await vi.advanceTimersByTimeAsync(400);
-    await expect(blamed).resolves.toBe(true);
-  });
-
-  it("is what failed where the card is still there after a moment", async () => {
-    const blamed = isCardToBlame(() => false);
-    await vi.advanceTimersByTimeAsync(500);
-    await expect(blamed).resolves.toBe(false);
   });
 });

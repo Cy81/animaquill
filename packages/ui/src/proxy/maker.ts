@@ -12,6 +12,8 @@ export interface ProxyRequest {
   readonly spec: ProxySpec;
   /** What to encode with, best first, see `proxyEncoders`. */
   readonly encoders: readonly VideoEncoderConfig[];
+  /** Decodes the video on the processor, where that can: the graphics card keeps going away. */
+  readonly softwareDecoding?: boolean;
   /**
    * Where the bytes of the proxy go, in turn: also back to where some went before, as an MP4 does
    * at its end. Making waits for each write.
@@ -181,13 +183,14 @@ export function workerProxyMaker({
         return { done, pause() {}, resume() {}, cancel() {} };
       }
       jobs.set(job, { request, resolve, reject });
-      const { file, spec, encoders } = request;
+      const { file, spec, encoders, softwareDecoding } = request;
       send(target, {
         kind: "make",
         job,
         file,
         spec,
         encoders: [...encoders],
+        ...(softwareDecoding && { softwareDecoding }),
         ...(frameMs !== undefined && { frameMs }),
       });
       const tell = (kind: "pause" | "resume") => {

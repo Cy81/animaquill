@@ -3,7 +3,14 @@
  * fast enough, as a laptop with 4K at 60 frames, can decode this. Only the preview plays it, an
  * export never does. It runs where a worker has WebCodecs, see the proxy worker of the editor.
  */
-import { ALL_FORMATS, BlobSource, Input, type VideoSample } from "mediabunny";
+import {
+  ALL_FORMATS,
+  BlobSource,
+  Input,
+  type InputVideoTrack,
+  type VideoSample,
+  type VideoSinkDecoderOptions,
+} from "mediabunny";
 import { FramesFromStart, startOf } from "./from-start.ts";
 import { VideoFileWriter, type ByteSink } from "./video-file.ts";
 
@@ -179,6 +186,11 @@ export interface ProxyControl {
   readonly whenFree?: () => Promise<void>;
   /** How far it got, as a share of the length of the video. */
   readonly onProgress?: (share: number) => void;
+  /**
+   * Leaves the decoder of the graphics card alone, where the processor decodes the video too. That
+   * takes much longer.
+   */
+  readonly softwareDecoding?: boolean;
 }
 
 /** Where the time of making a proxy went, in milliseconds, for telling what holds it up. */
@@ -264,6 +276,21 @@ async function firstSupported(
   return undefined;
 }
 
+/** How to decode on the processor, or nothing where this browser cannot, as with most HEVC. */
+async function softwareDecoder(
+  track: InputVideoTrack,
+): Promise<VideoSinkDecoderOptions | undefined> {
+  const options = { hardwareAcceleration: "prefer-software" } as const;
+  try {
+    const config = await track.getDecoderConfig();
+    if (!config) return undefined;
+    const { supported } = await VideoDecoder.isConfigSupported({ ...config, ...options });
+    return supported ? options : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Draws a frame smaller, halving it as often as it takes after a first draw: once a picture gets
  * smaller than half, drawing skips pixels and the result shimmers, which halving does not do. Half
@@ -332,7 +359,7 @@ export async function makeProxy(
   shape: ProxyShape,
   encoders: readonly VideoEncoderConfig[],
   sink: ByteSink,
-  { signal, whenFree, onProgress }: ProxyControl = {},
+  { signal, whenFree, onProgress, softwareDecoding = false }: ProxyControl = {},
 ): Promise<ProxyResult> {
   signal?.throwIfAborted();
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
@@ -389,7 +416,11 @@ export async function makeProxy(
       throw encoderFailed(error);
     }
     const shrinker = new Shrinker(shape.width, shape.height);
-    const sampleSink = new FramesFromStart(track, start);
+    const sampleSink = new FramesFromStart(
+      track,
+      start,
+      softwareDecoding ? await softwareDecoder(track) : undefined,
+    );
     let frames = 0;
     let keys = 0;
     let end = 0;

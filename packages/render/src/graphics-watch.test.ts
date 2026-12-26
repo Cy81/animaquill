@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { GraphicsWatch } from "./graphics-watch.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GraphicsWatch, isCardToBlame } from "./graphics-watch.ts";
 
 /** Canvases as a browser has them, as far as whether something is on them goes. */
 function browser({
@@ -146,5 +146,26 @@ describe("a watch on the graphics card", () => {
     tell();
     expect(watch.isLost()).toBe(false);
     expect(onLost).not.toHaveBeenCalled();
+  });
+});
+
+describe("what a failure is blamed on", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("is the graphics card where that is found gone, right away or a moment later", async () => {
+    await expect(isCardToBlame(() => true)).resolves.toBe(true);
+    let lost = false;
+    const blamed = isCardToBlame(() => lost);
+    await vi.advanceTimersByTimeAsync(100);
+    lost = true;
+    await vi.advanceTimersByTimeAsync(400);
+    await expect(blamed).resolves.toBe(true);
+  });
+
+  it("is what failed where the card is still there after a moment", async () => {
+    const blamed = isCardToBlame(() => false);
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(blamed).resolves.toBe(false);
   });
 });

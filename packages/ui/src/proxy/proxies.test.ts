@@ -648,6 +648,14 @@ describe("a proxy whose graphics card went away on the way", () => {
   const accelerations = (request: ProxyRequest | undefined) =>
     request?.encoders.map(({ hardwareAcceleration }) => hardwareAcceleration);
 
+  /** Who was to make each: the processor does all of it then, also reading the video. */
+  const goesOf = (made: readonly { readonly request: ProxyRequest }[]) =>
+    made.map(({ request }) => {
+      const isEncoding = accelerations(request)?.join() === "prefer-software";
+      const isDecoding = request.softwareDecoding === true;
+      return isEncoding && isDecoding ? "processor" : isEncoding || isDecoding ? "mixed" : "card";
+    });
+
   it("is made anew by itself, on the graphics card, and people see it start over", async () => {
     const { maker, state, lose, pass, proxies, proxyOnDisk, inFolder, name, warn } =
       await onItsWay();
@@ -692,6 +700,7 @@ describe("a proxy whose graphics card went away on the way", () => {
     await pass(200);
     expect(maker.made).toHaveLength(3);
     expect(state()).toEqual({ kind: "making", percent: 0 });
+    expect(goesOf(maker.made)).toEqual(["card", "card", "processor"]);
     await lose(2);
     await proxies.settled();
     expect(state()).toEqual({ kind: "failed", reason: "encoder" });
@@ -701,7 +710,38 @@ describe("a proxy whose graphics card went away on the way", () => {
     proxies.make(hash);
     await pass(0);
     expect(maker.made).toHaveLength(4);
-    expect(accelerations(maker.made[3]?.request)).toEqual(["prefer-hardware", "prefer-software"]);
+    expect(goesOf(maker.made).at(-1)).toBe("card");
+  });
+
+  it("is made by the processor the third time, and so are the next ones until the project closes", async () => {
+    const { maker, lose, pass, proxies, hash, state, store, setProject, disk, proxyOnDisk } =
+      await onItsWay();
+    await lose(0);
+    await pass(1100);
+    await lose(1);
+    await pass(5100);
+    expect(goesOf(maker.made)).toEqual(["card", "card", "processor"]);
+    await maker.made[2]?.finish();
+    await proxies.settled();
+    expect(state()).toEqual({ kind: "ready" });
+    expect(proxyOnDisk()).toBe(proxyText(SPEC));
+    // Another video of the project.
+    disk.write(`${ROOT}/assets/另一个.mp4`, "另一个4K");
+    const other = await hashFile(new Blob([disk.bytes(`${ROOT}/assets/另一个.mp4`)]));
+    const asset = { kind: "video", path: "assets/另一个.mp4", hash: other, name: "另一个.mp4" };
+    store.execute({ type: "asset.add", params: { id: "asset_other", asset } });
+    proxies.make(other);
+    await pass(1000);
+    expect(goesOf(maker.made)).toEqual(["card", "card", "processor", "processor"]);
+    await maker.made[3]?.finish();
+    await proxies.settled();
+    // Opened again, or another project: the graphics card may be well by then.
+    await proxies.removeAll();
+    setProject({ key: "本机2" });
+    proxies.make(hash);
+    await pass(1000);
+    expect(goesOf(maker.made).at(-1)).toBe("card");
+    expect(maker.made).toHaveLength(5);
   });
 
   it("does not start again once people stopped it, while it waits or on the next go", async () => {

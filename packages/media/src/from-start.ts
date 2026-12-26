@@ -4,6 +4,7 @@ import {
   type Input,
   type InputVideoTrack,
   type VideoSample,
+  type VideoSinkDecoderOptions,
 } from "mediabunny";
 
 /**
@@ -42,8 +43,8 @@ function mapped<S>(
 export class FramesFromStart extends VideoSampleSink {
   readonly #start: number;
 
-  constructor(track: InputVideoTrack, start: number) {
-    super(track);
+  constructor(track: InputVideoTrack, start: number, options?: VideoSinkDecoderOptions) {
+    super(track, options);
     this.#start = start;
   }
 
