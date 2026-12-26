@@ -283,6 +283,40 @@ for (const kind of ["transitions", "effects"] as const) {
   });
 }
 
+test("small pictures wait where the browser holds WebGL back, and come back with it", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  // As a browser does for two minutes, where the graphics card went away twice.
+  await page.addInitScript(() => {
+    if (window !== top) return;
+    const { getContext } = OffscreenCanvas.prototype;
+    OffscreenCanvas.prototype.getContext = function (this: OffscreenCanvas, ...given: unknown[]) {
+      const isHeldBack = given[0] === "webgl2" && "heldBack" in window;
+      return isHeldBack ? null : getContext.apply(this, given as never);
+    } as never;
+  });
+  await page.reload();
+  await openProject(page);
+  await addVideo(page);
+  await showTab(page, "effects");
+  await page.mouse.move(2, 2);
+  const list = content(page, "effects");
+  await expect(list.locator("canvas").nth(8)).toBeVisible(BACK);
+  await page.waitForTimeout(5000);
+  const before = await settled(page, list);
+  await page.evaluate(() => Object.assign(window, { heldBack: true }));
+  await loseGraphics(page);
+  await page.waitForTimeout(3000);
+  const without = await settled(page, list);
+  // Or the test would see nothing.
+  expect(await difference(page, before, without)).toBeGreaterThan(0.002);
+  // They wait, and nobody is told that this browser cannot show them.
+  await expect(list.locator("[aria-disabled=true]")).toHaveCount(0);
+  await page.evaluate(() => Reflect.deleteProperty(window, "heldBack"));
+  await looksAsBefore(page, list, before);
+});
+
 test("the keyframes, the handles and the samples of texts look as they did", async ({ page }) => {
   test.setTimeout(240_000);
   await openProject(page);

@@ -17,6 +17,7 @@ import {
 import { PREVIEW_HEIGHT, PREVIEW_WIDTH } from "../resources/transition-preview.ts";
 import { useCanvas } from "../graphics/use-canvas.ts";
 import { drawSoon } from "../resources/draw-soon.ts";
+import { useShaderTimes } from "../resources/use-shader-times.ts";
 import { effectPreviews, stillSwing, swingAt } from "../resources/effect-preview.ts";
 import { builtInEffects, effectResourceTypes, type EffectItem } from "../resources/effects.ts";
 import { cannotDrawEffect } from "../resources/graphics.ts";
@@ -42,7 +43,9 @@ export function EffectIcon({ resource, playing }: ResourceIconProps<EffectItem>)
   const { type } = resource.data;
   const { currentPictures } = useWorkbench();
   const picture = useSyncExternalStore(currentPictures.subscribe, currentPictures.getSnapshot).clip;
-  const [drawn, setDrawn] = useState(true);
+  const times = useShaderTimes();
+  /** When it could not be drawn, by `times`: it may be once that is another. */
+  const [failedAt, setFailedAt] = useState<number>();
 
   const begin = useCallback(
     (element: HTMLCanvasElement) => {
@@ -50,7 +53,7 @@ export function EffectIcon({ resource, playing }: ResourceIconProps<EffectItem>)
       if (!playing || reducedMotion()) {
         return drawSoon(() => {
           const done = at(stillSwing(type));
-          setDrawn(done !== false);
+          setFailedAt(done === false ? times : undefined);
           return done;
         });
       }
@@ -66,11 +69,11 @@ export function EffectIcon({ resource, playing }: ResourceIconProps<EffectItem>)
         at(stillSwing(type));
       };
     },
-    [type, playing, picture],
+    [type, playing, picture, times],
   );
   const key = useCanvas(canvas, begin);
 
-  if (!drawn) return <FxIcon size={24} />;
+  if (failedAt === times) return <FxIcon size={24} />;
   return (
     <canvas key={key} ref={canvas} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} aria-hidden />
   );
@@ -137,6 +140,7 @@ export function EffectsBrowser({
   const trackName = useTrackName();
   // What is selected says what a click does.
   const { model, track } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
+  useShaderTimes();
   const resources = useMemo(() => builtInEffects(t, media), [t, media]);
   const [notice, say] = useNotice();
   const why = (problem: string) =>

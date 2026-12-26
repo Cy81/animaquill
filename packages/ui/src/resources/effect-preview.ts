@@ -258,11 +258,12 @@ class EffectPreviews {
   draw(target: HTMLCanvasElement, type: string, swing: number, picture?: OffscreenCanvas): Drawn {
     const context = target.getContext("2d");
     if (!context || !this.works || !builtInEffect(type)) return false;
-    const runner = this.#runnerOf(type);
-    if (!runner) return false;
     const box = SMALLER[type] ?? WHOLE;
     const input = this.#inputOf(type, box, picture);
+    let runner: Runner | undefined;
     try {
+      runner = this.#runnerOf(type);
+      if (!runner) return false;
       runner.draw?.({
         input,
         values: valuesAt(type, swing),
@@ -318,6 +319,8 @@ class EffectPreviews {
         },
       });
     } catch (error) {
+      // Nothing is wrong with one that only has no shaders for now.
+      if (!previewShaders.works) throw error;
       console.warn("An effect could not get ready for its preview", error);
       this.#runners.set(type, null);
       return undefined;

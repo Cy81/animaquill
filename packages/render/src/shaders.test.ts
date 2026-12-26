@@ -34,14 +34,22 @@ describe("WebGL 2 that a browser holds back for a while", () => {
     vi.unstubAllGlobals();
   });
   const heldBack = () => {
-    const state = { asked: 0, isThere: false };
-    const gl = new Proxy({}, { get: (_, key) => (key === "isContextLost" ? () => false : () => ({})) });
+    let resets = 0;
+    const state = { asked: 0, isThere: false, reset: () => void (resets += 1) };
+    const context = () => {
+      const madeAt = resets;
+      const isContextLost = () => resets > madeAt;
+      return new Proxy(
+        {},
+        { get: (_, key) => (key === "isContextLost" ? isContextLost : () => ({})) },
+      );
+    };
     vi.stubGlobal(
       "OffscreenCanvas",
       class {
         getContext() {
           state.asked += 1;
-          return state.isThere ? gl : null;
+          return state.isThere ? context() : null;
         }
       },
     );
@@ -65,12 +73,65 @@ describe("WebGL 2 that a browser holds back for a while", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("is asked for by each run after a reset, and what went without hears once it is there", async () => {
+    const state = heldBack();
+    state.isThere = true;
+    const onThere = vi.fn();
+    const shaders = new Shaders({ onThere });
+    expect(shaders.works).toBe(true);
+    state.reset();
+    expect(shaders.works).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    // It was never without.
+    expect(onThere).not.toHaveBeenCalled();
+    for (const isAsked of [false, true]) {
+      state.reset();
+      state.isThere = false;
+      state.asked = 0;
+      for (let run = 0; run < 3; run += 1) expect(shaders.works).toBe(false);
+      expect(state.asked).toBe(3);
+      state.isThere = true;
+      onThere.mockClear();
+      // oxlint-disable-next-line no-await-in-loop -- one after the other
+      if (isAsked) await vi.advanceTimersByTimeAsync(10_000);
+      else {
+        expect(shaders.works).toBe(true);
+        expect(onThere).not.toHaveBeenCalled();
+        // oxlint-disable-next-line no-await-in-loop -- one after the other
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      expect(onThere).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(shaders.works).toBe(true);
+    }
+  });
+
+  it("is not waited for longer than that after a reset either, but may still come back", () => {
+    const state = heldBack();
+    state.isThere = true;
+    const onNone = vi.fn();
+    const shaders = new Shaders({ onNone });
+    expect(shaders.works).toBe(true);
+    state.reset();
+    state.isThere = false;
+    expect(shaders.works).toBe(false);
+    vi.advanceTimersByTime(179_000);
+    expect(onNone).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1000);
+    expect(onNone).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+    state.isThere = true;
+    expect(shaders.works).toBe(true);
+  });
+
   it("is missing once three minutes went by, and nothing asks any more", () => {
     const state = heldBack();
-    const shaders = new Shaders();
+    const onNone = vi.fn();
+    const shaders = new Shaders({ onNone });
     expect(shaders.works).toBe(false);
     vi.advanceTimersByTime(180_000);
     expect(state.asked).toBe(19);
+    expect(onNone).toHaveBeenCalledOnce();
     state.isThere = true;
     vi.advanceTimersByTime(600_000);
     expect(shaders.works).toBe(false);

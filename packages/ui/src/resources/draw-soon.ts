@@ -15,8 +15,6 @@ let scheduled = false;
 const LATEST_MS = 300;
 /** Until one that was not ready gets another turn, in milliseconds. */
 const AGAIN_MS = 60;
-/** The same for one the browser runs no shaders for now. */
-const PAUSED_MS = 10_000;
 
 function next(run: () => void): void {
   if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: LATEST_MS });
@@ -29,17 +27,14 @@ function drawOne(): void {
   if (!draw) return;
   waiting.delete(draw);
   schedule();
-  const drawn = draw();
-  if (typeof drawn === "boolean") return;
+  // One that is "paused" is asked for again by who shows it, see `useShaderTimes`.
+  if (draw() !== "later") return;
   resting.add(draw);
-  setTimeout(
-    () => {
-      if (!resting.delete(draw)) return;
-      waiting.add(draw);
-      schedule();
-    },
-    drawn === "later" ? AGAIN_MS : PAUSED_MS,
-  );
+  setTimeout(() => {
+    if (!resting.delete(draw)) return;
+    waiting.add(draw);
+    schedule();
+  }, AGAIN_MS);
 }
 
 function schedule(): void {

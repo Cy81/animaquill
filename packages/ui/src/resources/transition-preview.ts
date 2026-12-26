@@ -10,6 +10,7 @@ import type { TransitionFrame, TransitionHost } from "@animaquill/render/transit
 import { memoryCanvas } from "../graphics/memory.ts";
 import { pageGraphics } from "../graphics/page-graphics.ts";
 import type { TransitionName } from "../timeline/transition-place.ts";
+import { Emitter } from "../workbench/emitter.ts";
 
 /**
  * The small pictures of transitions in their tab: from the clip people are at to the next, or from
@@ -143,15 +144,38 @@ function drawGain(
   return true;
 }
 
-/** The shaders of all small pictures, of transitions and of effects. */
-export const previewShaders = new Shaders({ patient: true });
+const shaderChanges = new Emitter();
+let shaderTimes = 0;
+const shadersChanged = () => {
+  shaderTimes += 1;
+  shaderChanges.emit();
+};
+
+/**
+ * The shaders of all small pictures, of transitions and of effects. They ask for WebGL again by
+ * themselves where the browser holds it back, see `shaderLife`.
+ */
+export const previewShaders = new Shaders({
+  patient: true,
+  onThere: shadersChanged,
+  onNone: shadersChanged,
+});
+
+/**
+ * How often what can be drawn became another: shaders run again, or are not waited for any more.
+ * What was drawn without them, or says that it cannot be, goes by this.
+ */
+export const shaderLife = {
+  subscribe: shaderChanges.subscribe,
+  getSnapshot: (): number => shaderTimes,
+};
 
 /** Whether this browser has none, for certain: right after the card went, they may come back. */
 export const hasNoShaders = (): boolean => !pageGraphics.isUnsure && !previewShaders.works;
 
 /**
  * Whether a small picture was drawn, or will be: "later" once its shaders are ready, and "paused"
- * once the browser runs shaders again, which can take minutes.
+ * once the browser runs shaders again, which can take minutes, see `shaderLife`.
  */
 export type Drawn = boolean | "later" | "paused";
 

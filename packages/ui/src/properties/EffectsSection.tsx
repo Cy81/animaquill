@@ -22,6 +22,7 @@ import { AiGroupDot } from "../app/AiDot.tsx";
 import { useWorkbench } from "../app/context.ts";
 import { effectName } from "../resources/effects.ts";
 import { cannotDrawEffect } from "../resources/graphics.ts";
+import { useShaderTimes } from "../resources/use-shader-times.ts";
 import { formatTimecode, frameContaining, frameTime, parseTimecode } from "../timeline/frames.ts";
 import { RowButton } from "./controls.tsx";
 import styles from "./PropertiesPanel.module.css";
@@ -197,6 +198,7 @@ export function EffectsSection({
   const { timeline } = useWorkbench();
   const { t } = useTranslation();
   const list = effectsOf(clip);
+  useShaderTimes();
   const [dragged, setDragged] = useState<string>();
   const [target, setTarget] = useState<number>();
   const latest = useFresh(clip.id);

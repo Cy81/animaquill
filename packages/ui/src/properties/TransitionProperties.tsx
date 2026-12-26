@@ -44,6 +44,7 @@ import {
   type TimelineModel,
 } from "../timeline/model.ts";
 import { cannotDrawTransition } from "../resources/graphics.ts";
+import { useShaderTimes } from "../resources/use-shader-times.ts";
 import { joinTroubleKey, transitionName } from "../timeline/transition-names.ts";
 import { CONTROLS, RowButton } from "./controls.tsx";
 import type { PropertyRow } from "./inspect.ts";
@@ -468,6 +469,7 @@ function EdgeProperties({ clip, edge }: { readonly clip: string; readonly edge: 
   const { store } = useSession();
   const { t } = useTranslation();
   const { model } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
+  useShaderTimes();
   const box = model?.boxes.get(clip);
   const row = model?.rowOfClip.get(clip);
   const transition = box?.clip[edge];
@@ -556,6 +558,7 @@ function JoinProperties({ join: id }: { readonly join: string }) {
   const { store } = useSession();
   const { t } = useTranslation();
   const { model } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
+  useShaderTimes();
   const join: JoinBox | undefined = model?.joins.get(id);
   const row = join && model?.rowOfClip.get(join.from.id);
   if (!model || !join || !row) return null;

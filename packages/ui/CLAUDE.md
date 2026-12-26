@@ -178,6 +178,7 @@
 
 - 合成器递来的图一到就过 `inMemory`，不能直接画：断开后浏览器不知道别的页面递来的图没了，同一批里画在它后面的会全部消失，也不报错。要留着的图和小画布用 `memoryCanvas`；要存的、写进文件的包在 `pageGraphics.intact` 里做。
 - 给人看的画布一律经 `useCanvas` 画：回来了它会再叫一次画的函数，浏览器不还就换 `key`、换一块新的。模块里留着的画布和画笔听 `pageGraphics.onLost` 换新，不等它恢复。
+- 断开后浏览器可能有两分钟不给 WebGL，那不是“没有打开图形加速”：说画不了之前先看 `pageGraphics.isUnsure`。用 `previewShaders` 画的、问 `cannotDraw…` 的组件都调 `useShaderTimes`，WebGL 回来了会重画，不要自己定时再试。
 
 ## 安全模式
 

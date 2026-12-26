@@ -35,6 +35,7 @@ import {
 } from "../resources/transition-preview.ts";
 import { useCanvas } from "../graphics/use-canvas.ts";
 import { drawSoon } from "../resources/draw-soon.ts";
+import { useShaderTimes } from "../resources/use-shader-times.ts";
 import {
   builtInTransitions,
   firstTypeOf,
@@ -62,7 +63,9 @@ export function TransitionIcon({ resource, playing }: ResourceIconProps<Transiti
   const { currentPictures } = useWorkbench();
   const current = useSyncExternalStore(currentPictures.subscribe, currentPictures.getSnapshot);
   const { pick, use, media } = resource.data;
-  const [drawn, setDrawn] = useState(true);
+  const times = useShaderTimes();
+  /** When it could not be drawn, by `times`: it may be once that is another. */
+  const [failedAt, setFailedAt] = useState<number>();
 
   const begin = useCallback(
     (element: HTMLCanvasElement) => {
@@ -77,7 +80,7 @@ export function TransitionIcon({ resource, playing }: ResourceIconProps<Transiti
       if (!playing || reducedMotion()) {
         return drawSoon(() => {
           const done = at(STILL_PROGRESS);
-          setDrawn(done !== false);
+          setFailedAt(done === false ? times : undefined);
           return done;
         });
       }
@@ -95,11 +98,12 @@ export function TransitionIcon({ resource, playing }: ResourceIconProps<Transiti
         at(STILL_PROGRESS);
       };
     },
-    [pick, use, media, playing, current],
+    [pick, use, media, playing, current, times],
   );
   const key = useCanvas(canvas, begin);
 
-  if (!drawn) return media === "sound" ? <FadeIcon size={24} /> : <Blend size={24} aria-hidden />;
+  if (failedAt === times)
+    return media === "sound" ? <FadeIcon size={24} /> : <Blend size={24} aria-hidden />;
   return (
     <canvas key={key} ref={canvas} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} aria-hidden />
   );
@@ -144,6 +148,7 @@ export function TransitionBrowser({
   const { timeline, resourceHabits: habits } = useWorkbench();
   const { t } = useTranslation();
   useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
+  useShaderTimes();
   const resources = useMemo(() => builtInTransitions(t, media), [t, media]);
   const [notice, say] = useNotice();
   const context = timeline.attachContext;

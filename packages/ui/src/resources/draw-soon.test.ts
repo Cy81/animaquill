@@ -29,14 +29,11 @@ it("draws one at a time in their order, goes on after one that fails, and calls 
   expect(drawn).toEqual(["a", "c"]);
 });
 
-it("leaves one alone for a while that the browser runs no shaders for", () => {
+it("leaves one alone that the browser runs no shaders for", () => {
   const draw = vi.fn<() => Drawn>(() => "paused");
   drawSoon(draw);
-  vi.advanceTimersByTime(9000);
-  expect(draw).toHaveBeenCalledTimes(1);
-  draw.mockReturnValue(true);
   vi.advanceTimersByTime(30_000);
-  expect(draw).toHaveBeenCalledTimes(2);
+  expect(draw).toHaveBeenCalledTimes(1);
 });
 
 it("asks one that is not ready again after a while, and lets the others go first", () => {
