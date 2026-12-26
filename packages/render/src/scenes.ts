@@ -18,6 +18,7 @@ import {
   RUNTIME_VERSION,
   SceneHost,
   WATCHDOG_RULES,
+  farewell,
   pixelSizeOf,
   type SceneFailure,
   type SceneHostOptions,
@@ -669,6 +670,7 @@ export class SceneLayers {
   /** Something in here took the keyboard, and only a host can tell whose it was. */
   focusTaken(): void {
     for (const run of this.#runs()) run.host.focusTaken();
+    farewell.focusTaken();
   }
 
   *#runs(): Generator<Run> {
@@ -678,12 +680,21 @@ export class SceneLayers {
     }
   }
 
+  /** The page goes, and no scene runs in it any more. Over once all of them are out of it. */
+  leave(): Promise<void> {
+    this.#plan = undefined;
+    this.#base = undefined;
+    for (const entry of this.#entries.values()) this.#close(entry);
+    return farewell.empty();
+  }
+
   /** When frames came or went since, this is another one now. It gets reported again if it goes on. */
   #evict(index: number, frames: number): void {
     if (window.length !== frames) return;
     const source = (window as unknown as Record<number, Window | undefined>)[index];
     if (!source) return;
     for (const run of this.#runs()) run.host.evict(source, "flood");
+    farewell.evict(source);
   }
 
   #setStatus(entry: Entry, status: SceneStatus): void {
@@ -711,12 +722,14 @@ export class SceneLayers {
     }
     for (const layer of wanted) this.#keepUp(layer, plan);
     this.#forgetContent();
-    for (const entry of this.#entries.values()) {
+    // One that left stands still: whatever changed goes to it when its clip comes back.
+    const here = [...this.#entries.values()].filter(({ stopLingering }) => !stopLingering);
+    for (const entry of here) {
       this.#sendTime(entry);
       this.#sendValues(entry);
-      if (!entry.stopLingering) this.#sendResolution(entry, plan);
+      this.#sendResolution(entry, plan);
     }
-    for (const entry of this.#entries.values()) {
+    for (const entry of here) {
       if (!this.#base || isTurned(entry.layer)) this.#seek(entry, plan);
     }
   }
@@ -795,9 +808,15 @@ export class SceneLayers {
     }
   }
 
-  /** The clip left the part of the timeline that counts, so its scene goes after a moment. */
+  /**
+   * The clip left the part of the timeline that counts, so its scene stops, and goes after a moment.
+   * What it would draw until then nobody sees, and it takes time from those that show.
+   */
   #leave(entry: Entry): void {
     if (entry.stopLingering) return;
+    this.#endReel(entry);
+    entry.current?.host.pause();
+    entry.next?.host.pause();
     const linger = this.#options.linger ?? this.#lingerByTimer;
     entry.stopLingering = linger(() => this.#close(entry), LINGER_MS);
   }
@@ -836,7 +855,12 @@ export class SceneLayers {
     entry.stopLingering?.();
     entry.stopLingering = undefined;
     entry.layer = layer;
-    if ((wasGoing || (moved && this.#base)) && entry.current) {
+    if (wasGoing) {
+      // Both stopped when it left.
+      for (const run of [entry.current, entry.next]) {
+        if (run) this.#startMoving(entry, run, plan);
+      }
+    } else if (moved && this.#base && entry.current) {
       this.#startMoving(entry, entry.current, plan);
     } else if (this.#base && layer.time?.loop !== undefined) {
       // Its end came by while playing: it starts over.
@@ -1264,6 +1288,8 @@ export class SceneLayers {
     this.#base = undefined;
     const plan = this.#plan;
     for (const entry of this.#entries.values()) {
+      // Stopped already when its clip left.
+      if (entry.stopLingering) continue;
       for (const run of [entry.current, entry.next]) {
         if (!run) continue;
         if (isTurned(entry.layer)) {

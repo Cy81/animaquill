@@ -76,9 +76,13 @@ const fail = (error: unknown) =>
 
 // The project shares this realm, so nothing here may depend on what it can replace.
 const compositor = parent;
+/** It answered `leave`, and says nothing after that. */
+let hasLeft = false;
 const postToCompositor = compositor.postMessage.bind(compositor);
 // oxlint-disable-next-line unicorn/require-post-message-target-origin -- the compositor's sandbox has no origin to name
-const send = (message: FromScene) => postToCompositor(message, "*");
+const send = (message: FromScene) => {
+  if (!hasLeft) postToCompositor(message, "*");
+};
 const real = realTime();
 const sleep = (ms: number) => new Promise<void>((resolve) => real.setTimeout(resolve, ms));
 
@@ -402,6 +406,11 @@ const transport = new Transport(clock, {
     lastProgress = now;
     send({ type: "progress", frame });
   },
+  left: (nonce) => {
+    capture?.stop();
+    send({ type: "left", nonce });
+    hasLeft = true;
+  },
   wall: () => real.origin + real.now(),
   onScreenFrame: (run) => real.requestFrame(run),
   broke: (error) => fail(error),
@@ -481,6 +490,13 @@ function onMessage(event: MessageEvent<ToScene>): void {
     case "resolution":
       capture?.resize(pixelSizeOf(scene.view, data.capture));
       if (ready) transport.retake();
+      break;
+    case "leave":
+      // Also while the project loads, or after it failed: whoever asks waits for the answer.
+      playing = false;
+      handlesWanted = false;
+      elementsWanted = [];
+      transport.leave(data.nonce);
       break;
     case "ping":
       send({ type: "pong", nonce: data.nonce });

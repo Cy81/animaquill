@@ -24,6 +24,8 @@ export interface TransportHooks {
   position(frame: number): void;
   /** A step of a walk is done. It may be a long walk, and somebody is keeping an eye on it. */
   walked(frame: number): void;
+  /** It was told to leave: from here on nothing it does may send a picture, see `leave`. */
+  left(nonce: number): void;
   /** The real time, in the same terms as a `TimeBase`. */
   wall(): number;
   /** Runs something on the next frame of the screen. */
@@ -75,6 +77,8 @@ export class Transport {
   /** Pictures that did not get there yet, and what goes on when one does. */
   #underway = 0;
   #goOn: (() => void) | undefined;
+  /** It was told to leave, and moves nowhere any more. */
+  #isOver = false;
 
   constructor(clock: Walkable, hooks: TransportHooks) {
     this.#clock = clock;
@@ -82,6 +86,7 @@ export class Transport {
   }
 
   seek(request: number, frame: number): void {
+    if (this.#isOver) return;
     this.#base = undefined;
     this.#request = request;
     this.#wanted = frame;
@@ -89,6 +94,7 @@ export class Transport {
   }
 
   play(base: TimeBase): void {
+    if (this.#isOver) return;
     this.#base = base.rate > 0 ? base : undefined;
     if (this.#base) this.#nextTick();
   }
@@ -102,7 +108,7 @@ export class Transport {
    * there again, and is seen again. Whatever is under way gets there with the change anyway.
    */
   refresh(): void {
-    if (this.#base || this.#clock.position < 0) return;
+    if (this.#isOver || this.#base || this.#clock.position < 0) return;
     if (this.#walking) {
       this.#again = true;
       return;
@@ -117,9 +123,26 @@ export class Transport {
    * is seen with those pixels anyway.
    */
   retake(): void {
-    if (this.#clock.position < 0) return;
+    if (this.#isOver || this.#clock.position < 0) return;
     this.#retake = true;
     void this.#walk();
+  }
+
+  /**
+   * Nobody needs it any more. Says so right away, wherever it is: a walk can wait for code of the
+   * project, for a font or for a picture to land that nobody tells it about any more, and whoever
+   * waits for the answer only needs to know that no picture comes after it. The walk ends where it
+   * can.
+   */
+  leave(nonce: number): void {
+    this.#isOver = true;
+    this.#base = undefined;
+    this.#wanted = undefined;
+    this.#request = undefined;
+    this.#again = false;
+    this.#retake = false;
+    this.#hooks.left(nonce);
+    this.#goOn?.();
   }
 
   /** A picture of the frame it is on set off for whoever shows it. */
@@ -229,6 +252,7 @@ export class Transport {
     this.#again = false;
     this.#retake = false;
     await this.#hooks.arrived();
+    if (this.#isOver) return;
     // Somebody may have asked for something else in the meantime. A playing scene often gets here
     // with the next frame already wanted, and it did get here.
     if (this.#wanted !== frame) {

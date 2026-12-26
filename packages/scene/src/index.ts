@@ -8,6 +8,8 @@ export {
   weightOf,
 } from "./budget.ts";
 export type { MessageRules, MessageVerdict } from "./budget.ts";
+export { Farewell, farewell } from "./farewell.ts";
+export type { LeavingPage } from "./farewell.ts";
 export { SceneHost } from "./host.ts";
 export type { SceneFailure, SceneFailureReason, SceneHostOptions, SceneHostState } from "./host.ts";
 export { OriginPool } from "./origins.ts";

@@ -91,6 +91,7 @@ import { Shaders } from "./shaders.ts";
 import { parseCube, type Cube } from "@animaquill/core/cube";
 import { putOnFrame } from "./frame.ts";
 import { grayOf, placeText } from "./glimpse.ts";
+import { stillHears, stillSays } from "./ending.ts";
 import { GraphicsWatch } from "./graphics-watch.ts";
 import { isCardToBlame, whileItMoves } from "./encoding.ts";
 import { outputSize } from "@animaquill/core/output";
@@ -105,22 +106,21 @@ import { FramesFromStart, startOf } from "@animaquill/media/from-start";
  * encode without network or storage. Everything it gets comes from the editor as a message.
  */
 
-/**
- * Whether it said that the graphics card went away. What it has from before is empty by then, so
- * nothing goes out any more but what sounds say, which have nothing to do with that.
- */
-let isLost = false;
-const STILL_SAID = /^(pong$|sound-)/u;
+/** What it still says and hears, see `Ending`. */
+const ending = { isLost: false, isLeaving: false };
 
 function send(message: FromCompositor, transfer: Transferable[] = []): void {
-  if (isLost && !STILL_SAID.test(message.type)) return;
-  parent.postMessage(message, "*", transfer);
+  if (stillSays(message.type, ending)) {
+    parent.postMessage(message, "*", transfer);
+    return;
+  }
+  for (const one of transfer) if (one instanceof ImageBitmap) one.close();
 }
 
 /** Whatever goes out as done, or as failed, only goes after a look at this. */
 const graphics = new GraphicsWatch(() => {
   send({ type: "graphics-lost" });
-  isLost = true;
+  ending.isLost = true;
   // A browser paints a canvas that lost what it held white, with a broken picture on it.
   canvas.style.visibility = "hidden";
   playing = false;
@@ -1849,17 +1849,18 @@ line.port1.addEventListener("message", (event: MessageEvent<ToCompositor>) => ha
 line.port1.start();
 
 function handle(data: ToCompositor): void {
+  if (!stillHears(data.type, ending)) return;
   if (data.type === "ping") {
     send({ type: "pong", nonce: data.nonce });
-    return;
-  }
-  if (isLost) {
-    sounds.handle(data);
     return;
   }
   if (data.type === "focus-taken") {
     scenes.focusTaken();
     send({ type: "focus-checked", request: data.request });
+    return;
+  }
+  if (data.type === "leave") {
+    void leave(data.nonce);
     return;
   }
   // Scenes follow time with these too.
@@ -1982,6 +1983,21 @@ function handle(data: ToCompositor): void {
     // Whatever went wrong with a scene, the rest of the picture goes on.
     void refresh();
   }
+}
+
+/** Everything here ends, scenes first of all, and nothing starts any more. */
+async function leave(nonce: number): Promise<void> {
+  ending.isLeaving = true;
+  // Whatever was asked for and has not begun finds no plan and ends there.
+  plan = undefined;
+  settledPlan = undefined;
+  playing = false;
+  watchHealth(false);
+  watchLongTasks(false);
+  sounds.leave();
+  if (encoding?.encoder.state !== "closed") encoding?.encoder.close();
+  await scenes.leave();
+  send({ type: "left", nonce });
 }
 
 /** The editor sees long tasks of its own page only, and this one runs on a site of its own. */

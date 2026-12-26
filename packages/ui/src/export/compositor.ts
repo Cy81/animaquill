@@ -20,7 +20,7 @@ import {
   type ToCompositor,
   type GlimpseAnswer,
 } from "@animaquill/render";
-import type { SceneProblem } from "@animaquill/scene";
+import { Farewell, type SceneProblem } from "@animaquill/scene";
 import { inMemory } from "../graphics/memory.ts";
 import { pageGraphics } from "../graphics/page-graphics.ts";
 import { sceneContent } from "../preview/content.ts";
@@ -28,6 +28,7 @@ import { ForeignMessages } from "../preview/foreign.ts";
 import { KeyboardKeeper } from "../preview/keyboard.ts";
 import type { CompositorProcess } from "../preview/process.ts";
 import type { PreviewStatus } from "../preview/status.ts";
+import { sendAway } from "../preview/send-away.ts";
 import { CompositorWatch } from "../preview/watch.ts";
 import { fontFileOf, usesFont } from "../preview/scene-fonts.ts";
 
@@ -64,6 +65,9 @@ export interface SceneEars {
   status(layer: string, status: SceneStatus): void;
 }
 
+/** Only a few: each of them is a page with scenes of its own, and nobody waits for what it does. */
+const farewell = new Farewell(4);
+
 /** What gets asked and answered by request. */
 type Request =
   | { readonly type: "still"; readonly seconds: number }
@@ -95,6 +99,18 @@ interface OpenPage {
   saidHello: boolean;
   /** What the compositor said hello with, if anything. */
   port: MessagePort | undefined;
+}
+
+function sendTo({ port, frame }: OpenPage, message: ToCompositor): void {
+  if (port) {
+    // A port goes to whoever has the other end, and has no origin to name.
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- see above
+    port.postMessage(message);
+    return;
+  }
+  // The sandbox has no origin of its own to name.
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- see above
+  frame.contentWindow?.postMessage(message, "*");
 }
 
 const stoppedAnswering = () => new StillFailed({ reason: "compositor" });
@@ -278,7 +294,11 @@ export class ExportCompositor {
     );
     const keyboard = new KeyboardKeeper(
       frame,
-      (request) => this.#send({ type: "focus-taken", request }),
+      (request) => {
+        // On its way out it has no more time. The keyboard comes back without an answer.
+        if (this.#page === page) this.#send({ type: "focus-taken", request });
+        else farewell.drop(frame);
+      },
       mount,
     );
     const watch = new CompositorWatch(
@@ -287,7 +307,7 @@ export class ExportCompositor {
         // While a graphics card starts anew, reading back from it can take a page many seconds.
         const isCardStarting = [...this.#pending.values()].some(({ again }) => again > 0);
         if (this.#encodes || phase === "hello" || !isCardStarting) this.#stop(stoppedAnswering());
-        else this.#closePage();
+        else this.#closePage(false);
         if (phase !== "hello") process?.hangs();
         // By now everything that hung is out of the way, so that the next one can start.
         if (!this.#stopped) this.#lost();
@@ -405,7 +425,7 @@ export class ExportCompositor {
       this.#stop(graphicsLost());
       return;
     }
-    this.#closePage();
+    this.#closePage(false);
     for (const [request, pending] of this.#pending) {
       pending.again += 1;
       if (pending.again <= MOST_AGAIN) continue;
@@ -418,46 +438,48 @@ export class ExportCompositor {
 
   /** Whatever it was doing ends with it, and so do the scenes in it. */
   dispose(): void {
-    this.#stop(new DOMException("Export stopped", "AbortError"));
+    this.#stop(new DOMException("Export stopped", "AbortError"), true);
   }
 
   #onGone = (): void => {
     this.#stop(new WindowClosed());
   };
 
-  #stop(reason: unknown): void {
+  /** `isFine` is for a page that still does as it is told, see `#closePage`. */
+  #stop(reason: unknown, isFine = false): void {
     this.#stopped ??= reason;
     this.#window.removeEventListener("pagehide", this.#onGone);
     this.#onChunk = undefined;
     this.#onWrong = undefined;
     this.#stopProcess?.();
-    this.#closePage();
+    this.#closePage(isFine);
     for (const { failed } of this.#pending.values()) failed(reason);
     this.#pending.clear();
   }
 
-  #closePage(): void {
+  /**
+   * Nothing the page says counts any more. One that is fine stays until its scenes are gone, see
+   * `sendAway`, and nobody waits for that. One that hangs or does not make sense goes right now.
+   */
+  #closePage(isFine: boolean): void {
     const page = this.#page;
     if (!page) return;
     this.#page = undefined;
     page.watch.dispose();
-    page.keyboard.dispose();
     this.#window.removeEventListener("message", this.#onMessage);
-    page.frame.remove();
+    sendAway({
+      frame: page.frame,
+      farewell,
+      send: isFine && page.saidHello ? (message) => sendTo(page, message) : undefined,
+      process: this.#options.process,
+      gone: () => page.keyboard.dispose(),
+    });
+    // What it was told is on its way, and it has nothing to say on this line.
     page.port?.close();
   }
 
   #send(message: ToCompositor): void {
-    const page = this.#page;
-    if (page?.port) {
-      // A port goes to whoever has the other end, and has no origin to name.
-      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- see above
-      page.port.postMessage(message);
-      return;
-    }
-    // The sandbox has no origin of its own to name.
-    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- see above
-    page?.frame.contentWindow?.postMessage(message, "*");
+    if (this.#page) sendTo(this.#page, message);
   }
 
   /** Reading `data` is what builds a message, so that only happens for what comes from the frame. */

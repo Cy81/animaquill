@@ -130,6 +130,8 @@ export interface Capture {
   take(frame: number): Promise<void>;
   /** From the next paint on, pictures have this size. Takes none by itself. */
   resize(size: PixelSize): void;
+  /** Sends none from here on, also not one that is being taken right now. */
+  stop(): void;
   /** Code of the scene is about to run: it finds its canvases as it left them. */
   release(): void;
   /** Whether the scene had this canvas hidden in the last picture. Its style does not say so. */
@@ -172,6 +174,7 @@ export function startCapture(
   let onPaint: (() => void) | undefined;
   /** The frame that was asked for last, which is the only one worth another try. */
   let latest = -1;
+  let stopped = false;
   /** What the canvas gets with the next paint. */
   let size: PixelSize | undefined;
   /** Where all that is there is while the canvas gets something by itself. */
@@ -557,6 +560,10 @@ export function startCapture(
       cover.lift();
       const arranged = arrange();
       onPaint = () => {
+        if (stopped) {
+          resolve(false);
+          return;
+        }
         try {
           draw(arranged);
           resolve(true);
@@ -569,8 +576,10 @@ export function startCapture(
     });
 
   async function take(frame: number): Promise<void> {
+    if (stopped) return;
     latest = frame;
     const painted = await Promise.race([drawn(), hooks.sleep(PAINT_LIMIT_MS)]);
+    if (stopped) return;
     if (painted === undefined) {
       // People moved on behind another tab. When they come back, this is what they should see.
       onPaint = undefined;
@@ -581,7 +590,12 @@ export function startCapture(
     }
     if (!painted) return;
     try {
-      hooks.send({ frame, image: await makeImage(canvas) });
+      const image = await makeImage(canvas);
+      if (stopped) {
+        image.close();
+        return;
+      }
+      hooks.send({ frame, image });
     } catch {
       hooks.report("capture-failed");
     }
@@ -591,6 +605,9 @@ export function startCapture(
     take,
     resize: (wanted) => {
       size = wanted;
+    },
+    stop: () => {
+      stopped = true;
     },
     release: () => {
       // One that is still waiting for the browser would have the canvases twice.

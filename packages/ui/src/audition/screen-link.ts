@@ -19,6 +19,8 @@ export interface ScreenLinkOptions {
   readonly onShown: () => void;
   /** The graphics card went away with what it had, and nothing more comes: it needs a new frame. */
   readonly onLost: () => void;
+  /** Something in it took the keyboard after `leave`. */
+  readonly onLateFocus: () => void;
 }
 
 /** How often what goes by itself is told where the sound is. */
@@ -33,6 +35,7 @@ export class ScreenLink {
   readonly #plan: RenderPlan | undefined;
   readonly #failedStandIns = new Set<string>();
   readonly #keyboard: KeyboardKeeper;
+  #hasLeft = false;
   #serial = 0;
   #ready = false;
   #seconds = 0;
@@ -47,10 +50,21 @@ export class ScreenLink {
       ...full,
       ...scaledSize(full.width, full.height, auditionScale(full)),
     };
-    this.#keyboard = new KeyboardKeeper(options.frame, (request) =>
-      this.#send({ type: "focus-taken", request }),
-    );
+    this.#keyboard = new KeyboardKeeper(options.frame, (request) => {
+      if (this.#hasLeft) options.onLateFocus();
+      else this.#send({ type: "focus-taken", request });
+    });
     addEventListener("message", this.#onMessage);
+  }
+
+  /**
+   * Nothing it says counts any more. Gives what tells it to leave, if anything is there that hears
+   * it. The keyboard still gets taken back from it until `dispose`.
+   */
+  leave(): ((message: ToCompositor) => void) | undefined {
+    removeEventListener("message", this.#onMessage);
+    this.#hasLeft = true;
+    return this.#ready ? (message) => this.#send(message) : undefined;
   }
 
   dispose(): void {

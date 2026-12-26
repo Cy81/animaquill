@@ -1,10 +1,15 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
+import { Farewell } from "@animaquill/scene";
 import { useSession, useWorkbench } from "../app/context.ts";
 import { openAgain } from "../graphics/open-again.ts";
+import { sendAway } from "../preview/send-away.ts";
 import { projectKeyOf } from "../workbench/session.ts";
 import type { AuditionPlayer } from "./player.ts";
 import { ScreenLink } from "./screen-link.ts";
 import styles from "./AuditionScreen.module.css";
+
+/** The pointer passes one card after the other, and each of them has a compositor of its own. */
+const farewell = new Farewell(4);
 
 /** Without a place in the page yet, or anything in it. */
 function newFrame(): HTMLIFrameElement {
@@ -28,10 +33,12 @@ export function AuditionScreen({ player }: { readonly player: AuditionPlayer }) 
   const { store } = useSession();
   const holder = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  // Before the card is out of the page: a frame that was out of it once would load again.
+  useLayoutEffect(() => {
     const place = holder.current;
     if (!place || !store) return;
     const files = workbench.projects.media(projectKeyOf(store));
+    const { process } = workbench.preview;
     const open = (onLost: () => void) => {
       const frame = newFrame();
       const link = new ScreenLink({
@@ -43,6 +50,7 @@ export function AuditionScreen({ player }: { readonly player: AuditionPlayer }) 
         onRetired: (origin) => workbench.preview.noteRetired(origin),
         onShown: () => (frame.dataset["shown"] = ""),
         onLost,
+        onLateFocus: () => farewell.drop(frame),
       });
       const detach = player.attach(link);
       // The compositor says hello once it has loaded, so the link has to listen first.
@@ -50,11 +58,12 @@ export function AuditionScreen({ player }: { readonly player: AuditionPlayer }) 
       place.append(frame);
       return () => {
         detach();
-        link.dispose();
-        frame.remove();
+        // Its card goes away with everything in it.
+        const send = link.leave();
+        sendAway({ frame, farewell, send, process, move: true, gone: () => link.dispose() });
       };
     };
-    return workbench.preview.process.keep(() => openAgain(open));
+    return process.keep(() => openAgain(open));
   }, [player, store, workbench]);
 
   return <div ref={holder} className={styles.holder} />;

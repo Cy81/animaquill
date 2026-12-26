@@ -47,6 +47,7 @@ function setup(
     seeked: (request, frame, stateful) => log.push(`seeked ${request} ${frame} ${stateful}`),
     needsReplay: (request, frame) => log.push(`replay ${request} ${frame}`),
     position: (frame) => log.push(`position ${frame}`),
+    left: (nonce) => log.push(`left ${nonce}`),
     walked: (frame) => walked.push(frame),
     wall: () => wall,
     onScreenFrame: (run) => screen.push(run),
@@ -602,6 +603,60 @@ describe("Transport", () => {
     });
   });
 
+  describe("told to leave", () => {
+    it("says so at once, also before there is anything to move", () => {
+      const { transport, log } = setup();
+      transport.leave(7);
+      expect(log).toEqual(["left 7"]);
+    });
+
+    it("does nothing it is told after that", async () => {
+      const { transport, log, settled, screenFrame, setPosition, steps, screen } = setup();
+      setPosition(3);
+      transport.leave(7);
+      transport.seek(1, 5);
+      transport.play({ frame: 3, at: 0, rate: 1 });
+      transport.refresh();
+      transport.retake();
+      await settled();
+      await screenFrame(1000);
+      expect(log).toEqual(["left 7"]);
+      expect(steps).toEqual([]);
+      expect(screen).toEqual([]);
+    });
+
+    it("does not wait for the frame it is at, and says nothing of that", async () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      const { transport, log, settled } = setup({ arrived: () => promise });
+      transport.seek(1, 0);
+      await settled();
+      transport.leave(7);
+      expect(log).toEqual(["left 7"]);
+      resolve();
+      await settled();
+      expect(log).toEqual(["left 7"]);
+    });
+
+    it("ends a long way to a frame, and a scene that plays", async () => {
+      const { transport, log, steps, settled } = setup();
+      transport.seek(1, 1000);
+      await Promise.resolve();
+      transport.leave(7);
+      const before = steps.length;
+      await settled();
+      expect(steps.length).toBeLessThanOrEqual(before + 1);
+      expect(log).toEqual(["left 7"]);
+
+      const playing = setup();
+      playing.setPosition(0);
+      playing.transport.play({ frame: 0, at: 0, rate: 1 });
+      await playing.screenFrame(100);
+      playing.transport.leave(8);
+      await playing.screenFrame(500);
+      expect(playing.log).toEqual(["position 1", "left 8"]);
+    });
+  });
+
   describe("with pictures that did not get there yet", () => {
     /** Every frame it gets to sets a picture off, which `landed` says got there. */
     function sending() {
@@ -668,6 +723,17 @@ describe("Transport", () => {
       await landed();
       await landed();
       expect(drawn).toEqual([5, 5, 5, 5]);
+    });
+
+    it("does not wait for them once it is told to leave: nobody says any more that one landed", async () => {
+      const { transport, screenFrame, setPosition, settled, drawn, log } = sending();
+      setPosition(0);
+      transport.play({ frame: 0, at: 0, rate: 1 });
+      for (const at of [100, 200, 300, 400]) await screenFrame(at);
+      transport.leave(7);
+      await settled();
+      expect(drawn).toEqual([1, 2, 3]);
+      expect(log.at(-1)).toBe("left 7");
     });
 
     it("does not lose count over some that it never sent", async () => {

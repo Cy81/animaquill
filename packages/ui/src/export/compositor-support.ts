@@ -7,6 +7,8 @@ export interface FakePage {
   readonly sent: ToCompositor[];
   readonly say: (message: FromCompositor) => void;
   removed: boolean;
+  /** Set for one that does not say that it left: any other does so right away. */
+  lingers: boolean;
 }
 
 /** What comes with a number to answer with. */
@@ -18,16 +20,29 @@ export const isQuestion = (message: ToCompositor): message is Question =>
 export function fakeDocument(answer: (message: ToCompositor, page: FakePage) => void) {
   const pages: FakePage[] = [];
   const listeners = new Set<(event: unknown) => void>();
+  const view = {
+    addEventListener: (type: string, listener: (event: unknown) => void) => {
+      if (type === "message") listeners.add(listener);
+    },
+    removeEventListener: (_: string, listener: (event: unknown) => void) =>
+      void listeners.delete(listener),
+  };
   const createElement = () => {
     const contentWindow = {
+      parent: view,
       postMessage: (message: ToCompositor) => {
         page.sent.push(message);
-        answer(message, page);
+        if (message.type !== "leave") answer(message, page);
+        else if (!page.lingers) {
+          const { nonce } = message;
+          queueMicrotask(() => page.say({ type: "left", nonce }));
+        }
       },
     };
     const page: FakePage = {
       sent: [],
       removed: false,
+      lingers: false,
       say: (data) => {
         for (const listener of listeners) listener({ source: contentWindow, data });
       },
@@ -35,16 +50,12 @@ export function fakeDocument(answer: (message: ToCompositor, page: FakePage) => 
     const remove = () => {
       page.removed = true;
     };
-    return { page, contentWindow, style: {}, dataset: {}, setAttribute: () => {}, remove };
+    const ownerDocument = { defaultView: view };
+    const fixed = { style: {}, dataset: {}, setAttribute: () => {} };
+    return { page, contentWindow, ownerDocument, ...fixed, remove };
   };
   const mount = {
-    defaultView: {
-      addEventListener: (type: string, listener: (event: unknown) => void) => {
-        if (type === "message") listeners.add(listener);
-      },
-      removeEventListener: (_: string, listener: (event: unknown) => void) =>
-        void listeners.delete(listener),
-    },
+    defaultView: view,
     addEventListener: () => {},
     removeEventListener: () => {},
     visibilityState: "visible",

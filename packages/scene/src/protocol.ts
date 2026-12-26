@@ -253,7 +253,12 @@ export type ToScene =
    * are, too. Answered by `texts`.
    */
   | { readonly type: "texts"; readonly request: number; readonly boxes?: boolean }
-  | { readonly type: "ping"; readonly nonce: number };
+  | { readonly type: "ping"; readonly nonce: number }
+  /**
+   * Nobody needs it any more. It sends no picture from here on, also none that it is halfway
+   * through, draws nothing, and does nothing it is told after this. Answered by `left`.
+   */
+  | { readonly type: "leave"; readonly nonce: number };
 
 /** A box in CSS pixels of the page of a scene. */
 export interface SceneRect {
@@ -410,7 +415,11 @@ export type FromScene =
     }
   /** What text the page shows, see `texts`. Only ever data, checked by `readFromScene`. */
   | ({ readonly type: "texts"; readonly request: number } & SceneLook)
-  | { readonly type: "pong"; readonly nonce: number };
+  | { readonly type: "pong"; readonly nonce: number }
+  /**
+   * The answer to `leave`, and the last it says: no picture is behind it. See `Farewell`.
+   */
+  | { readonly type: "left"; readonly nonce: number };
 
 /** Whether a message is about what a scene registered, which is the one that can be large. */
 export const isRegistration = (data: unknown): boolean =>
@@ -654,9 +663,10 @@ export function readFromScene(data: unknown): Exclude<FromScene, { type: "frame"
         ...(boxes && boxes.length === given?.length && { boxes }),
       };
     }
-    case "pong": {
+    case "pong":
+    case "left": {
       const nonce = count(message.nonce);
-      return nonce === undefined ? undefined : { type: "pong", nonce };
+      return nonce === undefined ? undefined : { type: message.type, nonce };
     }
     default:
       return undefined;

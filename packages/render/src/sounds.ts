@@ -57,6 +57,12 @@ export class SoundJobs {
     this.#origins = new OriginPool(origins.toReversed(), compositor, { retired, onRetire });
   }
 
+  /** The page goes, and whatever makes a sound in it goes first. */
+  leave(): void {
+    this.#origins = undefined;
+    for (const request of [...this.#running.keys(), ...this.#held.keys()]) this.#cancel(request);
+  }
+
   #cancel(request: number): void {
     this.#running.get(request)?.cancel();
     this.#release(request);

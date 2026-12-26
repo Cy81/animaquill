@@ -6,6 +6,7 @@ import {
   SceneHost,
   SoundHost,
   WATCHDOG_RULES,
+  farewell,
   type SceneFailure,
   type SceneHostOptions,
   type SceneProblem,
@@ -194,7 +195,9 @@ function open(scene: OpenScene) {
   });
 }
 
-const frames = () => document.querySelectorAll("iframe").length;
+/** Those in use. One that is on its way out still is in the page for a while, see `Farewell`. */
+const inUse = () => [...document.querySelectorAll<HTMLIFrameElement>("iframe:not([data-leaving])")];
+const frames = () => inUse().length;
 
 const methods: Readonly<Record<string, (...args: never[]) => unknown>> = {
   open,
@@ -243,6 +246,7 @@ const methods: Readonly<Record<string, (...args: never[]) => unknown>> = {
   evict: (index: number) => {
     const source = window[index] as Window | undefined;
     for (const { host } of scenes.values()) if (source) host.evict(source, "flood");
+    farewell.evict(source ?? null);
   },
   info: (id: number): SceneInfo => {
     const { host, problems, failures, positions, pictures } = sceneOf(id);
@@ -260,6 +264,7 @@ const methods: Readonly<Record<string, (...args: never[]) => unknown>> = {
   /** The editor had to take the keyboard back. */
   focusTaken: () => {
     for (const { host } of scenes.values()) host.focusTaken();
+    farewell.focusTaken();
   },
   /** A frame on a scene origin that nothing starts. */
   bareFrame: (origin: string) => {
@@ -271,9 +276,10 @@ const methods: Readonly<Record<string, (...args: never[]) => unknown>> = {
     return new Promise((resolve) => frame.addEventListener("load", () => resolve(true)));
   },
   frames,
+  leaving: () => document.querySelectorAll("iframe[data-leaving]").length,
   /** Which frames there are, and which one is on top. Frames of a scene let the mouse through. */
   atPoint: () => {
-    const all = [...document.querySelectorAll("iframe")];
+    const all = inUse();
     for (const frame of all) frame.style.pointerEvents = "auto";
     const hit = document.elementFromPoint(100, 100);
     for (const frame of all) frame.style.pointerEvents = "none";

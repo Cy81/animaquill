@@ -69,7 +69,11 @@ export class TestScene {
   /** The frame on the page that the scene runs in right now. */
   async frame(): Promise<Frame> {
     const { origin } = await this.info();
-    const frame = this.#page.frames().find((candidate) => candidate.url().startsWith(`${origin}/`));
+    // The newest one: with many starting over, one on its way out can still be on the same origin.
+    const frame = this.#page
+      .frames()
+      .filter((candidate) => candidate.url().startsWith(`${origin}/`))
+      .at(-1);
     if (!frame) throw new Error(`No frame on ${origin}`);
     return frame;
   }
@@ -152,4 +156,6 @@ export async function expectGone(scene: TestScene, reason: string, timeout = 100
   expect(info.state).toBe("stopped");
   expect(info.failures[0]).toMatchObject({ reason, retrying: false });
   expect(info.origin).toBeUndefined();
+  // What does harm gets no time to go in peace.
+  expect(await scene.call("leaving")).toBe(0);
 }

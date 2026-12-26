@@ -7,6 +7,7 @@ import {
   type SceneProblem,
 } from "@animaquill/scene";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FrameBudget } from "./frame-budget.ts";
 import { hungKey, type FromCompositor, type SceneStatus, type ToCompositor } from "./index.ts";
 import {
   baseFor,
@@ -255,6 +256,25 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("a page that goes", () => {
+  it("ends all scenes in it, also one that lingers, and starts none any more", async () => {
+    const { scenes, hosts, timers, plan } = showing();
+    const later = planOf(...plan.layers, layer("b", { start: 30, end: 40 }));
+    scenes.follow(later, 32);
+    expect(timers).toHaveLength(1);
+    scenes.handle({ type: "play", seconds: 32, at: 0, rate: 1, jump: true });
+    const exact = scenes.exactPicture("b").catch((error: unknown) => error);
+    await scenes.leave();
+    expect(hosts.map(({ closed }) => closed)).toEqual([true, true]);
+    expect(timers).toEqual([]);
+    expect(await exact).toBeInstanceOf(StillFailed);
+    scenes.handle(CONTENT);
+    scenes.follow(undefined, 12);
+    scenes.handle({ type: "play", seconds: 12, at: 0, rate: 1, jump: true });
+    expect(hosts).toHaveLength(2);
+  });
+});
 
 describe("a scene that hung", () => {
   const HUNG = { reason: "silent", phase: "running" } as const;
@@ -753,6 +773,81 @@ describe("which scenes run", () => {
     expect(lastStatus()).toEqual({ state: "closed" });
   });
 
+  it("stops a scene as its clip goes, the one that is to take over as well", () => {
+    const { scenes, hosts, plan } = showing();
+    scenes.handle({ type: "play", seconds: 12, at: 1000, rate: 1, jump: true });
+    // More of the same scene came: a new run gets ready next to the one that shows.
+    scenes.handle(CONTENT);
+    expect(hosts).toHaveLength(2);
+    expect(hosts.map(({ pauses }) => pauses)).toEqual([0, 0]);
+    scenes.follow(plan, 25);
+    expect(hosts.map(({ pauses }) => pauses)).toEqual([1, 1]);
+    expect(hosts.map(({ closed }) => closed)).toEqual([false, false]);
+  });
+
+  it("asks nothing of a scene while its clip is away, and all of it when that comes back", () => {
+    const { scenes, hosts, plan } = showing();
+    const [host] = hosts;
+    scenes.handle({ type: "play", seconds: 12, at: 1000, rate: 1, jump: true });
+    scenes.follow(plan, 25);
+    const [seeks, plays, values] = [host?.seeks.length, host?.plays.length, host?.values.length];
+    const changed = planOf(layer("a", { content: { "o.x": 3 } }));
+    scenes.follow(changed, 26, changed);
+    scenes.handle({ type: "pause" });
+    scenes.follow(changed, 27, changed);
+    expect(host?.seeks).toHaveLength(seeks as number);
+    expect(host?.plays).toHaveLength(plays as number);
+    expect(host?.values).toHaveLength(values as number);
+    scenes.handle({ type: "play", seconds: 13, at: 2000, rate: 1, jump: false });
+    expect(host?.seeks.at(-1)).toBe(90);
+    expect(host?.plays.at(-1)).toMatchObject({ frame: 90, at: 2000 });
+    expect(host?.values.at(-1)).toEqual({ "o.x": 3 });
+    expect(hosts).toHaveLength(1);
+  });
+
+  it("makes no more pictures for playing it backwards once its clip went", async () => {
+    const { scenes, hosts } = setup({}, { budget: () => new FrameBudget(1e9) });
+    const time = { zero: 10, direction: -1, speed: 1 } as const;
+    const plan = planOf(layer("a", { time }));
+    scenes.follow(plan, 12);
+    scenes.handle(CONTENT);
+    const [host] = hosts as [FakeHost];
+    host.stateful = true;
+    scenes.handle({ type: "play", seconds: 12, at: 1000, rate: 1, jump: true });
+    host.position = host.seeks.at(-1);
+    const steps: PromiseWithResolvers<boolean>[] = [];
+    host.seek = (frame) => {
+      host.seeks.push(frame);
+      steps.push(Promise.withResolvers<boolean>());
+      return (steps.at(-1) as PromiseWithResolvers<boolean>).promise;
+    };
+    const step = async () => {
+      steps.at(-1)?.resolve(true);
+      for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+    };
+    scenes.follow(plan, 12.1);
+    const before = host.seeks.length;
+    await step();
+    expect(host.seeks.length).toBe(before + 1);
+    scenes.follow(plan, 25);
+    await step();
+    scenes.follow(plan, 25.1);
+    await step();
+    expect(host.seeks.length).toBe(before + 1);
+    expect(host.pauses).toBe(1);
+  });
+
+  it("goes on with both of its runs when the clip comes back", () => {
+    const { scenes, hosts, plan } = showing();
+    scenes.handle(CONTENT);
+    scenes.handle({ type: "play", seconds: 12, at: 1000, rate: 1, jump: true });
+    scenes.follow(plan, 25);
+    const before = hosts.map(({ plays }) => plays.length);
+    scenes.follow(plan, 14);
+    expect(hosts.map(({ seeks }) => seeks.at(-1))).toEqual([120, 120]);
+    expect(hosts.map(({ plays }) => plays.length)).toEqual(before.map((count) => count + 1));
+  });
+
   it("does not stack up timers while the clip stays away", () => {
     const { scenes, timers, plan } = showing();
     scenes.follow(plan, 25);
@@ -1015,8 +1110,11 @@ describe("a scene that a join has show past its clip", () => {
     scenes.follow(plan, 21);
     scenes.handle(CONTENT);
     expect(hosts[0]?.seeks).toEqual([330]);
+    scenes.follow(plan, 21.5);
+    expect(hosts[0]?.seeks).toEqual([330, 345]);
+    // Past the join it stops where it is.
     scenes.follow(plan, 23);
-    expect(hosts[0]?.seeks).toEqual([330, 360]);
+    expect(hosts[0]?.seeks).toEqual([330, 345]);
   });
 
   it("is made ready before it shows, by when it shows first", () => {

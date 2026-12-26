@@ -392,6 +392,12 @@ export type ToCompositor =
   | { readonly type: "focus-taken"; readonly request: number }
   /** Whether this page is still there. */
   | { readonly type: "ping"; readonly nonce: number }
+  /**
+   * Nobody needs this page any more. Its scenes leave, whatever it was doing ends, and it does
+   * nothing it is told after this. Answered by `left` once no scene is in there any more, which
+   * takes as long as the slowest of them: only then can the page go, see `Farewell`.
+   */
+  | { readonly type: "leave"; readonly nonce: number }
   /** Timing costs little, but nothing should run that nobody asked for. */
   | { readonly type: "record"; readonly on: boolean }
   /**
@@ -520,10 +526,12 @@ export type FromCompositor =
   /**
    * What it held on the graphics card is gone, see `GraphicsWatch`, and it cannot draw a whole
    * picture any more: another compositor has to take its place. Said once. After that it only
-   * answers pings and goes on with sounds, which no graphics card has a part in; whatever else was
-   * asked of it gets no answer.
+   * goes on with sounds, which no graphics card has a part in, and answers pings, `focus-taken` and
+   * `leave`: scenes run in it until it goes. Whatever else was asked of it gets no answer.
    */
   | { readonly type: "graphics-lost" }
+  /** The answer to `leave`: its scenes are gone, and no picture comes from here after it. */
+  | { readonly type: "left"; readonly nonce: number }
   /** Something went wrong in the compositor itself, with where in its code. */
   | {
       readonly type: "failed";

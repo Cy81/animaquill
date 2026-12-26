@@ -185,3 +185,4 @@
 
 - 场景开始跑之前，窗口先在 `localStorage` 记下 `场景@修订`（`src/preview/opening-record.ts`）；停下来、合成器正常答话 10 秒，或页面正常离开才删。下次打开（`ProjectSession` 的 `beforeOpen`，项目的东西出现之前）有记录、它的窗口锁又没人拿着，这些场景就先不跑。代码改了修订就变，自己恢复。
 - 清单在 `PreviewStatus` 的 `skip`，**每个跑场景的合成器都要带上**（导出那类走 `exportCompositorOptions`），否则看不见的合成器会再卡一次。让合成器多跑场景的改动，要先经 `PreviewLink` 的 `#noteStarting` 记下再发。
+- 不再需要的合成器 iframe 用 `src/preview/send-away.ts` 的 `sendAway` 拿掉：它叫里面的场景先走，等合成器答话，直接 `remove()` 会连累预览丢掉画布。它外面的元素要跟着没了的，带 `move`，在 `useLayoutEffect` 的清理里叫（那时还在页面里）。

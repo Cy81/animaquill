@@ -402,6 +402,8 @@ test.describe("an origin where something hung", () => {
       const scene = await pageScene(page, FINE);
       origins.add((await scene.info()).origin);
       await scene.call("close");
+      // Its origin is only free once it is out of the page, see `Farewell`.
+      await expect.poll(() => scene.call("leaving")).toBe(0);
     }
     return origins;
   }
@@ -418,6 +420,7 @@ test.describe("an origin where something hung", () => {
   }
 
   test("stays out of use, also for what opens later", async ({ page }) => {
+    test.setTimeout(60_000);
     const scene = await pageScene(page, HANGS, { watchdog: { running: 2500 } });
     const { origin } = await scene.info();
     await hang(scene);
@@ -433,12 +436,15 @@ test.describe("an origin where something hung", () => {
   test("is left out while there are others, when a scene goes before anybody called it hung", async ({
     page,
   }) => {
-    const scene = await pageScene(page, HANGS, { watchdog: { running: 40000 } });
+    test.setTimeout(90_000);
+    const scene = await pageScene(page, HANGS, { watchdog: { running: 15_000 } });
     const { origin } = await scene.info();
     await hang(scene);
     await page.waitForTimeout(3000);
     expect((await scene.info()).failures).toEqual([]);
     await scene.call("close");
+    // It never says that it left, so it has as long as it had to answer anything else.
+    await expect.poll(() => scene.call("leaving"), { timeout: 30_000 }).toBe(0);
     expect(await originsAfterThat(page)).not.toContain(origin);
   });
 
@@ -521,6 +527,8 @@ test.describe("an origin where something hung", () => {
     expect((await scene.info()).origin).not.toBe(first);
     await scene.call("close");
     await page.unroute(`${first}/**`);
+    // Its origin is only free once it is out of the page, see `Farewell`.
+    await expect.poll(() => scene.call("leaving")).toBe(0);
     // Others go first from now on, and where there are no more, it is as good as ever.
     expect((await originsAtOnce(page)).at(-1)).toBe(first);
   });

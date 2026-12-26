@@ -5,7 +5,7 @@
 - 场景的捕获倍率（`capture`，这一刻拍多少像素）和代码读到的 `aq.view.pixelRatio`（成片全尺寸的倍率）是两个数：捕获倍率随时能换，不进场景的键，不重新加载、不跑项目代码。比原计划小或只画一部分的计划要带上 `full`，否则代码画出来的和成片不一样。
 - 场景的一张画面从下到上是背景、放在后面的 canvas、整页 HTML、放在前面的 canvas（`scene/src/runtime/layers.ts`）。canvas 的前后按页面结构算，不看这一帧显示了什么，淡入淡出时才不跳。背景要单独画时由 `stage.ts` 的 `partBackground` 从 body 上分出来，要在请求绘制之前做。
 - 场景的画面哪里有东西（`scene-cover`，长边 96 格，一格是平均的不透明度）由 `src/cover.ts` 从留着的那张画面缩出来，编辑器靠它点穿透明的地方。只给被问手柄的图层，播放时不算；同一层两张至少隔 100 毫秒，算得慢就隔得更久，最后一张一定发。场景到了这一帧却没有画面的（整页藏着时浏览器截不出来），发的是这时看得到的：上一张的；一张都没有就是全空，画着占位图案的（`showsPlaceholder`，开发页的 `?sceneStage=plain` 也算）是全满。缩小要在显卡上做、只读回小图，而且要取平均（`imageSmoothingQuality` 不能是 `low`），否则细线就没了。
-- 显卡会断开，画布和留着的图当场变空。合成器里凡是交出去的成品走 `sendIfWhole`、报失败走 `sendFailure`，先看一眼 `src/graphics-watch.ts` 的探子；断开只说一次 `graphics-lost`，之后不再交东西，由外面换一个新的合成器。
+- 显卡会断开，画布和留着的图当场变空。合成器里凡是交出去的成品走 `sendIfWhole`、报失败走 `sendFailure`，先看一眼 `src/graphics-watch.ts` 的探子；断开只说一次 `graphics-lost`，由外面换一个新的合成器。
 - 内置转场的代码在 `src/transitions`，写法和第三方代码一样（`aq.render`，拿到两边的画面和进度），在合成器里直接调用。
 - 淡入淡出和叠化有不经过代码的快路，结果要和按代码算的一致，改的时候两条路都要测。
 - `progress` 为 0 时必须逐像素等于前一边、为 1 时等于后一边，对照图测试（`ui/e2e/looks.spec.ts`）盯着。
@@ -46,3 +46,5 @@
 - 着色器中间步骤的纹理按尺寸留着复用，靠 `SPARE_BYTES` 封顶：片段每帧换尺寸时会越积越多。
 - 没有 WebGL 2 时预览按叠化画转场、跳过效果，出图和导出停下来报 `graphics`，界面用 `ui/src/resources/graphics.ts` 说明用不了，不要悄悄跳过。
 - 效果引用的素材（LUT 的 `.cube`）走 `core/src/effect-files.ts` 和 `filesOfLayer`，不要另外找文件；还在试改的由 `channels` 消息的 `files` 带过去。
+- 片段一离开，它的场景当场停住（`scenes.ts` 的 `#leave`），留着的 3 秒里什么都不发给它；变了的值、时间和大小等片段回来时一起补。新加的发给场景的东西，离开的（`stopLingering`）要跳过。
+- 编辑器拿掉一个合成器页前发 `leave`：里面的场景全部送走了才答 `left`，断开过的页也照答。断开、要走以后还说什么、听什么只由 `src/ending.ts` 定，`handle` 里不要另加提前返回的分支。

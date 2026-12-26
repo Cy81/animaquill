@@ -355,6 +355,8 @@ export function watchPage(
       (element) => element.contentWindow === source,
     );
     if (!frame || !frame.src.startsWith(compositor)) return;
+    // One that is on its way out, see `Farewell`: nobody needs what it still does.
+    if (frame.dataset["leaving"] !== undefined) return;
     const data: unknown = event.data;
     if (
       typeof data !== "object" ||

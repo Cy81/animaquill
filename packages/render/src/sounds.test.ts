@@ -92,6 +92,20 @@ describe("making a sound", () => {
     expect(sent).toEqual([]);
   });
 
+  it("ends with the page it is made in, and so does what waits to be read", async () => {
+    const { jobs, hosts, sent, setUp } = setup();
+    setUp();
+    jobs.handle({ type: "sound-make", request: 1, load });
+    jobs.handle({ type: "sound-make", request: 2, load });
+    hosts[0]?.finish({ ok: true, channels: 1, frames: 4, samples: new Blob([]) });
+    await settled();
+    jobs.leave();
+    await settled();
+    expect(hosts[0]?.release).toHaveBeenCalledTimes(1);
+    expect(hosts[1]?.cancel).toHaveBeenCalledTimes(1);
+    expect(sent.map(({ type }) => type)).toEqual(["sound-done"]);
+  });
+
   it("cannot happen without a place to run, and says so", async () => {
     const { jobs, hosts, sent, setUp } = setup();
     setUp([]);

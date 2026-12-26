@@ -6,6 +6,7 @@ import {
   type ToCompositor,
 } from "@animaquill/render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { COMPOSITOR_PATIENCE_MS } from "../preview/send-away.ts";
 import { CompositorProcess, REST_AFTER_HANG_MS } from "../preview/process.ts";
 import {
   ExportCompositor,
@@ -44,8 +45,10 @@ const clip = (file: string): RenderPlan["layers"][number] => ({
 const noScene: ProjectState = { files: {}, scenes: {} } as unknown as ProjectState;
 
 let frame: {
-  contentWindow: { postMessage: ReturnType<typeof vi.fn> };
+  contentWindow: { postMessage: ReturnType<typeof vi.fn>; parent: unknown };
   style: Record<string, string>;
+  dataset: Record<string, string>;
+  ownerDocument: Document;
   hidden: boolean;
   src: string;
   setAttribute: ReturnType<typeof vi.fn>;
@@ -78,8 +81,10 @@ beforeEach(() => {
   listeners = [];
   appended = [];
   frame = {
-    contentWindow: { postMessage: vi.fn() },
+    contentWindow: { postMessage: vi.fn(), parent: view },
     style: {},
+    dataset: {},
+    ownerDocument: undefined as unknown as Document,
     hidden: false,
     src: "",
     setAttribute: vi.fn(),
@@ -94,6 +99,7 @@ beforeEach(() => {
     createElement: () => frame,
     body: { append: (element: unknown) => appended.push(element) },
   } as unknown as Document;
+  frame.ownerDocument = mount;
   // What the keyboard keeper and the watchdog use. They are the same for the preview.
   vi.stubGlobal("document", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
   vi.stubGlobal("addEventListener", vi.fn());
@@ -108,6 +114,12 @@ const say = (data: unknown, source: unknown = frame.contentWindow) => {
 
 const sent = (): ToCompositor[] =>
   frame.contentWindow.postMessage.mock.calls.map(([message]) => message as ToCompositor);
+
+/** It answers that it left. */
+const sayLeft = () => {
+  const told = sent().findLast((message) => message.type === "leave");
+  say({ type: "left", nonce: told?.nonce });
+};
 
 const open = (options: Partial<ConstructorParameters<typeof ExportCompositor>[0]> = {}) =>
   new ExportCompositor({
@@ -318,10 +330,68 @@ describe("an export compositor", () => {
     say({ type: "ready" });
     const still = compositor.still(1);
     await vi.waitFor(() => expect(sent().at(-1)?.type).toBe("still"));
-    compositor.dispose();
+    vi.useFakeTimers();
+    try {
+      const stopped = expect(still).rejects.toThrow("Export stopped");
+      compositor.dispose();
+      // Its scenes have to go before all of it does, however long the slowest takes.
+      expect(sent().at(-1)?.type).toBe("leave");
+      expect(frame.dataset).toEqual({ leaving: "" });
+      vi.advanceTimersByTime(20_000);
+      expect(frame.remove).not.toHaveBeenCalled();
+      sayLeft();
+      expect(frame.remove).toHaveBeenCalled();
+      expect(listeners).toEqual([]);
+      await stopped;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("goes at once when it never said hello, and there is nobody to say that it left", () => {
+    open().dispose();
+    expect(sent()).toEqual([]);
     expect(frame.remove).toHaveBeenCalled();
-    expect(listeners).toEqual([]);
-    await expect(still).rejects.toThrow("Export stopped");
+  });
+
+  it("goes without an answer in the end", () => {
+    vi.useFakeTimers();
+    try {
+      const compositor = open();
+      say({ type: "ready" });
+      compositor.dispose();
+      vi.advanceTimersByTime(COMPOSITOR_PATIENCE_MS - 1);
+      expect(frame.remove).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(frame.remove).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits with a few others on their way out, and not with its process hanging", async () => {
+    vi.useFakeTimers();
+    try {
+      const process = new CompositorProcess();
+      const busy = async () => {
+        frame = { ...frame, dataset: {}, remove: vi.fn() };
+        const mine = frame;
+        const compositor = open({ process });
+        say({ type: "ready" });
+        void compositor.still(1).catch(() => {});
+        await vi.advanceTimersByTimeAsync(0);
+        compositor.dispose();
+        return mine;
+      };
+      const all: (typeof frame)[] = [];
+      for (let index = 0; index < 5; index += 1) all.push(await busy());
+      const gone = () => all.map(({ remove }) => remove.mock.calls.length > 0);
+      expect(gone()).toEqual([true, false, false, false, false]);
+      process.hangs();
+      expect(gone()).toEqual([true, true, true, true, true]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("stops with what was asked of it when its window is closed", async () => {
@@ -581,6 +651,7 @@ describe("an export compositor whose graphics card goes away", () => {
     await expect(look).resolves.toEqual(picture);
     await expect(glimpse).resolves.toEqual({ gray });
     compositor.dispose();
+    await settle();
     expect(pages[1]?.removed).toBe(true);
   });
 

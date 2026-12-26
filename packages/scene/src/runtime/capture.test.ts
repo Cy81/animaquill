@@ -38,7 +38,7 @@ function setup({
   const sent: ScenePicture[] = [];
   const reported: string[] = [];
   const wake: (() => void)[] = [];
-  const image = { width: 1 };
+  const image = { width: 1, close: vi.fn() };
   const made = makesImages ? Promise.resolve(image) : Promise.reject(new Error("no"));
   vi.stubGlobal(
     "createImageBitmap",
@@ -132,6 +132,41 @@ function setup({
 afterEach(() => vi.unstubAllGlobals());
 
 describe("taking a picture", () => {
+  it("sends none any more once it stopped, however far that one is", async () => {
+    const before = setup();
+    before.capture?.stop();
+    await before.capture?.take(1);
+    expect(before.canvas.requestPaint).not.toHaveBeenCalled();
+
+    const waiting = setup();
+    const taking = waiting.capture?.take(1);
+    waiting.capture?.stop();
+    waiting.paint();
+    await taking;
+    expect(waiting.drawn).toEqual([]);
+    expect(waiting.sent).toEqual([]);
+
+    // The image is being made, which is the last thing before it goes.
+    const made = setup();
+    const almost = made.capture?.take(1);
+    made.paint();
+    await Promise.resolve();
+    made.capture?.stop();
+    await almost;
+    expect(made.sent).toEqual([]);
+
+    // Nobody was looking, and it was to try again when somebody is.
+    const later = setup();
+    const missed = later.capture?.take(1);
+    for (const wake of later.wake) wake();
+    await missed;
+    later.capture?.stop();
+    later.paint();
+    later.paint();
+    await Promise.resolve();
+    expect(later.sent).toEqual([]);
+  });
+
   it("is nothing a browser without capture can do", () => {
     expect(setup({ canCapture: false }).capture).toBeUndefined();
   });

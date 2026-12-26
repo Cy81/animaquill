@@ -5,6 +5,8 @@ import {
   childFrameOf,
   type MessageRules,
 } from "./budget.ts";
+import { farewell } from "./farewell.ts";
+import { randomNonce } from "./nonce.ts";
 import { OriginPool } from "./origins.ts";
 import { PictureSizes } from "./picture-sizes.ts";
 import { SCENE_PAGE_PATH, SCENE_SANDBOX } from "./policy.ts";
@@ -170,12 +172,6 @@ interface PendingSeek {
   readonly done: (reached: boolean) => void;
 }
 
-/** A number that only something that read the message can know. */
-function randomNonce(): number {
-  const [high = 0, low = 0] = crypto.getRandomValues(new Uint32Array(2));
-  return (high >>> 11) * 2 ** 32 + low;
-}
-
 /**
  * A scene as seen from the compositor. It hides that a scene can get replaced: going back through
  * code that ran needs a new document, and so does getting over a hang. The old frame stays until the
@@ -289,6 +285,7 @@ export class SceneHost {
     this.#next = undefined;
     this.#replayWaiting = undefined;
     this.#finishSeeks(this.#request, false);
+    for (const finish of this.#texts.values()) finish(undefined);
     this.#opened?.resolve();
   }
 
@@ -498,15 +495,32 @@ export class SceneHost {
     return frame;
   }
 
-  #remove(frame: Frame | undefined): void {
+  /**
+   * Takes a frame away that is not needed any more: it is told to leave and goes once it said that
+   * it did, see `Farewell`. With `atOnce` it goes right now, for one that hangs or does harm.
+   */
+  #remove(frame: Frame | undefined, atOnce = false): void {
     if (!frame) return;
+    const { element, origin, budget } = frame;
     // It may have hung, and a frame going away does not end what it left behind. More often it was
     // in the middle of a frame that takes long to draw.
-    if (frame.dog.isQuiet) this.#options.origins.doubt(frame.origin);
-    frame.element.remove();
+    if (frame.dog.isQuiet) this.#options.origins.doubt(origin);
     frame.held?.image.close();
     frame.held = undefined;
-    this.#options.origins.give(frame.origin);
+    const gone = () => this.#options.origins.give(origin);
+    // Only what was asked for a frame sends pictures, and that takes a scene that is ready. A normal
+    // page never does.
+    const canSend = frame.ready && this.#options.stage !== "plain";
+    if (atOnce || !canSend) {
+      element.remove();
+      gone();
+      return;
+    }
+    const tell = (nonce: number) => this.#send(frame, { type: "leave", nonce });
+    const { limitMs, slowLimitMs } = this.#rules;
+    // It is silent for as long as it draws, and then counts as one that hangs after the same time.
+    const patienceMs = this.#pace.limit(limitMs.running, slowLimitMs);
+    farewell.leave({ element, tell, patienceMs, budget, gone });
   }
 
   #frameOf(window: unknown): Frame | undefined {
@@ -813,14 +827,17 @@ export class SceneHost {
       retrying,
       ...(message !== undefined && { message }),
     };
+    // It said itself that it cannot run, so it still does as it is told. The others go at once.
+    const atOnce = reason !== "failed";
     if (!retrying) {
+      this.#take(frame, atOnce);
       this.#end();
       this.#setState("stopped");
       this.#options.onFailure?.(failure);
       return;
     }
     // A scene next to a hung one on the same origin would never start, so the old one goes first.
-    this.#remove(frame);
+    this.#remove(frame, atOnce);
     const wasNext = frame === this.#next;
     const heir = this.#next;
     this.#next = undefined;
@@ -833,6 +850,13 @@ export class SceneHost {
     if (wasNext) this.#next = this.#start();
     else this.#current ??= this.#start();
     if (!this.#current || (wasNext && !this.#next)) this.#giveUp();
+  }
+
+  /** Takes away one of the two, and leaves the other one alone. */
+  #take(frame: Frame, atOnce: boolean): void {
+    this.#remove(frame, atOnce);
+    if (frame === this.#current) this.#current = undefined;
+    if (frame === this.#next) this.#next = undefined;
   }
 
   /** There is nowhere to start a frame, and asking again would not change that. */
