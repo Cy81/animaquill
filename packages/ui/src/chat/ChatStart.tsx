@@ -66,7 +66,7 @@ function MissingKey(props: { readonly service: ServiceConfig }) {
     <div className={setupStyles.setup} data-testid="chat-missing">
       <div className={setupStyles.card} data-open="">
         <div className={setupStyles.head}>
-          <ServiceAvatar kind={service.kind} name={service.name} />
+          <ServiceAvatar kind={service.kind} name={service.name} large />
           <span className={setupStyles.words}>
             <span className={setupStyles.name}>
               {away ? service.name : t("chat.missing.noKey", { service: service.name })}

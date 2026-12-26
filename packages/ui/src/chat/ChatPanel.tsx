@@ -312,7 +312,7 @@ export function ChatPanel() {
                         );
                       })}
                     {turns.length > 0 && settings.services.length === 0 && (
-                      <Setup onDone={focusInput} />
+                      <Setup onDone={focusInput} under />
                     )}
                     <AgentWaits />
                   </div>

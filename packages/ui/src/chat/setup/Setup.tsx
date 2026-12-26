@@ -1,10 +1,11 @@
 import { SERVICE_GROUPS, SERVICE_KINDS, kindOf, type ServiceKind } from "@animaquill/agent";
-import { ChevronDown, Laptop, SquareTerminal } from "lucide-react";
+import { ChevronDown, ChevronRight, Laptop, SquareTerminal } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../../app/context.ts";
 import { ServiceAvatar } from "../aiParts.tsx";
 import { Connect } from "./Connect.tsx";
+import { RestingWave } from "./RestingWave.tsx";
 import { RunHere } from "./OwnComputer.tsx";
 import styles from "./setup.module.css";
 
@@ -25,6 +26,8 @@ export function Setup(props: {
   readonly onDone: (service: string) => void;
   /** Goes to the examples, for people who would rather look first. */
   readonly seeExamples?: (() => void) | undefined;
+  /** Under a conversation that is there already: without the picture on top. */
+  readonly under?: boolean;
 }) {
   const workbench = useWorkbench();
   const { ai } = workbench;
@@ -71,7 +74,7 @@ export function Setup(props: {
           aria-expanded={isOpen}
           onClick={() => setOpen(isOpen ? undefined : kind.id)}
         >
-          <ServiceAvatar kind={kind.id} name={kind.name} />
+          <ServiceAvatar kind={kind.id} name={kind.name} large />
           <span className={styles.words}>
             <span className={styles.name}>{kind.name}</span>
             <span className={styles.about}>{t(`ai.about.${kind.id}` as "ai.about.deepseek")}</span>
@@ -109,11 +112,14 @@ export function Setup(props: {
 
   return (
     <div className={styles.setup} data-testid="ai-setup" ref={list}>
+      {!props.under && <RestingWave className={styles.wave} />}
       <h3 className={styles.title}>{t("ai.setup.title")}</h3>
-      {FIRST.flatMap((id) => {
-        const kind = kindOf(id);
-        return kind ? [card(kind)] : [];
-      })}
+      <div className={styles.list}>
+        {FIRST.flatMap((id) => {
+          const kind = kindOf(id);
+          return kind ? [card(kind)] : [];
+        })}
+      </div>
       <div className={styles.card} data-testid="ai-setup-local">
         <button type="button" className={styles.head} onClick={() => workbench.openLocalAiGuide()}>
           <span className={styles.sign}>
@@ -123,6 +129,7 @@ export function Setup(props: {
             <span className={styles.name}>{t("localAi.entry.card")}</span>
             <span className={styles.about}>{t("localAi.entry.cardAbout")}</span>
           </span>
+          <ChevronRight size={14} aria-hidden className={styles.chevron} />
         </button>
       </div>
       {!more ? (
@@ -133,6 +140,7 @@ export function Setup(props: {
           onClick={() => setMore(true)}
         >
           {t("ai.setup.more")}
+          <ChevronDown size={14} aria-hidden />
         </button>
       ) : (
         <div className={styles.groups} ref={firstOfMore}>
@@ -142,7 +150,7 @@ export function Setup(props: {
             return (
               <section key={group} aria-label={t(`ai.group.${group}`)}>
                 <h4 className={styles.group}>{t(`ai.group.${group}`)}</h4>
-                {kinds.map(card)}
+                <div className={styles.list}>{kinds.map(card)}</div>
               </section>
             );
           })}
@@ -151,7 +159,7 @@ export function Setup(props: {
               <h4 className={styles.group}>
                 <Laptop size={12} aria-hidden /> {t("ai.group.away")}
               </h4>
-              {others.filter(away).map(card)}
+              <div className={styles.list}>{others.filter(away).map(card)}</div>
             </section>
           )}
         </div>

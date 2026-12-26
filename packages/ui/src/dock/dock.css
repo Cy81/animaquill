@@ -135,6 +135,14 @@
   width: var(--aq-strip-width);
 }
 
+/*
+ * A strip down a side is part of the frame around the panels, as the title bar is, and not of the
+ * panel it is next to: in the same colour, what the panel shows looks off its middle by the strip.
+ */
+:root .dv-groupview > .dv-tabs-and-actions-container.dv-groupview-header-vertical {
+  background: var(--aq-bg-chrome);
+}
+
 .dv-groupview-header-left > .dv-tabs-and-actions-container {
   border-right: 2px solid var(--aq-bg-bed);
 }
@@ -190,8 +198,14 @@
   > .dv-tabs-and-actions-container
   > * {
   width: var(--aq-strip-icons);
-  background: var(--aq-bg-panel);
+  /* As wide as the strip, it covers the edge of the strip, and draws it itself. */
+  background: linear-gradient(var(--aq-bg-bed) 0 0) var(--aq-strip-seam, right) / 2px 100% no-repeat
+    var(--aq-bg-chrome);
   transition: width 0.12s ease;
+}
+
+.dv-groupview-header-right {
+  --aq-strip-seam: left;
 }
 
 /*
