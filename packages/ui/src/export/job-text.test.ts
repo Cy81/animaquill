@@ -20,6 +20,9 @@ describe("how far an export is, in words", () => {
     const again = { ...job, measuring: { ...measuring, pass: 2 } };
     expect(waitText(t, again)).toBe("export.video.measuringAgain 2 45");
     expect(waitText(t, { ...job, hidden: true })).toBe("export.queue.status.hidden");
+    expect(waitText(t, { ...job, waitingForCard: true, hidden: true })).toBe(
+      "export.queue.status.waitingForCard",
+    );
     expect(waitText(t, { ...job, writing: true })).toBe("export.video.writing 0");
     expect(waitText(t, { ...job, writing: true, written: 0.25 })).toBe("export.video.writing 25");
     expect(waitText(t, { ...job, hidden: true, stopping: true })).toBe("export.video.stopping");

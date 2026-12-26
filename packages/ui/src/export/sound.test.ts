@@ -1,6 +1,11 @@
 import type { EncodedFrame } from "@animaquill/media";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chooseSoundEncoding, SoundTrackEncoder, type MakeAudioEncoder } from "./sound.ts";
+import {
+  chooseSoundEncoding,
+  SoundEncoderFailed,
+  SoundTrackEncoder,
+  type MakeAudioEncoder,
+} from "./sound.ts";
 
 /** Enough of AudioData to see what goes to the encoder. */
 class FakeAudioData {
@@ -21,6 +26,7 @@ class FakeAudioData {
 /** An encoder that gives one chunk per piece, of the same time. */
 function fakeEncoder() {
   const encoded: FakeAudioData[] = [];
+  const state = { queued: 0, flushes: true };
   let output: AudioEncoderInit["output"] = () => {};
   let error: AudioEncoderInit["error"] = () => {};
   const make: MakeAudioEncoder = (init) => {
@@ -28,7 +34,9 @@ function fakeEncoder() {
     error = init.error;
     return {
       configure: vi.fn(),
-      encodeQueueSize: 0,
+      get encodeQueueSize() {
+        return state.queued;
+      },
       encode(data: AudioData) {
         const audio = data as unknown as FakeAudioData;
         encoded.push(audio);
@@ -42,11 +50,11 @@ function fakeEncoder() {
           decoderConfig: { codec: "opus", sampleRate: 48_000, numberOfChannels: 2 },
         });
       },
-      flush: async () => {},
+      flush: () => (state.flushes ? Promise.resolve() : new Promise<void>(() => {})),
       close: vi.fn(),
     };
   };
-  return { make, encoded, fail: (reason: Error) => error(reason as DOMException) };
+  return { make, encoded, state, fail: (reason: Error) => error(reason as DOMException) };
 }
 
 const buffer = (length: number, value = 0.25) =>
@@ -134,6 +142,29 @@ describe("the sound of an export", () => {
     await track.until(1);
     encoder.fail(new Error("broken"));
     await expect(track.until(20)).rejects.toThrow("broken");
+    await expect(track.until(20)).rejects.toBeInstanceOf(SoundEncoderFailed);
+  });
+
+  it("stops when the encoder takes nothing more, or never gives the last of it back", async () => {
+    vi.useFakeTimers();
+    try {
+      const { track, encoder } = setup();
+      await track.until(1);
+      encoder.state.queued = 5;
+      const more = track.until(20).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(await Promise.race([more, Promise.resolve("waits")])).toBe("waits");
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(await more).toBeInstanceOf(SoundEncoderFailed);
+
+      const last = setup();
+      last.encoder.state.flushes = false;
+      const all = last.track.finish().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(await all).toBeInstanceOf(SoundEncoderFailed);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("stops when a sound does not make it into the mix", async () => {

@@ -52,6 +52,11 @@ function browser({
       for (const canvas of elements) canvas.dispatchEvent(event);
       return event;
     },
+    /** As behind another tab, where the canvases of the page hear nothing. */
+    tellOffscreen: () => {
+      const event = new Event("contextlost", { cancelable: true });
+      for (const canvas of inCard) if (!elements.includes(canvas)) canvas.dispatchEvent(event);
+    },
   };
 }
 
@@ -76,6 +81,17 @@ describe("a watch on the graphics card", () => {
     expect(watch.isLost()).toBe(true);
     tell();
     expect(onLost).toHaveBeenCalledTimes(1);
+  });
+
+  it("hears it behind another tab, where canvases on the page hear nothing, until it is over", () => {
+    const { tellOffscreen } = browser();
+    const onLost = vi.fn();
+    const watch = new GraphicsWatch(onLost);
+    const over = new GraphicsWatch(onLost);
+    over.dispose();
+    tellOffscreen();
+    expect(onLost).toHaveBeenCalledTimes(1);
+    expect(watch.isLost()).toBe(true);
   });
 
   it("hears it from the browser, lets that restore the canvas, and stays lost", () => {

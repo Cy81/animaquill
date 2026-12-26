@@ -5,6 +5,7 @@ import { project } from "./checkup-support.ts";
 import { bitrateOf, firstChoice, shapeOf, type ExportChoice } from "./choice.ts";
 import { chooseEncoding } from "./codecs.ts";
 import type { ExportCompositor } from "./compositor.ts";
+import { losingOnce } from "./compositor-support.ts";
 import { ExportSettings } from "./settings.ts";
 import { ExportSetup, type ExportSetupOptions, type SetupIssue } from "./setup.ts";
 
@@ -165,6 +166,26 @@ describe("the setup of an export", () => {
     expect(setup.getSnapshot().issue?.text).toContain("export.setup.broken");
     setup.getSnapshot().issue?.go?.();
     expect(goTo).toHaveBeenCalledOnce();
+    setup.dispose();
+  });
+
+  it("finds nothing wrong with the video when the graphics card goes away, and samples again", async () => {
+    const image = { width: 640, height: 360, close: () => {} } as ImageBitmap;
+    const drawn = losingOnce(({ request }) => ({ type: "still", request, image }));
+    const { setup, compositor } = await setUp({
+      compositor: (_, use) =>
+        use === "export-preview" ? drawn.open() : (compositor as unknown as ExportCompositor),
+    });
+    const encodeFrame = vi.fn(async () => undefined);
+    encodeFrame.mockRejectedValueOnce(new StillFailed({ reason: "graphics-lost" }));
+    compositor.encodeFrame = encodeFrame;
+    const finished = vi.fn(async () => {});
+    compositor.finishEncoding = finished;
+    setup.show();
+    await vi.waitFor(() => expect(setup.getSnapshot().picture).toBe(image));
+    await vi.waitFor(() => expect(finished).toHaveBeenCalled(), { timeout: 5000 });
+    expect(setup.getSnapshot().issue?.text).toBe("export.setup.noSound");
+    expect(drawn.pages).toHaveLength(2);
     setup.dispose();
   });
 

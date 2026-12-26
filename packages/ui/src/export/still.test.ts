@@ -9,6 +9,7 @@ import { Dialogs } from "../workbench/dialogs.ts";
 import { Notifications } from "../workbench/notifications.ts";
 import type { ProjectSession } from "../workbench/session.ts";
 import type { ExportCompositorOptions } from "./compositor.ts";
+import { losingOnce } from "./compositor-support.ts";
 import { fixLength } from "../timeline/length-support.ts";
 import { StillExport, type StillCompositor, type StillExportOptions } from "./still.ts";
 
@@ -369,6 +370,17 @@ describe("what people hear when there is no frame", () => {
 
   it("says when the compositor stopped answering", async () => {
     expect(await failing({ reason: "compositor" })).toBe("export.failure.compositor");
+  });
+
+  it("gives the picture when the graphics card goes away once while it is made", async () => {
+    const image = {} as ImageBitmap;
+    const { open, pages } = losingOnce(({ request }) => ({ type: "still", request, image }));
+    const encode = vi.fn(async () => new Blob(["png"]));
+    const context = setup({ compositor: open, encode });
+    await context.stills.run();
+    expect(pages).toHaveLength(2);
+    expect(encode).toHaveBeenCalledWith(image, "png");
+    expect(context.saveFile).toHaveBeenCalledOnce();
   });
 
   it("says what went wrong with anything else", async () => {

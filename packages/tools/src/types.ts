@@ -631,7 +631,7 @@ export interface ExportReport {
   /** Seconds, once there is enough to go by. */
   readonly remaining?: number;
   /** What it does or waits for now, where that is no plain frame after frame. */
-  readonly doing?: "measuring" | "sound" | "media" | "writing" | "hidden";
+  readonly doing?: "measuring" | "sound" | "media" | "graphics" | "writing" | "hidden";
   /** Why it failed, as people are told. */
   readonly failure?: string;
   readonly file?: {

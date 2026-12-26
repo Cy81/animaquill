@@ -128,6 +128,7 @@ const DOING: Readonly<Record<NonNullable<ExportReport["doing"]>, string>> = {
   measuring: "measuring the loudness of the sound",
   sound: "waiting for a sound that code makes",
   media: "reading files of the project",
+  graphics: "waiting for the graphics card of this computer, which was reset; it goes on by itself",
   writing: "writing the file",
   hidden:
     "standing still: the editor is in a background tab, where the browser draws nothing. It goes on once that tab is in front",

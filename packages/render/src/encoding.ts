@@ -1,4 +1,4 @@
-import { StillFailed, type StillFailure } from "./still.ts";
+import { StillFailed } from "./still.ts";
 
 /** How often an encoder gets looked at while something waits for it. */
 const LOOK_EVERY_MS = 1000;
@@ -35,24 +35,14 @@ export function whileItMoves<T>(work: Promise<T>, progress: () => EncoderProgres
 
 /** After this what draws has noticed what a codec said first. */
 const NOTICED_AFTER_MS = 500;
-/** What failing codecs, and drawing without a graphics card, come out as. */
-const MAY_COME_FIRST: ReadonlySet<StillFailure["reason"]> = new Set([
-  "encoder",
-  "cannot-decode",
-  "failed",
-]);
 
 /**
- * Whether something failed because the graphics card went away, which says nothing about the encoder
- * or the file. A codec on the card says that it failed before the canvases are found empty, so that
- * gets another look a moment later.
+ * Whether something failed because the graphics card went away, which says nothing about the encoder,
+ * the file or the scene. A codec on the card, or a page that draws on it, says that it failed before
+ * the canvases here are found empty, so there is another look a moment later.
  */
-export async function isCardToBlame(
-  { reason }: StillFailure,
-  isLost: () => boolean,
-): Promise<boolean> {
+export async function isCardToBlame(isLost: () => boolean): Promise<boolean> {
   if (isLost()) return true;
-  if (!MAY_COME_FIRST.has(reason)) return false;
   await new Promise((resolve) => setTimeout(resolve, NOTICED_AFTER_MS));
   return isLost();
 }

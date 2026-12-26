@@ -179,6 +179,7 @@ class FakeCompositor {
 class FakeWriter implements VideoWriter {
   readonly frames: EncodedFrame[] = [];
   readonly sounds: EncodedFrame[] = [];
+  readonly soundConfigs: AudioDecoderConfig[] = [];
   /** What went in, in order: "v" for a frame of picture, "s" for one of sound. */
   readonly order: string[] = [];
   readonly configs: (VideoDecoderConfig | undefined)[] = [];
@@ -193,8 +194,9 @@ class FakeWriter implements VideoWriter {
     this.configs.push(decoderConfig);
     this.order.push("v");
   }
-  async addSound(frame: EncodedFrame) {
+  async addSound(frame: EncodedFrame, decoderConfig?: AudioDecoderConfig) {
     this.sounds.push(frame);
+    if (decoderConfig) this.soundConfigs.push(decoderConfig);
     this.order.push("s");
   }
   async finish() {
@@ -1598,6 +1600,377 @@ describe("the window of an export", () => {
       expect(times).toEqual(Array.from({ length: 60 }, (_, index) => index));
       expect(context.file.finished).toBe(true);
     });
+  });
+});
+
+describe("an export whose graphics card goes away", () => {
+  const lost = () => new StillFailed({ reason: "graphics-lost" });
+  const wholeOf = (context: Context) =>
+    context.writer.frames.map(({ timestamp }) => Math.round(timestamp * 30));
+  const inOrder = (total: number) => Array.from({ length: total }, (_, index) => index);
+
+  /** A setup whose compositor asks `fails` before each frame, with how often it was asked for. */
+  const losing = (
+    fails: (index: number, time: number) => StillFailed | undefined,
+    seconds = 20,
+    changes: Partial<VideoExportOptions> = {},
+  ) => {
+    const context = setup(changes, seconds);
+    context.compositor.lag = 2;
+    context.compositor.late = true;
+    context.compositor.chunkBytes = 100 * 1024;
+    const encode = context.compositor.encodeFrame.bind(context.compositor);
+    const times = new Map<number, number>();
+    context.compositor.encodeFrame = async (frame) => {
+      const time = (times.get(frame.index) ?? 0) + 1;
+      times.set(frame.index, time);
+      const failed = fails(frame.index, time);
+      if (failed) throw failed;
+      return encode(frame);
+    };
+    return context;
+  };
+
+  /** Waits for a graphics card take no time, and are noted. */
+  const waits: number[] = [];
+  let ahead = 0;
+  beforeEach(() => {
+    waits.length = 0;
+    ahead = 0;
+    const real = globalThis.setTimeout;
+    const now = performance.now.bind(performance);
+    vi.spyOn(performance, "now").mockImplementation(() => now() + ahead);
+    vi.stubGlobal("setTimeout", (run: () => void, ms = 0) => {
+      const isWait = [1000, 5000, 30_000, 90_000].includes(ms);
+      if (isWait) waits.push(ms);
+      return real(
+        () => {
+          if (isWait) ahead += ms;
+          run();
+        },
+        isWait ? 0 : ms,
+      );
+    });
+  });
+
+  it("goes on from the last place kept on a new compositor, on the graphics card as before", async () => {
+    const context = losing((index, time) => (index === 360 && time === 1 ? lost() : undefined));
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    expect(context.opened).toHaveLength(2);
+    expect(context.compositor.frames[360]).toMatchObject({ index: 300, keyFrame: true });
+    expect(context.compositor.frames).toHaveLength(660);
+    expect(context.compositor.config?.hardwareAcceleration).toBe("prefer-hardware");
+    expect(context.values.get("export.hardwareFailed")).toBeUndefined();
+    expect(wholeOf(context)).toEqual(inOrder(600));
+    expect(context.writer.frames[330]?.data[0]).toBe(330 % 256);
+    expect(context.file.finished).toBe(true);
+    // The first time it does not wait, and there is nothing to say.
+    expect(waits).toEqual([]);
+    expect(context.said().join()).not.toContain("encoderChanged");
+  });
+
+  it("does the same when that is found out as it empties the encoder, and keeps none of it", async () => {
+    const context = losing(() => undefined);
+    const flush = context.compositor.flushEncoding.bind(context.compositor);
+    let flushes = 0;
+    context.compositor.flushEncoding = async () => {
+      await flush();
+      flushes += 1;
+      if (flushes === 1) throw lost();
+    };
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    expect(context.compositor.frames[300]?.index).toBe(0);
+    expect(wholeOf(context)).toEqual(inOrder(600));
+  });
+
+  it("tries five times, longer apart each time, and then says so and keeps what is done", async () => {
+    const context = losing((index) => (index === 360 ? lost() : undefined));
+    const waiting = new Set<number>();
+    context.videos.subscribe(() => {
+      if (context.videos.getSnapshot()?.waitingForCard) waiting.add(waits.length);
+    });
+    const running = context.videos.start();
+    await answer(context);
+    const shown = await notice(context);
+    await running;
+    expect(waits).toEqual([1000, 5000, 30_000, 90_000]);
+    expect(waiting.size).toBe(4);
+    expect(context.opened).toHaveLength(6);
+    expect(shown.message).toContain("export.failure.graphicsLost");
+    // Nothing is wrong with that frame.
+    expect(shown.message).not.toContain("export.video.failedAt");
+    expect(shown.message).toContain("export.video.kept");
+    expect(context.values.get("export.hardwareFailed")).toBeUndefined();
+    const [saved] = await context.exports.all();
+    expect(stateOf(saved)?.progress.frame).toBe(300);
+  });
+
+  it("counts anew once it got to another place to go on from", async () => {
+    const context = losing((index, time) =>
+      (index === 100 || index === 400) && time <= 4 ? lost() : undefined,
+    );
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    expect(waits).toEqual([1000, 5000, 30_000, 1000, 5000, 30_000]);
+    expect(wholeOf(context)).toEqual(inOrder(600));
+  });
+
+  it("waits for WebGL and for pages that the card holds up for a while after that", async () => {
+    const context = losing((index, time) => {
+      if (index !== 50 || time > 4) return undefined;
+      return time === 1
+        ? lost()
+        : new StillFailed({ reason: time === 2 ? "compositor" : "graphics" });
+    });
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    expect(waits).toEqual([1000, 5000, 30_000]);
+    expect(wholeOf(context)).toEqual(inOrder(600));
+  });
+
+  it("takes WebGL that is not there for missing where nothing went away lately", async () => {
+    const context = losing((index, time) => {
+      if (index === 50 && time === 1) return lost();
+      if (index !== 100) return undefined;
+      ahead += 3 * 60 * 1000;
+      return new StillFailed({ reason: "graphics" });
+    });
+    const running = context.videos.start();
+    await answer(context);
+    const shown = await notice(context);
+    await running;
+    expect(shown.message).toContain("export.failure.graphics");
+    expect(shown.message).not.toContain("graphicsLost");
+    expect(waits).toEqual([]);
+  });
+
+  it("does not hold an encoder against the graphics card that fails right after that", async () => {
+    const encoderFailed = () => new StillFailed({ reason: "encoder", message: "Encoder failure." });
+    for (const where of ["start", "frame"] as const) {
+      const context = losing((index, time) => {
+        if (index !== 360) return undefined;
+        if (time === 1) return lost();
+        return time === 2 && where === "frame" ? encoderFailed() : undefined;
+      });
+      const start = context.compositor.startEncoding.bind(context.compositor);
+      let starts = 0;
+      context.compositor.startEncoding = async (...how) => {
+        starts += 1;
+        if (starts === 2 && where === "start") throw encoderFailed();
+        return start(...how);
+      };
+      const running = context.videos.start();
+      await answer(context);
+      await running;
+      // The processor goes on, and the next export tries the graphics card again.
+      expect(context.compositor.config?.hardwareAcceleration).toBe("prefer-software");
+      expect(wholeOf(context)).toEqual(inOrder(600));
+      expect(context.values.get("export.hardwareFailed")).toBeUndefined();
+    }
+  });
+
+  it("can be paused and stopped while it waits", async () => {
+    for (const how of ["pause", "cancel"] as const) {
+      const context = losing((index) => (index === 360 ? lost() : undefined));
+      const asked = context.videos.subscribe(() => {
+        if (!context.videos.getSnapshot()?.waitingForCard) return;
+        asked();
+        context.videos[how]();
+      });
+      const running = context.videos.start();
+      await answer(context);
+      await running;
+      expect(waits.splice(0)).toEqual([1000]);
+      const list = context.videos.queue.getSnapshot();
+      if (how === "pause") expect(list).toMatchObject([{ status: "paused", done: 300 }]);
+      else expect(list).toEqual([]);
+    }
+  });
+
+  it("goes back a little when the encoder says something else halfway, and then goes on", async () => {
+    const context = losing(() => undefined);
+    const { compositor } = context;
+    const encode = compositor.encodeFrame.bind(compositor);
+    let isOdd = true;
+    compositor.encodeFrame = async (frame) => {
+      if (frame.index === 360 && isOdd) {
+        isOdd = false;
+        const data = new ArrayBuffer(1);
+        const decoderConfig = { codec: "avc1.64001e", description: new Uint8Array([8]) };
+        const { onChunk } = compositor;
+        await compositor.flushEncoding();
+        const { timestamp, duration } = frame;
+        onChunk?.({ data, key: true, timestamp, duration, decoderConfig });
+        return;
+      }
+      await encode(frame);
+    };
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    expect(context.opened).toHaveLength(2);
+    expect(context.said().join()).not.toContain("encoderChanged");
+    expect(wholeOf(context)).toEqual(inOrder(600));
+  });
+
+  it("only draws the cover again when the video is encoded by then", async () => {
+    const cover = vi.fn(async () => ({ data: new Uint8Array([1]), mimeType: "image/png" }));
+    const context = losing(() => undefined, 2, { cover: cover as never });
+    let asked = 0;
+    const still = context.compositor.still.bind(context.compositor);
+    context.compositor.still = async (seconds) => {
+      asked += 1;
+      if (asked === 1) throw lost();
+      return still(seconds);
+    };
+    const running = context.videos.start();
+    (await setupShown(context)).coverFromFrame();
+    await answer(context);
+    await running;
+    expect(context.compositor.frames).toHaveLength(60);
+    expect(context.opened).toHaveLength(2);
+    expect(cover).toHaveBeenCalledOnce();
+    expect(context.writerOptions[0]).toHaveProperty("cover");
+    expect(context.said()).not.toContain("export.cover.failed");
+  });
+});
+
+describe("an export whose sound encoder breaks", () => {
+  type Trouble = "error" | "stuck" | "no end" | undefined;
+
+  /** Encoders whose chunks say which one of the encoder they are, with trouble in some of them. */
+  const encoders = (trouble: (encoder: number, piece: number | "flush") => Trouble) => {
+    let made = 0;
+    const make: MakeAudioEncoder = ({ output, error }) => {
+      const encoder = made;
+      made += 1;
+      let pieces = 0;
+      let queued = 0;
+      return {
+        configure() {},
+        get encodeQueueSize() {
+          return queued;
+        },
+        encode(data: AudioData) {
+          const { timestamp, numberOfFrames } = data as unknown as FakeAudioData;
+          const what = trouble(encoder, pieces);
+          pieces += 1;
+          if (what === "stuck") queued = 5;
+          else if (what === "error") error(new DOMException("Encoding error.", "EncodingError"));
+          if (what) return;
+          const bytes = new Uint8Array([pieces, timestamp / 1e6]);
+          const chunk = {
+            byteLength: 2,
+            timestamp,
+            duration: Math.round((numberOfFrames * 1e6) / 48_000),
+            copyTo: (into: Uint8Array) => into.set(bytes),
+          };
+          const decoderConfig = { codec: "mp4a.40.2", sampleRate: 48_000, numberOfChannels: 2 };
+          output(chunk as unknown as EncodedAudioChunk, { decoderConfig });
+        },
+        flush: async () => {
+          const what = trouble(encoder, "flush");
+          if (what === "error") throw new DOMException("Encoding error.", "EncodingError");
+          if (what) await new Promise<void>(() => {});
+        },
+        close() {},
+      };
+    };
+    return { make, count: () => made };
+  };
+
+  const waits: number[] = [];
+  beforeEach(() => {
+    waits.length = 0;
+    const later = globalThis.setTimeout;
+    const often = globalThis.setInterval;
+    vi.stubGlobal("setTimeout", (run: () => void, ms = 0) => {
+      const isWait = ms === 1000 || ms === 5000;
+      if (isWait) waits.push(ms);
+      return later(run, isWait ? 0 : ms);
+    });
+    // What looks at the encoder every second does so at once.
+    vi.stubGlobal("setInterval", (run: () => void, ms = 0) => often(run, ms === 1000 ? 1 : ms));
+  });
+
+  const exported = async (trouble: Parameters<typeof encoders>[0]) => {
+    const { make, count } = encoders(trouble);
+    const meters: { seconds: number; isClosed: boolean }[] = [];
+    const meter: VideoExportOptions["meter"] = () => {
+      const own = { seconds: 0, isClosed: false };
+      meters.push(own);
+      return {
+        push: (channels) => void (own.seconds += (channels[0]?.length ?? 0) / 48_000),
+        result: async () => QUIET,
+        close: () => void (own.isClosed = true),
+      };
+    };
+    const context = setup({ soundEncoder: make, meter }, 30, true);
+    const running = context.videos.start();
+    await answer(context);
+    return { context, running, count, meters };
+  };
+
+  it("makes the sound again from the start, as if nothing had been, and the picture stays", async () => {
+    const good = await exported(() => undefined);
+    await good.running;
+    expect(good.context.writer.sounds).toHaveLength(3);
+    for (const [what, at] of [
+      ["error", 1],
+      ["stuck", 1],
+      ["error", "flush"],
+      ["no end", "flush"],
+    ] as const) {
+      const bad = await exported((encoder, piece) =>
+        encoder === 0 && piece === at ? what : undefined,
+      );
+      await bad.running;
+      expect(bad.count()).toBe(2);
+      expect(bad.context.writer.sounds).toEqual(good.context.writer.sounds);
+      expect(bad.context.writer.soundConfigs).toEqual(good.context.writer.soundConfigs);
+      expect(bad.context.compositor.frames).toHaveLength(900);
+      expect(bad.context.opened).toHaveLength(1);
+      expect(bad.context.file.finished).toBe(true);
+      // The one that says how loud the file is heard it once, from start to end.
+      expect(bad.meters.at(-1)?.seconds).toBe(30);
+      expect(bad.meters.every(({ isClosed }) => isClosed)).toBe(true);
+      expect(waits).toEqual([]);
+    }
+  });
+
+  it("starts over as often as it gets further, and three times where it does not", async () => {
+    const further = await exported((encoder, piece) => (encoder === piece ? "error" : undefined));
+    await further.running;
+    expect(further.context.writer.sounds).toHaveLength(3);
+    expect(waits).toEqual([]);
+
+    const never = await exported((_, piece) => (piece === 1 ? "error" : undefined));
+    const shown = await notice(never.context);
+    await never.running;
+    expect(never.count()).toBe(4);
+    expect(waits).toEqual([1000, 5000]);
+    expect(shown.message).toContain("export.failure.soundEncoder");
+    expect(shown.message).toContain("Encoding error.");
+    expect(never.context.file.finished).toBe(false);
+  });
+
+  it("can be stopped while the sound starts over", async () => {
+    let cancel = () => {};
+    const { context, running } = await exported((encoder, piece) => {
+      if (piece !== 1) return undefined;
+      if (encoder === 1) cancel();
+      return "error";
+    });
+    cancel = () => context.videos.cancel();
+    await running;
+    expect(context.videos.queue.getSnapshot()).toEqual([]);
+    expect(context.exports.saved.size).toBe(0);
   });
 });
 

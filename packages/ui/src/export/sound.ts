@@ -5,6 +5,7 @@ import {
   type MixedPiece,
 } from "@animaquill/audio";
 import type { EncodedFrame, SoundCodecName } from "@animaquill/media";
+import { whileItMoves } from "@animaquill/render";
 
 /** Enough for music, as streaming services have it for stereo. */
 const SOUND_BITRATE = 192_000;
@@ -66,6 +67,17 @@ export type MakeAudioEncoder = (
 ) => Pick<AudioEncoder, "configure" | "encode" | "flush" | "close" | "encodeQueueSize">;
 
 /**
+ * The encoder itself failed, or stopped giving anything, and not the sound that goes into it. An
+ * encoder can be in the process of the graphics card, and goes with it: another one may well work.
+ */
+export class SoundEncoderFailed extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "SoundEncoderFailed";
+  }
+}
+
+/**
  * The sound of an export: mixed piece by piece and encoded as it goes, so that the sound of an hour
  * is never in memory. It keeps up with the picture: `until` mixes as far as the frames have got, and
  * the file gets both in turns. Times of the file start at zero, like those of the picture.
@@ -76,7 +88,10 @@ export class SoundTrackEncoder {
   readonly #total: number;
   readonly #encoder: ReturnType<MakeAudioEncoder>;
   #done = 0;
-  #failed: unknown;
+  /** How many chunks came out. */
+  #given = 0;
+  #failed: SoundEncoderFailed | undefined;
+  #isClosed = false;
 
   constructor(
     mixer: PieceMixer,
@@ -90,6 +105,8 @@ export class SoundTrackEncoder {
     this.#total = Math.round((range.to - range.from) * MIX_SAMPLE_RATE);
     this.#encoder = make({
       output: (chunk, meta) => {
+        if (this.#isClosed) return;
+        this.#given += 1;
         const data = new Uint8Array(chunk.byteLength);
         chunk.copyTo(data);
         const frame: EncodedFrame = {
@@ -101,10 +118,14 @@ export class SoundTrackEncoder {
         onChunk(frame, meta?.decoderConfig);
       },
       error: (error) => {
-        this.#failed ??= error;
+        this.#failed ??= new SoundEncoderFailed(error);
       },
     });
-    this.#encoder.configure(encoding.config);
+    try {
+      this.#encoder.configure(encoding.config);
+    } catch (error) {
+      throw new SoundEncoderFailed(error);
+    }
   }
 
   /** Seconds of sound encoded so far. */
@@ -121,9 +142,25 @@ export class SoundTrackEncoder {
       const piece = await this.#mixer.mix(this.#from + this.#done / MIX_SAMPLE_RATE, frames);
       this.#encode(piece, this.#done);
       this.#done += frames;
-      while (this.#encoder.encodeQueueSize > ENCODER_QUEUE && this.#failed === undefined) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
+      if (this.#encoder.encodeQueueSize > ENCODER_QUEUE) await this.#moving(this.#room());
+    }
+    if (this.#failed !== undefined) throw this.#failed;
+  }
+
+  async #room(): Promise<void> {
+    while (this.#encoder.encodeQueueSize > ENCODER_QUEUE) {
+      if (this.#failed !== undefined || this.#isClosed) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+
+  /** Waits for the encoder. Whatever goes wrong meanwhile is about that, also when nothing moves. */
+  async #moving(work: Promise<void>): Promise<void> {
+    try {
+      const queued = () => this.#encoder.encodeQueueSize;
+      await whileItMoves(work, () => ({ given: this.#given, queued: queued() }));
+    } catch (error) {
+      throw this.#failed ?? new SoundEncoderFailed(error);
     }
     if (this.#failed !== undefined) throw this.#failed;
   }
@@ -145,6 +182,8 @@ export class SoundTrackEncoder {
     });
     try {
       this.#encoder.encode(audio);
+    } catch (error) {
+      throw this.#failed ?? new SoundEncoderFailed(error);
     } finally {
       audio.close();
     }
@@ -154,12 +193,13 @@ export class SoundTrackEncoder {
   async finish(): Promise<void> {
     await this.until(Infinity);
     this.#mixer.close?.();
-    await this.#encoder.flush();
+    // One that is closed already, as after an error, rejects this or throws.
+    await this.#moving((async () => this.#encoder.flush())());
     this.#encoder.close();
-    if (this.#failed !== undefined) throw this.#failed;
   }
 
   close(): void {
+    this.#isClosed = true;
     this.#mixer.close?.();
     try {
       this.#encoder.close();

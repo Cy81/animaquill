@@ -44,27 +44,19 @@ describe("waiting for an encoder", () => {
 });
 
 describe("what a failure is blamed on", () => {
-  const encoder = { reason: "encoder", message: "Encoding error." } as const;
-
   it("is the graphics card where that is found gone, right away or a moment later", async () => {
-    await expect(isCardToBlame(encoder, () => true)).resolves.toBe(true);
+    await expect(isCardToBlame(() => true)).resolves.toBe(true);
     let lost = false;
-    const blamed = isCardToBlame(encoder, () => lost);
+    const blamed = isCardToBlame(() => lost);
     await vi.advanceTimersByTimeAsync(100);
     lost = true;
     await vi.advanceTimersByTimeAsync(400);
     await expect(blamed).resolves.toBe(true);
   });
 
-  it("is the encoder where the card is still there after a moment", async () => {
-    const blamed = isCardToBlame(encoder, () => false);
+  it("is what failed where the card is still there after a moment", async () => {
+    const blamed = isCardToBlame(() => false);
     await vi.advanceTimersByTimeAsync(500);
     await expect(blamed).resolves.toBe(false);
-  });
-
-  it("does not wait for what no card has a part in", async () => {
-    const font = { reason: "font", layer: "a", font: "黑体" } as const;
-    await expect(isCardToBlame(font, () => false)).resolves.toBe(false);
-    expect(vi.getTimerCount()).toBe(0);
   });
 });

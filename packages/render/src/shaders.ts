@@ -120,10 +120,20 @@ const KEEP_FRAMES = 300;
  */
 const SPARE_BYTES = 64 * 2 ** 20;
 
+/**
+ * Where a graphics card went away twice, a browser gives no WebGL to the pages of a site for two
+ * minutes, also to those that open meanwhile. So a page that gets none asks again this often, for a
+ * little longer than that, before it takes the computer for one without.
+ */
+const ASK_AGAIN_MS = 10_000;
+const MOST_ASKED_AGAIN = 18;
+
 export class Shaders {
   #graphics: Graphics | undefined;
-  /** There is no WebGL 2 here: asked once, and then known. */
+  /** There is no WebGL 2 here: asked often enough, and then known. */
   #none = false;
+  /** There was none when it was asked for, and it is asked for again in a while. */
+  #asking: ReturnType<typeof setTimeout> | undefined;
   /** There was one, and the browser has not given another one yet. */
   #reset = false;
   #frame = 0;
@@ -131,14 +141,22 @@ export class Shaders {
   /** Something asked for shaders since `takeMissed` and there were none. */
   #missed = false;
   readonly #patient: boolean;
+  readonly #onThere: (() => void) | undefined;
 
   /**
    * Patient ones do not wait for the browser to compile a shader, which holds everything up for as
    * long as that takes: a run throws `GettingReady` until all it takes is there. That is for small
    * pictures on the page of the editor. A frame of a video waits.
+   *
+   * `onThere` says that there is WebGL 2 after all, where there was none before: what was drawn
+   * without can be drawn again.
    */
-  constructor({ patient = false }: { readonly patient?: boolean } = {}) {
+  constructor({
+    patient = false,
+    onThere,
+  }: { readonly patient?: boolean; readonly onThere?: () => void } = {}) {
     this.#patient = patient;
+    this.#onThere = onThere;
   }
 
   /** Whether this browser can run them. */
@@ -250,7 +268,7 @@ export class Shaders {
   }
 
   #ready(): Graphics | undefined {
-    if (this.#none) return undefined;
+    if (this.#none || this.#asking !== undefined) return undefined;
     // The graphics card can reset at any time, and then a new canvas starts over.
     if (this.#graphics && !this.#graphics.gl.isContextLost()) return this.#graphics;
     const had = this.#graphics !== undefined || this.#reset;
@@ -258,8 +276,19 @@ export class Shaders {
     // After a reset the browser may take a while to give another one, so that is asked again.
     if (this.#graphics) this.#reset = false;
     else if (had) this.#reset = true;
-    else this.#none = true;
+    else if (typeof OffscreenCanvas !== "function") this.#none = true;
+    else this.#askAgain(MOST_ASKED_AGAIN);
     return this.#graphics;
+  }
+
+  #askAgain(times: number): void {
+    this.#asking = setTimeout(() => {
+      this.#asking = undefined;
+      this.#graphics = makeGraphics();
+      if (this.#graphics) this.#onThere?.();
+      else if (times > 1) this.#askAgain(times - 1);
+      else this.#none = true;
+    }, ASK_AGAIN_MS);
   }
 }
 

@@ -196,6 +196,7 @@
       "graphicsLost": "显卡刚才断开了，画面没有做完。再试一次。",
       "compositor": "负责出图的页面没有响应。可以再试一次。",
       "encoder": "编码器出错：{{message}}",
+      "soundEncoder": "声音的编码器出错：{{message}}",
       "other": "画面没有做出来：{{message}}"
     },
     "queue": {
@@ -232,6 +233,7 @@
         "done": "已完成",
         "windowClosed": "小窗关掉了，已暂停",
         "readingMedia": "正在读入素材",
+        "waitingForCard": "显卡断开了，恢复后接着导出",
         "hidden": "页面在后台，浏览器停了绘制，切回来接着导出"
       },
       "needsAnswer": "“{{file}}”接着导出前要你回答一个问题，先跳过它导后面的。在“导出”选项卡里点“继续”。",

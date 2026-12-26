@@ -42,7 +42,7 @@ import {
   type EncodedFrame,
   type VideoFileOptions,
 } from "@animaquill/media";
-import { failureOf, StillFailed, type EncodedChunk, type FrameToEncode } from "@animaquill/render";
+import { StillFailed, type EncodedChunk, type FrameToEncode } from "@animaquill/render";
 import { toSeconds } from "@animaquill/schema";
 import type { TFunction } from "i18next";
 import { workerMeter, type MeterPort } from "../look/listens.ts";
@@ -91,6 +91,7 @@ import {
 import {
   browserSoundSupport,
   chooseSoundEncoding,
+  SoundEncoderFailed,
   SoundTrackEncoder,
   type MakeAudioEncoder,
   type PieceMixer,
@@ -151,6 +152,19 @@ const ESTIMATE_AFTER_FRAMES = 10;
 const HARDWARE_KEY = "export.hardwareFailed";
 /** A driver gets updated now and then: after this the graphics card gets another chance. */
 const HARDWARE_MEMORY_MS = 30 * 24 * 60 * 60 * 1000;
+/**
+ * How long an export waits before each try after the graphics card went away, where the ones before
+ * got to no place to go on from. Together they are longer than the two minutes for which a browser
+ * gives no WebGL to a page whose graphics card went away twice.
+ */
+const CARD_WAITS_MS = [0, 1000, 5000, 30_000, 90_000];
+/**
+ * How long an export waits each time before it makes the sound again, where an encoder of sound broke
+ * no further than the one before it did.
+ */
+const SOUND_WAITS_MS = [0, 1000, 5000];
+/** For so long after the graphics card went away, WebGL that is not there is only not back yet. */
+const WEBGL_AWAY_MS = 3 * 60 * 1000;
 /** A file that takes longer than this to be read gets said, so that a wait does not look like a hang. */
 const READING_SAID_AFTER_MS = 400;
 
@@ -325,6 +339,8 @@ export interface VideoJob {
   readonly makingSound?: boolean;
   /** A file of the project takes a while to be read, and the picture waits for it. */
   readonly readingMedia?: boolean;
+  /** The graphics card went away, and it waits a while for that before it goes on. */
+  readonly waitingForCard?: boolean;
   /** The page it is drawn in is not on the screen, where a browser may stop drawing. */
   readonly hidden?: boolean;
   /** People paused it: it goes on to the next place to go on from, and stops there. */
@@ -380,6 +396,10 @@ class FrameFailed extends Error {
     this.failure = failure;
   }
 }
+
+/** Why there is no picture, whichever frame it was for. */
+const reasonIn = (error: unknown): ExportFailure["reason"] | undefined =>
+  error instanceof FrameFailed || error instanceof StillFailed ? error.failure.reason : undefined;
 
 /** A new encoder after a pause does not encode the way the first one did, so the file cannot go on. */
 class ResumeFailed extends Error {
@@ -1946,6 +1966,13 @@ export class VideoExport {
     let meter: MeterPort | undefined;
     let decoding = resumed?.decoderConfig;
     let soundDecoding: AudioDecoderConfig | undefined;
+    /** How many of the bytes are of the sound, which starts over when its encoder breaks. */
+    let soundBytes = 0;
+    /** Makes the sound from its start. */
+    let startSound: (() => SoundTrackEncoder) | undefined;
+    /** How far the sound got before its encoder broke, at most, and how often no further. */
+    let soundBrokeAt = -1;
+    let soundTries = 0;
     let changed = false;
     /** Something came back that is not what was asked for. */
     let wrong: string | undefined;
@@ -2044,6 +2071,7 @@ export class VideoExport {
       // Only what is on the disk counts as kept: a place that did not get there is not one.
       keptProgress = progress;
       held.target = target;
+      if (frame > kept.frame) cardTries = 0;
       kept = { frame, videoPieces: video.nextSeq, videoBytes, decoding };
       this.#queue.update(id, { done: frame, total });
     };
@@ -2051,6 +2079,53 @@ export class VideoExport {
     let encoderStart = index;
     let next: "compositor" | "encoder" | undefined = "compositor";
     let triedSoftware = used.acceleration === "software";
+    /** When the graphics card last went away. */
+    let cardLostAt: number | undefined;
+    /** So often it went back to the last place kept for that. */
+    let cardTries = 0;
+    /** How long to wait before the next compositor, after that. */
+    let cardWait: number | undefined;
+    /** Whether this is the graphics card having gone away, which it comes back from. */
+    const isCardAway = (error: unknown): boolean => {
+      const reason = reasonIn(error);
+      if (reason === "graphics-lost") cardLostAt = performance.now();
+      // Nor does a page answer while it waits for a graphics card that starts anew.
+      const isPart = reason === "graphics" || reason === "compositor";
+      return reason === "graphics-lost" || (isPart && wasCardJustLost());
+    };
+    const wasCardJustLost = () =>
+      cardLostAt !== undefined && performance.now() - cardLostAt < WEBGL_AWAY_MS;
+    /**
+     * After it went away a few times a browser leaves the graphics card alone until it is opened
+     * again: its encoder fails then, on a card that encodes well, so that is not kept for later.
+     */
+    const noteHardwareFailed = (codec: VideoCodecName) => {
+      if (!wasCardJustLost()) void this.#noteHardwareFailed(codec);
+    };
+    /** The next wait for the graphics card, or nothing once it waited often enough. */
+    const nextCardWait = (): number | undefined => {
+      const wait = CARD_WAITS_MS[cardTries];
+      cardTries += 1;
+      return wait;
+    };
+    /**
+     * Back to the last place kept, as after a reload: what came after it may have holes, and an
+     * encoder that broke may have taken frames and given only some back.
+     */
+    const backToKept = async () => {
+      await untilAborted(written, signal);
+      if (writeFailed) throw writeFailed;
+      await exports.dropPieces(id, "video", kept.videoPieces);
+      video.rewind(kept.videoPieces);
+      bytes -= videoBytes - kept.videoBytes;
+      ({ videoBytes, decoding } = kept);
+      changed = false;
+      wrong = undefined;
+      index = kept.frame;
+      videoChunks = kept.frame;
+      forgetGlimpses(index);
+      this.#pace?.restart(performance.now(), index);
+    };
     try {
       // What came after the last place to go on from is not to be trusted, and the sound is
       // quick to make again, so that it never has a seam. Doing it again after a failure leaves
@@ -2145,49 +2220,86 @@ export class VideoExport {
             this.#measuring(run, undefined);
           }
         }
-        const mixer = mixerOf(gain === undefined ? mixPlan : exportedMix(mixPlan, gain));
-        const hears = (meter = meterOf());
-        const metered: PieceMixer = {
-          mix: async (from, length) => {
-            const piece = await mixer.mix(from, length);
-            hears.push(
-              Array.from({ length: MIX_CHANNELS }, (_, channel) =>
-                piece
-                  .getChannelData(Math.min(channel, piece.numberOfChannels - 1))
-                  .subarray(0, length),
-              ),
+        startSound = () => {
+          const mixer = mixerOf(gain === undefined ? mixPlan : exportedMix(mixPlan, gain));
+          meter?.close();
+          const hears = (meter = meterOf());
+          const metered: PieceMixer = {
+            mix: async (from, length) => {
+              const piece = await mixer.mix(from, length);
+              hears.push(
+                Array.from({ length: MIX_CHANNELS }, (_, channel) =>
+                  piece
+                    .getChannelData(Math.min(channel, piece.numberOfChannels - 1))
+                    .subarray(0, length),
+                ),
+              );
+              return piece;
+            },
+            close: () => mixer.close?.(),
+          };
+          try {
+            return new SoundTrackEncoder(
+              metered,
+              range,
+              encoding,
+              (frame, decoderConfig) => {
+                soundDecoding ??= decoderConfig;
+                bytes += frame.data.byteLength;
+                soundBytes += frame.data.byteLength;
+                if (bytes > maxBytes) wrong ??= "size";
+                keep(() => sound.add(frame));
+              },
+              this.#options.soundEncoder,
             );
-            return piece;
-          },
-          close: () => mixer.close?.(),
-        };
-        soundTrack = new SoundTrackEncoder(
-          metered,
-          range,
-          encoding,
-          (frame, decoderConfig) => {
-            soundDecoding ??= decoderConfig;
-            bytes += frame.data.byteLength;
-            if (bytes > maxBytes) wrong ??= "size";
-            keep(() => sound.add(frame));
-          },
-          this.#options.soundEncoder,
-        );
-      }
-      const hear = async (seconds: number) => {
-        const track = soundTrack;
-        if (!track) return;
-        try {
-          const goal = Math.min(seconds, range.to - range.from);
-          // After a reload the sound starts over, which takes a while: people should see that.
-          while (goal - track.seconds > CATCH_UP_SECONDS) {
-            this.#catchingUp(run, track.seconds, goal);
-            await untilAborted(track.until(track.seconds + CATCH_UP_SECONDS), signal);
+          } catch (error) {
+            mixer.close?.();
+            throw error;
           }
-          await untilAborted(track.until(goal), signal);
-          this.#catchingUp(run, undefined, 0);
-        } catch (error) {
-          throw soundFailed(error);
+        };
+      }
+      /** Back to no sound at all, as after a reload. The picture has nothing to do with it. */
+      const dropSound = async (error: SoundEncoderFailed) => {
+        const at = soundTrack?.seconds ?? 0;
+        soundTries = at > soundBrokeAt ? 0 : soundTries + 1;
+        soundBrokeAt = Math.max(soundBrokeAt, at);
+        soundTrack?.close();
+        soundTrack = undefined;
+        const wait = SOUND_WAITS_MS[soundTries];
+        if (wait === undefined) throw error;
+        console.warn("The encoder of the sound failed, the sound starts over", error);
+        if (wait > 0) {
+          await untilAborted(new Promise<void>((done) => setTimeout(done, wait)), signal);
+        }
+        await untilAborted(written, signal);
+        if (writeFailed) throw writeFailed;
+        await exports.dropPieces(id, "sound", 0);
+        sound.rewind(0);
+        bytes -= soundBytes;
+        soundBytes = 0;
+        soundDecoding = undefined;
+      };
+      /** Has the sound up to there, or all of it, and out of its encoder. */
+      const hear = async (seconds: number) => {
+        const start = startSound;
+        if (!start) return;
+        for (;;) {
+          try {
+            const track = (soundTrack ??= start());
+            const goal = Math.min(seconds, range.to - range.from);
+            // After a reload the sound starts over, which takes a while: people should see that.
+            while (goal - track.seconds > CATCH_UP_SECONDS) {
+              this.#catchingUp(run, track.seconds, goal);
+              await untilAborted(track.until(track.seconds + CATCH_UP_SECONDS), signal);
+            }
+            await untilAborted(track.until(goal), signal);
+            this.#catchingUp(run, undefined, 0);
+            if (seconds === Infinity) await untilAborted(track.finish(), signal);
+            return;
+          } catch (error) {
+            if (signal.aborted || !(error instanceof SoundEncoderFailed)) throw soundFailed(error);
+            await dropSound(error);
+          }
         }
       };
       const segment = frames.segment;
@@ -2195,6 +2307,11 @@ export class VideoExport {
       let restartAt: number | undefined = index;
       for (;;) {
         try {
+          if (cardWait !== undefined) {
+            const ms = cardWait;
+            cardWait = undefined;
+            await this.#untilCardIsBack(run, ms, place, signal);
+          }
           if (next === "compositor") {
             compositor?.dispose();
             compositor = openCompositor(place);
@@ -2205,7 +2322,14 @@ export class VideoExport {
             asked.clear();
             encoderStart = index;
             restartAt = index;
-            used = await this.#startEncoder(current, used, onChunk, onWrong, signal);
+            used = await this.#startEncoder(
+              current,
+              used,
+              onChunk,
+              onWrong,
+              noteHardwareFailed,
+              signal,
+            );
             replacing = false;
           }
           for (; index < total; index += 1) {
@@ -2281,27 +2405,28 @@ export class VideoExport {
             next = "encoder";
             continue;
           }
-          const encoderBroke =
-            (error instanceof FrameFailed || error instanceof StillFailed) &&
-            error.failure.reason === "encoder";
-          if (encoderBroke && !triedSoftware) {
-            // A graphics card that said it encodes and then does not: the processor does. It may
-            // have taken frames and given some back before it said so, so it all goes back to the
-            // last place kept, as after a reload. This device does not get to try it again.
+          const cardAway = isCardAway(error);
+          // An encoder that says something else halfway is one whose graphics card was reset, too.
+          if (cardAway || (error instanceof ResumeFailed && videoChunks !== encoderStart)) {
+            compositor?.dispose();
+            cardWait = nextCardWait();
+            // Not about the frame it was at, which has nothing wrong with it.
+            if (cardWait === undefined) {
+              throw cardAway ? new StillFailed({ reason: "graphics-lost" }) : error;
+            }
+            // It encodes the way it did: this says nothing about what the graphics card can do.
+            console.warn("The graphics card went away, the export goes back a little", error);
+            await backToKept();
+            next = "compositor";
+            continue;
+          }
+          if (reasonIn(error) === "encoder" && !triedSoftware) {
+            // A graphics card that said it encodes and then does not: the processor does.
             console.warn("The graphics card does not encode, the processor does", error);
             triedSoftware = true;
-            void this.#noteHardwareFailed(used.codec);
+            noteHardwareFailed(used.codec);
             used = inSoftware(used);
-            await untilAborted(written, signal);
-            if (writeFailed) throw writeFailed;
-            await exports.dropPieces(id, "video", kept.videoPieces);
-            video.rewind(kept.videoPieces);
-            bytes -= videoBytes - kept.videoBytes;
-            ({ videoBytes, decoding } = kept);
-            index = kept.frame;
-            videoChunks = kept.frame;
-            forgetGlimpses(index);
-            this.#pace.restart(performance.now(), index);
+            await backToKept();
             next = "encoder";
             continue;
           }
@@ -2320,7 +2445,6 @@ export class VideoExport {
         }
       }
       await hear(Infinity);
-      await untilAborted(soundTrack?.finish() ?? Promise.resolve(), signal);
       await untilAborted(written, signal);
       await video.flush();
       await sound.flush();
@@ -2328,7 +2452,21 @@ export class VideoExport {
       await checkpoint(total);
       await dropReplaced();
       const measured = await meter?.result(false).catch(() => undefined);
-      const cover = await untilAborted(this.#coverOf(saved, compositor), signal);
+      /** The compositor of the video may lose the graphics card now, which the video is past. */
+      const drawCover = async (seconds: number): Promise<ImageBitmap | undefined> => {
+        for (;;) {
+          try {
+            return await compositor?.still(seconds);
+          } catch (error) {
+            const wait = isCardAway(error) ? nextCardWait() : undefined;
+            if (wait === undefined) throw error;
+            compositor?.dispose();
+            await this.#untilCardIsBack(run, wait, place, signal);
+            compositor = openCompositor(place);
+          }
+        }
+      };
+      const cover = await untilAborted(this.#coverOf(saved, drawCover), signal);
       compositor?.dispose();
       const fileBytes = await this.#writeFile(file, {
         id,
@@ -2471,7 +2609,11 @@ export class VideoExport {
   }
 
   /** What the export waits for, or not any more. Waiting does not count for how long it takes. */
-  #flag(run: object, name: "makingSound" | "readingMedia" | "hidden", on: boolean): void {
+  #flag(
+    run: object,
+    name: "makingSound" | "readingMedia" | "waitingForCard" | "hidden",
+    on: boolean,
+  ): void {
     if (this.#runNow !== run) return;
     this.#pace?.wait(name, on, performance.now());
     const job = this.#job;
@@ -2499,15 +2641,16 @@ export class VideoExport {
    */
   async #coverOf(
     { cover }: SavedPlan,
-    compositor: VideoCompositor | undefined,
+    draw: (seconds: number) => Promise<ImageBitmap | undefined>,
   ): Promise<{ readonly picture: CoverPicture } | undefined> {
     if (!cover) return undefined;
     const make = this.#options.cover ?? coverPicture;
     try {
       if (cover.kind === "image") return { picture: await make(cover.image) };
-      const image = await compositor?.still(cover.seconds);
+      const image = await draw(cover.seconds);
       return image && { picture: await make(image) };
     } catch (error) {
+      if (error instanceof PausedHere) throw error;
       console.warn("No cover", error);
       this.#options.notifications.push(this.#options.t("export.cover.failed"));
       return undefined;
@@ -2752,12 +2895,39 @@ export class VideoExport {
     });
   }
 
+  /**
+   * Gives a graphics card that went away time to come back. People can stop the export meanwhile, or
+   * pause it, which costs nothing here: it is at the last place to go on from.
+   */
+  async #untilCardIsBack(
+    run: object,
+    ms: number,
+    place: ExportWindow,
+    signal: AbortSignal,
+  ): Promise<void> {
+    if (this.#pauseAsked) throw new PausedHere();
+    if (ms === 0) return;
+    const over = Promise.withResolvers<void>();
+    const timer = setTimeout(over.resolve, ms);
+    this.#onPauseAsked = () => over.reject(new PausedHere());
+    void place.closed.then(() => over.reject(new WindowClosed()));
+    this.#flag(run, "waitingForCard", true);
+    try {
+      await untilAborted(over.promise, signal);
+    } finally {
+      clearTimeout(timer);
+      this.#onPauseAsked = undefined;
+      this.#flag(run, "waitingForCard", false);
+    }
+  }
+
   /** A graphics card can say it encodes and then not start. The processor is slower and there. */
   async #startEncoder(
     compositor: VideoCompositor,
     encoding: VideoEncoding,
     onChunk: (chunk: EncodedChunk) => void,
     onWrong: (what: string) => void,
+    onHardwareFailed: (codec: VideoCodecName) => void,
     signal: AbortSignal,
   ): Promise<VideoEncoding> {
     try {
@@ -2769,7 +2939,7 @@ export class VideoExport {
       const encoder = error instanceof StillFailed && error.failure.reason === "encoder";
       if (signal.aborted || !encoder || encoding.acceleration !== "hardware") throw error;
       console.warn("The graphics card does not encode, the processor does", error);
-      void this.#noteHardwareFailed(encoding.codec);
+      onHardwareFailed(encoding.codec);
       const software = inSoftware(encoding);
       if (!(await (this.#options.support ?? browserSupport)(software.config))) throw error;
       await untilAborted(compositor.startEncoding(software.config, onChunk, onWrong), signal);
@@ -2865,7 +3035,7 @@ export class VideoExport {
       return t("export.video.writeFailed", { file: file.name, error: error.message, ...plain });
     }
     console.warn("Export stopped", error);
-    return describeFailure(t, failureOf(error), state, timeline);
+    return describeFailure(t, failureOfAny(error), state, timeline);
   }
 
   /** What this browser keeps the open project by, see `projectKeyOf`. */

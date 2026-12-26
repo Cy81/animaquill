@@ -4,6 +4,7 @@ import { StillFailed, type FullPicture, type LookSpec } from "@animaquill/render
 import { createProject, writeProject } from "@animaquill/schema";
 import type { LookRequest } from "@animaquill/tools";
 import { describe, expect, it, vi } from "vitest";
+import { losingOnce } from "../export/compositor-support.ts";
 import { FrameLooks, lookPlan, type FrameLooksOptions } from "./looks.ts";
 
 /**
@@ -187,6 +188,25 @@ describe("frames for AI", () => {
       [1, 2],
     ]);
     expect(answer.ok && [answer.shots.length, answer.moments.length]).toEqual([2, 5]);
+  });
+
+  it("give the picture when the graphics card goes away once while it is made", async () => {
+    const image = new Blob(["x"]);
+    const { open, pages } = losingOnce((question) => ({
+      type: "look",
+      request: question.request,
+      image,
+      width: 10,
+      height: 10,
+      cells: [{ texts: [] }],
+    }));
+    const { looks } = setUp({ compositor: () => open() });
+    const answer = await looks.look(
+      request(undefined, { shots: [{ seconds: 1, label: "1", marks: [] }] }),
+      true,
+    );
+    expect(answer.ok).toBe(true);
+    expect(pages).toHaveLength(2);
   });
 
   it("say which moment has no picture, and why", async () => {

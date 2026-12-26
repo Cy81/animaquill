@@ -4,6 +4,7 @@ import { memoryCoverStore } from "@animaquill/host/browser";
 import { createProject } from "@animaquill/schema";
 import { fixLength } from "../timeline/length-support.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { losingOnce } from "./compositor-support.ts";
 import {
   COVER_QUALITIES,
   COVER_TIMING,
@@ -221,6 +222,30 @@ describe("making the cover of the open project", () => {
     expect(kept?.durationMs).toBe(coverShotOf(store.getState(), "folder-1")?.durationMs);
     expect(kept?.made).toBe(await versionOf(store));
     expect(kept?.at).toBe(clock);
+  });
+
+  it("makes one when the graphics card goes away once while it is drawn", async () => {
+    const store = projectOf();
+    const covers = memoryCoverStore();
+    const image = { width: 1920, height: 1080, close: () => {} } as unknown as ImageBitmap;
+    const { open, pages } = losingOnce(({ request }) => ({ type: "still", request, image }));
+    const compositor = open();
+    const encode = vi.fn(async () => new Blob(["frame"], { type: "image/webp" }));
+    const maker = new CoverMaker({
+      session: sessionOf(store),
+      covers,
+      picture: ({ seconds }) => compositor.still(seconds),
+      encode,
+      isBusy: () => false,
+      now: () => clock,
+    });
+    await settle();
+    await wait(COVER_TIMING.idleMs);
+    expect(pages).toHaveLength(2);
+    expect(encode).toHaveBeenCalledExactlyOnceWith(image);
+    expect((await covers.read(["folder-1"])).has("folder-1")).toBe(true);
+    maker.close();
+    compositor.dispose();
   });
 
   it("makes one every five minutes at most, however often the project changes", async () => {

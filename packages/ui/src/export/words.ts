@@ -6,6 +6,7 @@ import { describeStatus } from "../preview/problems.ts";
 import { clipName } from "../properties/names.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
 import { SoundNotMade } from "./made-sounds.ts";
+import { SoundEncoderFailed } from "./sound.ts";
 import { SoundFailed } from "@animaquill/audio";
 
 /**
@@ -14,6 +15,7 @@ import { SoundFailed } from "@animaquill/audio";
  */
 export type ExportFailure =
   | StillFailure
+  | { readonly reason: "sound-encoder"; readonly message: string }
   | { readonly reason: "sound-not-made"; readonly layer: string; readonly why: SoundFailure }
   | ({ readonly reason: "not-done"; readonly layer: string } & Pick<
       TransitionNotDone,
@@ -32,6 +34,9 @@ export const notDoneFailure = ({ clip, use, media }: TransitionNotDone): ExportF
 export function failureOfAny(error: unknown): ExportFailure {
   if (error instanceof SoundNotMade) {
     return { reason: "sound-not-made", layer: error.sound.id, why: error.why };
+  }
+  if (error instanceof SoundEncoderFailed) {
+    return { reason: "sound-encoder", message: error.message };
   }
   if (error instanceof SoundFailed) {
     return { reason: error.reason, layer: error.sound.id, file: error.sound.file };
@@ -64,6 +69,9 @@ export function describeFailure(
   if (failure.reason === "graphics-lost") return t("export.failure.graphicsLost");
   if (failure.reason === "encoder") {
     return t("export.failure.encoder", { message: failure.message, ...plain });
+  }
+  if (failure.reason === "sound-encoder") {
+    return t("export.failure.soundEncoder", { message: failure.message, ...plain });
   }
   if (failure.reason === "failed") {
     return t("export.failure.other", { message: failure.message, ...plain });

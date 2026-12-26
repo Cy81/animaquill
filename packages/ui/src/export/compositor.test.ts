@@ -14,6 +14,7 @@ import {
   ownGlimpse,
   WindowClosed,
 } from "./compositor.ts";
+import { fakeDocument, isQuestion, type FakePage } from "./compositor-support.ts";
 import { earsFor } from "./scene-troubles.ts";
 
 type Listener = (event: unknown) => void;
@@ -504,6 +505,164 @@ describe("an export compositor that waits", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("an export compositor whose graphics card goes away", () => {
+  const image = {} as ImageBitmap;
+  const lost = { type: "graphics-lost" } as const;
+  const failureOf = (asked: Promise<unknown>) =>
+    asked.then(
+      () => "answered",
+      (error: unknown) => (error as StillFailed).failure,
+    );
+  /** Lets messages and what waits for them through. */
+  const settle = () => new Promise<void>((done) => setTimeout(done, 0));
+  const questionsOf = (page: FakePage | undefined) => page?.sent.filter(isQuestion) ?? [];
+  const opened = (options: Partial<ConstructorParameters<typeof ExportCompositor>[0]> = {}) => {
+    const { document: place, pages } = fakeDocument(() => {});
+    return { pages, compositor: open({ ...options, document: place }) };
+  };
+
+  it("asks again, too, when the next page hangs while the card starts anew", async () => {
+    vi.useFakeTimers();
+    try {
+      const process = new CompositorProcess();
+      const { compositor, pages } = opened({ process });
+      const still = compositor.still(1);
+      await vi.advanceTimersByTimeAsync(0);
+      pages[0]?.say(lost);
+      // The preview waits for the card in the same process, and is found to hang first.
+      process.hangs();
+      expect(pages[1]?.removed).toBe(true);
+      expect(pages).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(REST_AFTER_HANG_MS);
+      expect(questionsOf(pages[2])).toHaveLength(1);
+      pages[2]?.say({ type: "still", request: 1, image });
+      expect(await still).toBe(image);
+      compositor.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks what has no answer yet again on a new page, in order, and nobody notices", async () => {
+    const setup = {
+      origins: ["https://scene.example"],
+      compositor: "https://box.example",
+      run: true,
+      skip: ["held"],
+    } as unknown as ConstructorParameters<typeof ExportCompositor>[0]["setup"];
+    const full = { width: 1920, height: 1080, camera: {} };
+    const { compositor, pages } = opened({ setup, full });
+    const answered = compositor.still(1);
+    await settle();
+    pages[0]?.say({ type: "still", request: 1, image });
+    await answered;
+    const still = compositor.still(2);
+    const look = compositor.look({ cells: [], columns: 1, texts: false });
+    const glimpse = compositor.glimpse(3);
+    await settle();
+    pages[0]?.say(lost);
+    await settle();
+    expect(pages).toHaveLength(2);
+    expect(pages[0]?.removed).toBe(true);
+    const [before, after] = pages.map((page) => page.sent);
+    expect(after?.slice(0, 3)).toEqual(before?.slice(0, 3));
+    expect(after?.slice(3)).toEqual(before?.slice(4));
+    expect(questionsOf(pages[1]).map(({ type }) => type)).toEqual(["still", "look", "glimpse"]);
+    pages[1]?.say({ type: "still", request: 2, image });
+    const picture = { image: new Blob(["x"]), width: 2, height: 2, cells: [] };
+    pages[1]?.say({ type: "look", request: 3, ...picture });
+    const gray = new Uint8Array(GLIMPSE_SIZE.width * GLIMPSE_SIZE.height);
+    pages[1]?.say({ type: "encode-answer", request: 4, glimpse: { gray } });
+    await expect(still).resolves.toBe(image);
+    await expect(look).resolves.toEqual(picture);
+    await expect(glimpse).resolves.toEqual({ gray });
+    compositor.dispose();
+    expect(pages[1]?.removed).toBe(true);
+  });
+
+  it("asks a question three more times at most, and goes on with the next one", async () => {
+    const { compositor, pages } = opened();
+    const failed = failureOf(compositor.still(1));
+    for (let page = 0; page < 4; page += 1) {
+      await settle();
+      expect(pages).toHaveLength(page + 1);
+      expect(questionsOf(pages[page])).toHaveLength(1);
+      pages[page]?.say(lost);
+    }
+    await expect(failed).resolves.toEqual({ reason: "graphics-lost" });
+    await settle();
+    // Nothing is asked of it: no page takes the graphics card down for nothing.
+    expect(pages).toHaveLength(4);
+    const next = compositor.still(2);
+    await settle();
+    pages[4]?.say({ type: "still", request: 2, image });
+    await expect(next).resolves.toBe(image);
+    compositor.dispose();
+  });
+
+  it("does not start an encoder over by itself: all that waits fails, and so does what comes", async () => {
+    const { compositor, pages } = opened();
+    const started = compositor.startEncoding({ codec: "avc1", width: 2, height: 2 }, () => {});
+    await settle();
+    pages[0]?.say({ type: "encode-answer", request: 1 });
+    await started;
+    const flushed = failureOf(compositor.flushEncoding());
+    await settle();
+    pages[0]?.say(lost);
+    await expect(flushed).resolves.toEqual({ reason: "graphics-lost" });
+    await expect(failureOf(compositor.finishEncoding())).resolves.toEqual({
+      reason: "graphics-lost",
+    });
+    await settle();
+    expect(pages).toHaveLength(1);
+    expect(pages[0]?.removed).toBe(true);
+  });
+
+  it("gives the cover of a video that is encoded, on a new page", async () => {
+    const { compositor, pages } = opened();
+    const started = compositor.startEncoding({ codec: "avc1", width: 2, height: 2 }, () => {});
+    await settle();
+    pages[0]?.say({ type: "encode-answer", request: 1 });
+    await started;
+    const finished = compositor.finishEncoding();
+    await settle();
+    pages[0]?.say({ type: "encode-answer", request: 2 });
+    await finished;
+    const cover = compositor.still(1);
+    await settle();
+    pages[0]?.say(lost);
+    await settle();
+    pages[1]?.say({ type: "still", request: 3, image });
+    await expect(cover).resolves.toBe(image);
+    compositor.dispose();
+  });
+
+  it("keeps the next page from where scenes must not go any more", async () => {
+    const { compositor, pages } = opened();
+    void failureOf(compositor.still(1));
+    await settle();
+    pages[0]?.say({ type: "origin-retired", origin: "https://scene.example" });
+    pages[0]?.say(lost);
+    await settle();
+    expect(pages[1]?.sent[1]).toMatchObject({
+      type: "setup",
+      retired: ["https://scene.example"],
+    });
+    compositor.dispose();
+  });
+
+  it("still takes a page that loads again by itself for one that forgot everything", async () => {
+    const { compositor, pages } = opened();
+    const still = failureOf(compositor.still(1));
+    await settle();
+    pages[0]?.say(lost);
+    await settle();
+    pages[1]?.say({ type: "ready" });
+    await expect(still).resolves.toEqual({ reason: "compositor" });
+    expect(pages).toHaveLength(2);
   });
 });
 

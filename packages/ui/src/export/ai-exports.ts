@@ -229,7 +229,9 @@ export class AiExports implements PageExports {
               ? "sound"
               : job.readingMedia
                 ? "media"
-                : undefined;
+                : job.waitingForCard
+                  ? "graphics"
+                  : undefined;
       known.report = {
         ...report,
         status: job.paused ? "paused" : "running",

@@ -14,6 +14,7 @@ export type ShownJob = Pick<
   | "makingSound"
   | "catchingUp"
   | "readingMedia"
+  | "waitingForCard"
   | "hidden"
 >;
 
@@ -30,6 +31,7 @@ export function waitText(t: TFunction, job: ShownJob): string | undefined {
   }
   if (job.pausing) return t("export.queue.status.pausing");
   if (job.paused) return t("export.queue.status.windowClosed");
+  if (job.waitingForCard) return t("export.queue.status.waitingForCard");
   if (job.makingSound) return t("export.video.makingSound");
   if (measuring !== undefined) {
     const { done, pass } = measuring;

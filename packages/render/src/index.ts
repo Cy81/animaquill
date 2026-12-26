@@ -26,6 +26,7 @@ export { scenesNear, showsAt } from "./cursor.ts";
 export { GraphicsWatch } from "./graphics-watch.ts";
 export type { PlayedSecond, ScenePace, SlowLayer } from "./health.ts";
 export { layerWith, withText, type LayerChanges, type ShownText } from "./plan.ts";
+export { whileItMoves } from "./encoding.ts";
 export { failureOf, StillFailed, type StillFailure } from "./still.ts";
 export {
   DIFF_THRESHOLD,

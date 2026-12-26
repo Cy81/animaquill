@@ -121,6 +121,8 @@ function send(message: FromCompositor, transfer: Transferable[] = []): void {
 const graphics = new GraphicsWatch(() => {
   send({ type: "graphics-lost" });
   isLost = true;
+  // A browser paints a canvas that lost what it held white, with a broken picture on it.
+  canvas.style.visibility = "hidden";
   playing = false;
   watchHealth(false);
   scenes.handle({ type: "pause" });
@@ -137,8 +139,7 @@ async function sendFailure(
   error: unknown,
   message: (failure: StillFailure) => FromCompositor,
 ): Promise<void> {
-  const failure = failureOf(error);
-  if (!(await isCardToBlame(failure, () => graphics.isLost()))) send(message(failure));
+  if (!(await isCardToBlame(() => graphics.isLost()))) send(message(failureOf(error)));
 }
 
 /**
@@ -721,7 +722,11 @@ function paint(
 }
 
 /** The shaders of effects and transitions, which share one canvas for them. */
-const shaders = new Shaders();
+const shaders = new Shaders({
+  onThere: () => {
+    if (!loop.exporting) void loop.refresh();
+  },
+});
 /** Draws transitions, which takes pictures of their own for the layers they are about. */
 const composer = new Composer(shaders);
 /** Runs effects, which take pictures of their own for the clips they are on. */

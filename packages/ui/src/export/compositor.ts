@@ -62,21 +62,41 @@ export interface SceneEars {
   status(layer: string, status: SceneStatus): void;
 }
 
-interface Pending {
-  readonly done: (answer: ImageBitmap | GlimpseAnswer | undefined) => void;
-  readonly failed: (reason: unknown) => void;
-}
-
 /** What gets asked and answered by request. */
 type Request =
   | { readonly type: "still"; readonly seconds: number }
+  | ({ readonly type: "look" } & LookSpec)
   | { readonly type: "glimpse"; readonly seconds: number }
   | { readonly type: "encode-start"; readonly config: VideoEncoderConfig }
   | ({ readonly type: "encode-frame" } & FrameToEncode)
   | { readonly type: "encode-end" }
   | { readonly type: "encode-flush" };
 
+/** A question without its answer yet, with what it takes to ask it again. */
+interface Pending {
+  readonly question: Request;
+  /** How often it was asked again, because the graphics card went away meanwhile. */
+  again: number;
+  readonly done: (answer: unknown) => void;
+  readonly failed: (reason: unknown) => void;
+}
+
+/** So often a question gets asked again. One that takes the graphics card down each time ends. */
+const MOST_AGAIN = 3;
+
+/** One page of a compositor, from its first message to its last. */
+interface OpenPage {
+  readonly frame: HTMLIFrameElement;
+  readonly foreign: ForeignMessages;
+  readonly keyboard: KeyboardKeeper;
+  readonly watch: CompositorWatch;
+  saidHello: boolean;
+  /** What the compositor said hello with, if anything. */
+  port: MessagePort | undefined;
+}
+
 const stoppedAnswering = () => new StillFailed({ reason: "compositor" });
+const graphicsLost = () => new StillFailed({ reason: "graphics-lost" });
 
 /** The window the compositor was in has been closed, and it went with it. */
 export class WindowClosed extends Error {
@@ -171,39 +191,46 @@ export function ownGlimpse(raw: unknown): GlimpseAnswer | undefined {
  *
  * Unlike the one for strips this one cannot be hidden: scenes only get drawn in a frame that has
  * pixels on the screen. So the corner of it where they sit stays on the screen.
+ *
+ * When the graphics card goes away, what the page of it holds is gone. Then another page takes its
+ * place, and what has no answer yet is asked again, without anybody having to know. Only an encoder
+ * cannot go on on another page: everything asked fails then, and the export starts one again from
+ * the last place it kept.
  */
 export class ExportCompositor {
   readonly #options: ExportCompositorOptions;
-  readonly #frame: HTMLIFrameElement;
   /** Where its messages arrive: a document in a window of its own is not this page. */
   readonly #window: Window;
-  readonly #foreign: ForeignMessages;
-  readonly #keyboard: KeyboardKeeper;
-  readonly #watch: CompositorWatch;
-  readonly #ready = Promise.withResolvers<void>();
+  /** Nothing between one the graphics card took along and the next question. */
+  #page: OpenPage | undefined;
+  /** By request, in the order they were asked. */
   readonly #pending = new Map<number, Pending>();
-  /** Pictures for AI on their way, by request. */
-  readonly #looks = new Map<
-    number,
-    { readonly done: (result: LookResult) => void; readonly failed: (reason: unknown) => void }
-  >();
-  #saidHello = false;
+  /** Where scenes must stay away from since it started, for the next page of it. */
+  readonly #retired: string[] = [];
+  /** An encoder was started and has not ended. */
+  #encodes = false;
   #nextRequest = 0;
   /** Why it is gone, if it is. */
   #stopped: unknown;
   #onChunk: ((chunk: EncodedChunk) => void) | undefined;
   /** What came back is not even a chunk. */
   #onWrong: ((what: string) => void) | undefined;
-  /** What the compositor said hello with, if anything. */
-  #port: MessagePort | undefined;
-  #stopProcess: (() => void) | undefined;
+  readonly #stopProcess: (() => void) | undefined;
 
   constructor(options: ExportCompositorOptions) {
     this.#options = options;
-    const { document: mount, url } = options;
-    const view = mount.defaultView;
+    const view = options.document.defaultView;
     if (!view) throw new Error("A compositor needs a document in a window");
     this.#window = view;
+    this.#stopProcess = options.process?.onHang(() => this.#page?.watch.othersHang());
+    // A window of its own goes away with everything in it when people close it.
+    view.addEventListener("pagehide", this.#onGone);
+    this.#open();
+  }
+
+  /** Puts a page of it there. Each one starts with the same, and knows nothing of the one before. */
+  #open(): void {
+    const { document: mount, url, unseen, process } = this.#options;
     // oxlint-disable-next-line react/iframe-missing-sandbox -- the next line, and this is no React
     const frame = mount.createElement("iframe");
     frame.setAttribute("sandbox", "allow-scripts");
@@ -220,42 +247,42 @@ export class ExportCompositor {
       // Under something opaque a scene crawls, see the research on scenes.
       zIndex: "2147483647",
       // Transparent is still on the screen: what is hidden, or outside it, does not get drawn.
-      ...(options.unseen !== undefined && { opacity: "0" }),
+      ...(unseen !== undefined && { opacity: "0" }),
     });
-    if (options.unseen !== undefined) {
-      frame.dataset["compositor"] = options.unseen;
-      frame.name = options.unseen;
+    if (unseen !== undefined) {
+      frame.dataset["compositor"] = unseen;
+      frame.name = unseen;
       frame.setAttribute("aria-hidden", "true");
     }
-    this.#frame = frame;
-    this.#foreign = new ForeignMessages(
+    const foreign = new ForeignMessages(
       () => frame.contentWindow,
       (index, frames) => this.#send({ type: "evict", index, frames }),
     );
-    this.#keyboard = new KeyboardKeeper(
+    const keyboard = new KeyboardKeeper(
       frame,
       (request) => this.#send({ type: "focus-taken", request }),
       mount,
     );
-    const { process } = options;
-    this.#watch = new CompositorWatch(
+    const watch = new CompositorWatch(
       (nonce) => this.#send({ type: "ping", nonce }),
       (phase) => {
-        this.#stop(stoppedAnswering());
+        // While a graphics card starts anew, reading back from it can take a page many seconds.
+        const isCardStarting = [...this.#pending.values()].some(({ again }) => again > 0);
+        if (this.#encodes || phase === "hello" || !isCardStarting) this.#stop(stoppedAnswering());
+        else this.#closePage();
         if (phase !== "hello") process?.hangs();
+        // By now everything that hung is out of the way, so that the next one can start.
+        if (!this.#stopped) this.#lost();
       },
       undefined,
       () => mount,
     );
-    this.#stopProcess = process?.onHang(() => this.#watch.othersHang());
-    // A window of its own goes away with everything in it when people close it.
-    view.addEventListener("pagehide", this.#onGone);
-    // Nobody is waiting yet when it stops answering while it starts.
-    this.#ready.promise.catch(() => {});
+    const page: OpenPage = { frame, foreign, keyboard, watch, saidHello: false, port: undefined };
+    this.#page = page;
     const begin = () => {
-      if (this.#stopped !== undefined) return;
+      if (this.#page !== page) return;
       // It says hello once it has loaded, so this has to listen first.
-      view.addEventListener("message", this.#onMessage);
+      this.#window.addEventListener("message", this.#onMessage);
       frame.src = url;
       mount.body.append(frame);
     };
@@ -269,7 +296,7 @@ export class ExportCompositor {
    * `StillFailed` when that cannot be had. The picture belongs to whoever gets it.
    */
   async still(seconds: number): Promise<ImageBitmap> {
-    return (await this.#ask({ type: "still", seconds })) as ImageBitmap;
+    return this.#ask<ImageBitmap>({ type: "still", seconds });
   }
 
   /**
@@ -277,14 +304,7 @@ export class ExportCompositor {
    * `StillFailed` when a moment of it has no picture, with which moment as `cell`.
    */
   async look(spec: LookSpec): Promise<LookResult> {
-    await this.#ready.promise;
-    if (this.#stopped !== undefined) throw this.#stopped;
-    this.#nextRequest += 1;
-    const request = this.#nextRequest;
-    return new Promise((done, failed) => {
-      this.#looks.set(request, { done, failed });
-      this.#send({ type: "look", request, ...spec });
-    });
+    return this.#ask<LookResult>({ type: "look", ...spec });
   }
 
   /**
@@ -298,12 +318,18 @@ export class ExportCompositor {
   ): Promise<void> {
     this.#onChunk = onChunk;
     this.#onWrong = onWrong;
-    await this.#ask({ type: "encode-start", config });
+    this.#encodes = true;
+    try {
+      await this.#ask({ type: "encode-start", config });
+    } catch (error) {
+      this.#encodes = false;
+      throw error;
+    }
   }
 
   /** What a moment looks like, small, see `Glimpse` of the core. Rejects like `still`. */
   async glimpse(seconds: number): Promise<GlimpseAnswer | undefined> {
-    return (await this.#ask({ type: "glimpse", seconds })) as GlimpseAnswer | undefined;
+    return this.#ask<GlimpseAnswer | undefined>({ type: "glimpse", seconds });
   }
 
   /**
@@ -311,11 +337,12 @@ export class ExportCompositor {
    * Rejects like `still` when there is no picture.
    */
   async encodeFrame(frame: FrameToEncode): Promise<GlimpseAnswer | undefined | void> {
-    return (await this.#ask({ type: "encode-frame", ...frame })) as GlimpseAnswer | undefined;
+    return this.#ask<GlimpseAnswer | undefined>({ type: "encode-frame", ...frame });
   }
 
   async finishEncoding(): Promise<void> {
     await this.#ask({ type: "encode-end" });
+    this.#encodes = false;
   }
 
   /** Over once all frames so far came out of the encoder, which goes on after that. */
@@ -323,15 +350,46 @@ export class ExportCompositor {
     await this.#ask({ type: "encode-flush" });
   }
 
-  async #ask(question: Request): Promise<ImageBitmap | GlimpseAnswer | undefined> {
-    await this.#ready.promise;
+  /** Asked right away, or once the page says hello, see `#hello`. */
+  async #ask<Answer>(question: Request): Promise<Answer> {
     if (this.#stopped !== undefined) throw this.#stopped;
     this.#nextRequest += 1;
     const request = this.#nextRequest;
-    return new Promise((done, failed) => {
-      this.#pending.set(request, { done, failed });
-      this.#send({ ...question, request } as ToCompositor);
+    return new Promise<Answer>((done, failed) => {
+      this.#pending.set(request, {
+        question,
+        again: 0,
+        done: done as (answer: unknown) => void,
+        failed,
+      });
+      if (!this.#page) this.#open();
+      if (this.#page?.saidHello) this.#send({ ...question, request } as ToCompositor);
     });
+  }
+
+  /** The question an answer is to, which is none any more: an answer of its kind, and only one. */
+  #take(request: number, isOne: (type: Request["type"]) => boolean): Pending | undefined {
+    const pending = this.#pending.get(request);
+    if (!pending || !isOne(pending.question.type)) return undefined;
+    this.#pending.delete(request);
+    return pending;
+  }
+
+  /** The graphics card went away, and what the page had on it. */
+  #lost(): void {
+    if (this.#encodes) {
+      this.#stop(graphicsLost());
+      return;
+    }
+    this.#closePage();
+    for (const [request, pending] of this.#pending) {
+      pending.again += 1;
+      if (pending.again <= MOST_AGAIN) continue;
+      this.#pending.delete(request);
+      pending.failed(graphicsLost());
+    }
+    // Without a question there is no hurry: the next one opens it.
+    if (this.#pending.size > 0) this.#open();
   }
 
   /** Whatever it was doing ends with it, and so do the scenes in it. */
@@ -349,35 +407,42 @@ export class ExportCompositor {
     this.#onChunk = undefined;
     this.#onWrong = undefined;
     this.#stopProcess?.();
-    this.#watch.dispose();
-    this.#keyboard.dispose();
-    this.#window.removeEventListener("message", this.#onMessage);
-    this.#frame.remove();
-    this.#port?.close();
-    this.#ready.reject(reason);
+    this.#closePage();
     for (const { failed } of this.#pending.values()) failed(reason);
     this.#pending.clear();
-    for (const { failed } of this.#looks.values()) failed(reason);
-    this.#looks.clear();
+  }
+
+  #closePage(): void {
+    const page = this.#page;
+    if (!page) return;
+    this.#page = undefined;
+    page.watch.dispose();
+    page.keyboard.dispose();
+    this.#window.removeEventListener("message", this.#onMessage);
+    page.frame.remove();
+    page.port?.close();
   }
 
   #send(message: ToCompositor): void {
-    if (this.#port) {
+    const page = this.#page;
+    if (page?.port) {
       // A port goes to whoever has the other end, and has no origin to name.
       // oxlint-disable-next-line unicorn/require-post-message-target-origin -- see above
-      this.#port.postMessage(message);
+      page.port.postMessage(message);
       return;
     }
     // The sandbox has no origin of its own to name.
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- see above
-    this.#frame.contentWindow?.postMessage(message, "*");
+    page?.frame.contentWindow?.postMessage(message, "*");
   }
 
   /** Reading `data` is what builds a message, so that only happens for what comes from the frame. */
   #onMessage = (event: MessageEvent<FromCompositor>): void => {
     const { source } = event;
-    if (source !== this.#frame.contentWindow) {
-      this.#foreign.note(source);
+    const page = this.#page;
+    if (!page) return;
+    if (source !== page.frame.contentWindow) {
+      page.foreign.note(source);
       return;
     }
     const { data } = event;
@@ -385,14 +450,17 @@ export class ExportCompositor {
       // Written from this page, a message to a frame in a window of its own does not come from
       // that window, and the compositor would not take it. A port does not say where it is from.
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- not every message has them
-      this.#port = event.ports?.[0];
-      this.#hello();
-    } else if (data.type === "pong") this.#watch.pong(data.nonce);
-    else if (data.type === "focus-checked") this.#keyboard.checked(data.request);
+      page.port = event.ports?.[0];
+      this.#hello(page);
+    } else if (data.type === "graphics-lost") this.#lost();
+    else if (data.type === "pong") page.watch.pong(data.nonce);
+    else if (data.type === "focus-checked") page.keyboard.checked(data.request);
     else if (data.type === "needs") void this.#sendFile(data.id);
     else if (data.type === "needs-scene") void this.#sendScene(data.scene, data.revision);
-    else if (data.type === "origin-retired") this.#options.onRetired?.(data.origin);
-    else if (data.type === "scene-problem")
+    else if (data.type === "origin-retired") {
+      this.#retired.push(data.origin);
+      this.#options.onRetired?.(data.origin);
+    } else if (data.type === "scene-problem")
       this.#options.heard?.problem(data.layer, data.revision, data.problem);
     else if (data.type === "scene-status") this.#options.heard?.status(data.layer, data.status);
     else if (data.type === "still") this.#answer(data);
@@ -410,30 +478,31 @@ export class ExportCompositor {
     failure,
     glimpse,
   }: Extract<FromCompositor, { type: "encode-answer" }>) {
-    const pending = this.#pending.get(request);
-    this.#pending.delete(request);
+    const pending = this.#take(request, (type) => type === "glimpse" || type.startsWith("encode-"));
     if (failure) pending?.failed(new StillFailed(failure));
     else pending?.done(ownGlimpse(glimpse));
   }
 
   /** A page that loads for a second time knows nothing, and an export cannot start over by itself. */
-  #hello(): void {
-    if (this.#saidHello) {
+  #hello(page: OpenPage): void {
+    if (page.saidHello) {
       this.#stop(stoppedAnswering());
       return;
     }
-    this.#saidHello = true;
-    this.#watch.ready();
+    page.saidHello = true;
+    page.watch.ready();
     const { setup, plan, full } = this.#options;
     this.#send({ type: "exporting" });
-    this.#send({ type: "setup", ...setup });
+    const retired = [...(setup.retired ?? []), ...this.#retired];
+    this.#send({ type: "setup", ...setup, ...(this.#retired.length > 0 && { retired }) });
     this.#send({ type: "plan", plan, ...(full && { full }) });
-    this.#ready.resolve();
+    for (const [request, { question }] of this.#pending) {
+      this.#send({ ...question, request } as ToCompositor);
+    }
   }
 
   #answer(answer: Extract<FromCompositor, { type: "still" }>): void {
-    const pending = this.#pending.get(answer.request);
-    this.#pending.delete(answer.request);
+    const pending = this.#take(answer.request, (type) => type === "still");
     if ("image" in answer) {
       if (pending) pending.done(answer.image);
       else answer.image.close();
@@ -442,8 +511,7 @@ export class ExportCompositor {
 
   /** What came back is checked: only pictures as blobs, and words and numbers, are taken. */
   #answerLook(answer: Extract<FromCompositor, { type: "look" }>): void {
-    const pending = this.#looks.get(answer.request);
-    this.#looks.delete(answer.request);
+    const pending = this.#take(answer.request, (type) => type === "look");
     if (!pending) return;
     if ("failure" in answer) {
       pending.failed(Object.assign(new StillFailed(answer.failure), { cell: answer.cell }));
@@ -469,19 +537,23 @@ export class ExportCompositor {
   /** The sandbox runs code from projects, so it only gets what the plan uses. */
   async #sendFile(id: string): Promise<void> {
     const { plan, media } = this.#options;
+    const page = this.#page;
     const used = plan.layers.some((layer) => filesOfLayer(layer).includes(id));
     const file = used
       ? await media(id).catch(() => undefined)
       : usesFont(plan, id)
         ? await fontFileOf(id, media)
         : undefined;
+    // Another page asks for it itself.
+    if (this.#page !== page) return;
     this.#send(file ? { type: "file", id, file } : { type: "no-file", id });
   }
 
   async #sendScene(scene: string, revision: string): Promise<void> {
     const { state, plan, media } = this.#options;
+    const page = this.#page;
     const content = await sceneContent(state, plan, { scene, revision }, media);
-    if (!content) return;
+    if (!content || this.#page !== page) return;
     const { message } = content;
     const missing = [...content.missing, ...content.missingFonts];
     if (missing.length === 0) {

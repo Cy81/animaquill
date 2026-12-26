@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Shaders, blurLevels, blurred } from "./shaders.ts";
 
 describe("a wide blur", () => {
@@ -24,6 +24,57 @@ describe("without WebGL 2", () => {
     expect(() => shaders.shade(nothing, 10, 10, () => {})).toThrow("No WebGL 2");
     expect(shaders.takeMissed()).toBe(true);
     expect(shaders.takeMissed()).toBe(false);
+  });
+});
+
+describe("WebGL 2 that a browser holds back for a while", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  const heldBack = () => {
+    const state = { asked: 0, isThere: false };
+    const gl = new Proxy({}, { get: (_, key) => (key === "isContextLost" ? () => false : () => ({})) });
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        getContext() {
+          state.asked += 1;
+          return state.isThere ? gl : null;
+        }
+      },
+    );
+    return state;
+  };
+
+  it("is asked for every ten seconds, and what went without hears once it is there", () => {
+    const state = heldBack();
+    const onThere = vi.fn();
+    const shaders = new Shaders({ onThere });
+    for (let frame = 0; frame < 5; frame += 1) expect(shaders.works).toBe(false);
+    expect(state.asked).toBe(1);
+    vi.advanceTimersByTime(110_000);
+    expect(state.asked).toBe(12);
+    expect(shaders.works).toBe(false);
+    expect(onThere).not.toHaveBeenCalled();
+    state.isThere = true;
+    vi.advanceTimersByTime(10_000);
+    expect(onThere).toHaveBeenCalledOnce();
+    expect(shaders.works).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("is missing once three minutes went by, and nothing asks any more", () => {
+    const state = heldBack();
+    const shaders = new Shaders();
+    expect(shaders.works).toBe(false);
+    vi.advanceTimersByTime(180_000);
+    expect(state.asked).toBe(19);
+    state.isThere = true;
+    vi.advanceTimersByTime(600_000);
+    expect(shaders.works).toBe(false);
+    expect(state.asked).toBe(19);
   });
 });
 

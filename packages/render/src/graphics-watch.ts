@@ -1,16 +1,20 @@
 /** Sees how much of a pixel is there: of one that is gone nothing is, and of one that is here, all. */
 const HALF = 127;
 
-/** Reads the probe, as how opaque a pixel of it is. Undefined where the browser does not let it. */
-type Look = () => number | undefined;
+interface Probe {
+  readonly canvas: OffscreenCanvas;
+  /** Reads it, as how opaque a pixel of it is. Undefined where the browser does not let it. */
+  readonly look: () => number | undefined;
+}
 
 /**
  * Says when the graphics card, or the connection to it, went away since this was made, and with it
  * whatever canvases and the pictures made from them held. The browser gives canvases back empty and
  * goes on as if nothing had been, so without this what comes next has holes in it.
  *
- * Two things tell. A canvas on a page hears `contextlost` the moment it happens. A small canvas that
- * was painted once and never again is empty from then on, which is there to be read right before
+ * Two things tell. Canvases hear `contextlost`: an element only while the page is on the screen, one
+ * out of the page also behind other tabs, so there is one of each. And a small canvas that was
+ * painted once and never again is empty from then on, which is there to be read right before
  * something goes out: also while the page is too busy to hear anything. Where canvases are in
  * memory, neither ever happens.
  */
@@ -18,7 +22,7 @@ export class GraphicsWatch {
   readonly #onLost: () => void;
   /** Out of the page, and only for what it hears. */
   readonly #canvas: HTMLCanvasElement | undefined;
-  readonly #look: Look | undefined;
+  readonly #probe: Probe | undefined;
   #lost = false;
   #isOver = false;
 
@@ -26,13 +30,14 @@ export class GraphicsWatch {
     this.#onLost = onLost;
     this.#canvas = listeningCanvas();
     this.#canvas?.addEventListener("contextlost", this.#gone);
-    this.#look = lookAtProbe();
+    this.#probe = paintProbe();
+    this.#probe?.canvas.addEventListener("contextlost", this.#gone);
   }
 
   /** Looks, which takes about a millisecond. Once it is lost it stays lost: another watch starts over. */
   isLost(): boolean {
     if (this.#lost || this.#isOver) return this.#lost;
-    const seen = this.#look?.();
+    const seen = this.#probe?.look();
     if (seen !== undefined && seen <= HALF) this.#gone();
     return this.#lost;
   }
@@ -40,6 +45,7 @@ export class GraphicsWatch {
   dispose(): void {
     this.#isOver = true;
     this.#canvas?.removeEventListener("contextlost", this.#gone);
+    this.#probe?.canvas.removeEventListener("contextlost", this.#gone);
   }
 
   // Nothing prevents the default of the event: that would tell the browser not to restore the canvas.
@@ -64,11 +70,11 @@ function listeningCanvas(): HTMLCanvasElement | undefined {
 }
 
 /**
- * Paints the probe and returns what reads it, once that was seen to work. Some browsers and
+ * Paints the probe and returns it with what reads it, once that was seen to work. Some browsers and
  * extensions change what is read, against telling people apart, or do not let anything be read: what
  * a probe says there means nothing, and there is none.
  */
-function lookAtProbe(): Look | undefined {
+function paintProbe(): Probe | undefined {
   try {
     if (typeof OffscreenCanvas !== "function") return undefined;
     const probe = new OffscreenCanvas(16, 16);
@@ -96,7 +102,7 @@ function lookAtProbe(): Look | undefined {
       if (nothing === undefined || nothing > HALF) return undefined;
       if (something === undefined || something <= HALF) return undefined;
     }
-    return look;
+    return { canvas: probe, look };
   } catch {
     return undefined;
   }

@@ -131,6 +131,8 @@ export interface ExportSetupOptions {
 const PREVIEW_SIDE = 720;
 /** People change several things in a row: the size is worked out once they paused this long. */
 const SAMPLE_AFTER_MS = 500;
+/** So often it samples again after the graphics card went away meanwhile. */
+const MOST_SAMPLED_AGAIN = 3;
 const PLAIN = { interpolation: { escapeValue: false } };
 
 /**
@@ -151,6 +153,7 @@ export class ExportSetup {
   #samples: { readonly key: string; readonly samples: EncodedSamples } | undefined;
   #sampling: { readonly key: string; readonly stop: AbortController } | undefined;
   #sampleTimer: ReturnType<typeof setTimeout> | undefined;
+  #sampledAgain = 0;
   /** A frame that the samples showed cannot be drawn. */
   #broken: { readonly key: string; readonly issue: SetupIssue } | undefined;
   /** Of a version of the project, with its captions or without. */
@@ -645,6 +648,7 @@ export class ExportSetup {
     const plan = planOfOutput(base, choice);
     const frames = framesOf(range, plan.scenes.fps);
     let last = range.from;
+    let again = false;
     const compositor = this.#options.compositor(plan, "export-size", (layer, trouble) =>
       this.#noteTrouble(plan, layer, trouble, last),
     );
@@ -666,15 +670,22 @@ export class ExportSetup {
       );
       if (samples && !signal.aborted) this.#samples = { key, samples };
     } catch (error) {
-      // The export would stop there too, so people see it now. An encoder may do better then.
-      if (!signal.aborted && error instanceof StillFailed && error.failure.reason !== "encoder") {
-        this.#broken = { key, issue: this.#issueAt(last, error) };
+      const failed = !signal.aborted && error instanceof StillFailed ? error : undefined;
+      if (failed?.failure.reason === "graphics-lost") {
+        // Says nothing of the export, which goes on by itself then.
+        again = this.#sampledAgain < MOST_SAMPLED_AGAIN;
+        this.#sampledAgain += 1;
+      } else if (failed && failed.failure.reason !== "encoder") {
+        // The export would stop there too, so people see it now. An encoder may do better then.
+        this.#broken = { key, issue: this.#issueAt(last, failed) };
       }
     } finally {
       compositor.dispose();
       if (this.#sampling === run) this.#sampling = undefined;
     }
-    if (!signal.aborted && !this.#gone.signal.aborted) this.#change({});
+    if (signal.aborted || this.#gone.signal.aborted) return;
+    this.#change({});
+    if (again) this.#sampleSoon();
   }
 
   #issueAt(seconds: number, { failure }: StillFailed): SetupIssue {

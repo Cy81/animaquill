@@ -1,5 +1,6 @@
 import { StillFailed } from "@animaquill/render";
 import { describe, expect, it } from "vitest";
+import { losingOnce } from "./compositor-support.ts";
 import { CELLS, project, setUp, whole } from "./checkup-support.ts";
 import { gainOf, pretended, songMixer, SOUND_SECONDS, speechMixer } from "./loudness-support.ts";
 
@@ -32,6 +33,27 @@ describe("looking a video over", () => {
     const broken = { kind: "broken", from: 4, to: 6, text: "missing-file", layer: "c" };
     expect(result?.issues).toEqual([broken]);
     expect(result?.loudness).toBeUndefined();
+  });
+
+  it("finds the same when the graphics card goes away once, and nothing of the project broken", async () => {
+    let asked = 0;
+    const { open, pages } = losingOnce(({ request }) => {
+      asked += 1;
+      const gray = new Uint8Array(CELLS).fill(90 + (asked % 2) * 40);
+      return { type: "encode-answer", request, glimpse: { gray } };
+    });
+    const { checkup } = setUp({ compositor: () => open() });
+    const { result } = await checkup.start(whole(project(false)));
+    expect(pages).toHaveLength(2);
+    expect(asked).toBe(40);
+    expect(result?.issues).toEqual([]);
+    const gone = setUp({
+      compositor: () => ({
+        glimpse: () => Promise.reject(new StillFailed({ reason: "graphics-lost" })),
+        dispose: () => {},
+      }),
+    });
+    expect(await gone.checkup.start(whole(project(false)))).toEqual({ failed: "graphics-lost" });
   });
 
   it("lists the code of a scene that failed, from the moment it did", async () => {
