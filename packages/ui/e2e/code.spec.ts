@@ -532,6 +532,6 @@ test.describe("saving a scene", () => {
       await save(page);
     }
     await expect.poll(() => isColor(page, BLUE), { timeout: 10000 }).toBe(true);
-    await expect.poll(() => sceneFrames(page).length).toBe(1);
+    await expect.poll(async () => (await sceneFrames(page)).length).toBe(1);
   });
 });

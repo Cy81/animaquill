@@ -221,10 +221,10 @@ test.describe("a scene from the start", () => {
       test.setTimeout(30000);
       await openScene(page, SLIDE, { duration: "25" });
       await expect.poll(() => squareIsAt(page, 0)).toBe(true);
-      const [frame] = sceneFrames(page);
+      const [frame] = await sceneFrames(page);
       await previewButton(page, "播放").click();
       await page.waitForTimeout(12000);
-      expect(sceneFrames(page)).toEqual([frame]);
+      expect(await sceneFrames(page)).toEqual([frame]);
       await expect(content(page, "preview").getByText("没有响应")).toHaveCount(0);
       await previewButton(page, "暂停").click();
     });
@@ -257,7 +257,7 @@ test.describe("a scene from the start", () => {
     test("is ready when its clip comes up while playing", async ({ page }) => {
       const later = { start: "1", duration: "5" };
       await importFolder(page, projectFolder({ a: { "index.html": SLIDE } }, [later]));
-      await expect.poll(() => sceneFrames(page).length).toBe(1);
+      await expect.poll(async () => (await sceneFrames(page)).length).toBe(1);
       await expect.poll(() => colorAt(page, 960, 100)).toEqual([0, 0, 0, 255]);
       await previewButton(page, "播放").click();
       // The square is there for half a second: looked for more often than polling does by itself.
@@ -292,7 +292,7 @@ test.describe("a scene from the start", () => {
       await expect
         .poll(async () => distance(await colorAt(page, 960, 540), [0, 255, 0]))
         .toBeLessThan(8);
-      const [before] = sceneFrames(page);
+      const [before] = await sceneFrames(page);
       const origin = new URL(before?.url() ?? "").origin;
       await page.evaluate(() => {
         const frame = document.querySelector<HTMLIFrameElement>('[data-panel="preview"] iframe');
@@ -344,8 +344,8 @@ test.describe("a scene from the start", () => {
         })
         .toBe(true);
       expect(seen.has("---")).toBe(false);
-      await expect.poll(() => sceneFrames(page).length).toBe(1);
-      expect(new URL(sceneFrames(page)[0]?.url() ?? "").origin).not.toBe(origin);
+      await expect.poll(async () => (await sceneFrames(page)).length).toBe(1);
+      expect(new URL((await sceneFrames(page))[0]?.url() ?? "").origin).not.toBe(origin);
     });
 
     test("does not start over while somebody drags the size of its box", async ({ page }) => {
@@ -354,25 +354,29 @@ test.describe("a scene from the start", () => {
       await showTab(page, "timeline");
       await clickFirstClip(page);
       await showTab(page, "properties");
-      const [frame] = sceneFrames(page);
+      const [frame] = await sceneFrames(page);
       const box = await field(page, "大小 宽").boundingBox();
       if (!box) throw new Error("no field");
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
       await page.mouse.move(box.x + box.width / 2 - 200, box.y + box.height / 2, { steps: 12 });
-      expect(sceneFrames(page)).toEqual([frame]);
+      expect(await sceneFrames(page)).toEqual([frame]);
       await page.mouse.up();
-      expect(sceneFrames(page)).toEqual([frame]);
+      expect(await sceneFrames(page)).toEqual([frame]);
       // Saving is when the box has its new size, which takes a new layout.
       await page.keyboard.press("Control+s");
-      await expect.poll(() => sceneFrames(page)[0] !== frame, { timeout: 8000 }).toBe(true);
+      await expect
+        .poll(async () => (await sceneFrames(page))[0] !== frame, { timeout: 8000 })
+        .toBe(true);
     });
 
     test("taken back while the new layout starts, keeps the one it had", async ({ page }) => {
       const width = (frame: Frame) => frame.evaluate(() => innerWidth).catch(() => 0);
       await openScene(page, SLIDE);
       await expect
-        .poll(() => sceneFrames(page)[0] && width(sceneFrames(page)[0] as Frame))
+        .poll(
+          async () => (await sceneFrames(page))[0] && width((await sceneFrames(page))[0] as Frame),
+        )
         .toBe(1920);
       await showTab(page, "timeline");
       await clickFirstClip(page);
@@ -381,10 +385,12 @@ test.describe("a scene from the start", () => {
       await field(page, "大小 宽").fill("800");
       await field(page, "大小 宽").press("Enter");
       await page.keyboard.press("Control+s");
-      await expect.poll(() => sceneFrames(page).length, { intervals: [10], timeout: 5000 }).toBe(2);
+      await expect
+        .poll(async () => (await sceneFrames(page)).length, { intervals: [10], timeout: 5000 })
+        .toBe(2);
       await page.keyboard.press("Control+z");
       await page.waitForTimeout(3000);
-      expect(await Promise.all(sceneFrames(page).map(width))).toEqual([1920]);
+      expect(await Promise.all((await sceneFrames(page)).map(width))).toEqual([1920]);
     });
 
     test("behind another tab it has nothing to say", async ({ page }) => {
@@ -408,7 +414,7 @@ test.describe("a scene from the start", () => {
       const shown = await (
         await compositor(page)
       ).evaluate(() =>
-        [...document.querySelectorAll("iframe")].map((frame) => {
+        [...document.querySelectorAll("iframe:not([data-leaving])")].map((frame) => {
           const { left, top, width, height } = frame.getBoundingClientRect();
           return { left, top, width, height, right: innerWidth, bottom: innerHeight };
         }),
@@ -428,7 +434,7 @@ test.describe("a scene from the start", () => {
       await expect.poll(() => squareIsAt(page, 0)).toBe(true);
       await goTo(page, "0:10/00");
       await expect.poll(() => squareIsAt(page, 0)).toBe(false);
-      await expect.poll(() => sceneFrames(page).length, { timeout: 6000 }).toBe(0);
+      await expect.poll(async () => (await sceneFrames(page)).length, { timeout: 6000 }).toBe(0);
     });
 
     test("shows what is behind it through what it leaves open", async ({ page }) => {
@@ -601,9 +607,9 @@ test.describe("the size of a box that is being tried", () => {
   async function open(page: Page): Promise<Frame> {
     await openForScenes(page);
     await openScene(page, SLIDE);
-    await expect.poll(() => widthOf(sceneFrames(page)[0])).toBe(1920);
+    await expect.poll(async () => widthOf((await sceneFrames(page))[0])).toBe(1920);
     await select(page);
-    return sceneFrames(page)[0] as Frame;
+    return (await sceneFrames(page))[0] as Frame;
   }
 
   async function select(page: Page): Promise<void> {
@@ -632,7 +638,7 @@ test.describe("the size of a box that is being tried", () => {
   /** Long enough for a new frame to have shown up, if there would be one. */
   const expectSameFrame = async (page: Page, frame: Frame) => {
     await page.waitForTimeout(800);
-    expect(sceneFrames(page)).toEqual([frame]);
+    expect(await sceneFrames(page)).toEqual([frame]);
     expect(await widthOf(frame)).toBe(1920);
   };
 
@@ -666,12 +672,14 @@ test.describe("the size of a box that is being tried", () => {
     await tryWidth(page, "700");
     await page.keyboard.press("Control+s");
     await expect(trial(page)).toHaveCount(0);
-    await expect.poll(() => widthOf(sceneFrames(page).at(-1)), { timeout: 8000 }).toBe(700);
-    await expect.poll(() => sceneFrames(page).length).toBe(1);
-    const saved = sceneFrames(page)[0];
+    await expect
+      .poll(async () => widthOf((await sceneFrames(page)).at(-1)), { timeout: 8000 })
+      .toBe(700);
+    await expect.poll(async () => (await sceneFrames(page)).length).toBe(1);
+    const saved = (await sceneFrames(page))[0];
     expect(saved).not.toBe(frame);
     await page.waitForTimeout(800);
-    expect(sceneFrames(page)).toEqual([saved]);
+    expect(await sceneFrames(page)).toEqual([saved]);
   });
 
   test("comes back after a reload without a layout of its own", async ({ page }) => {
@@ -679,7 +687,7 @@ test.describe("the size of a box that is being tried", () => {
     await tryWidth(page, "800");
     await page.reload();
     await expect(trial(page).getByRole("status")).toHaveText("试改 1 处");
-    await expect.poll(() => widthOf(sceneFrames(page)[0])).toBe(1920);
+    await expect.poll(async () => widthOf((await sceneFrames(page))[0])).toBe(1920);
   });
 });
 
@@ -698,10 +706,10 @@ test.describe("a clip that asks for a moment no scene gets to", () => {
     ]);
     await importFolder(page, folder);
     await expect(content(page, "preview").getByText("时间超出了场景能走到的范围")).toBeVisible();
-    await expect.poll(() => sceneFrames(page).length).toBe(1);
+    await expect.poll(async () => (await sceneFrames(page)).length).toBe(1);
     for (const time of ["0:01/00", "0:02/00", "0:03/00"]) {
       await goTo(page, time);
-      await expect.poll(() => sceneFrames(page).length).toBe(1);
+      await expect.poll(async () => (await sceneFrames(page)).length).toBe(1);
     }
     if (canCapture) await expect.poll(() => isGreen(page)).toBe(true);
     problems.splice(0);
@@ -735,7 +743,7 @@ test.describe("a scene the editor did not answer for at first", () => {
     await page.waitForTimeout(4500);
     await page.keyboard.press("Control+Shift+z");
     await expect(clips(page)).toHaveCount(1);
-    await expect.poll(() => sceneFrames(page).length, { timeout: 10000 }).toBe(1);
+    await expect.poll(async () => (await sceneFrames(page)).length, { timeout: 10000 }).toBe(1);
     problems.splice(0);
   });
 });
@@ -750,17 +758,17 @@ test.describe("code in a project that comes in", () => {
     const notice = page.getByRole("dialog");
     await expect(notice.getByRole("heading", { name: "这个项目含有脚本" })).toBeVisible();
     await expect(notice.getByText("“场景项目”里有场景或声音的代码")).toBeVisible();
-    expect(sceneFrames(page)).toHaveLength(0);
+    expect(await sceneFrames(page)).toHaveLength(0);
     await expect(tab(page, "preview")).toHaveCount(0);
 
     await openAnyway(page);
     await expect(tab(page, "preview")).toBeVisible();
-    await expect.poll(() => sceneFrames(page).length).toBe(1);
+    await expect.poll(async () => (await sceneFrames(page)).length).toBe(1);
     await expect(notice).toHaveCount(0);
 
     await page.reload();
     await expect(tab(page, "preview")).toBeVisible();
-    await expect.poll(() => sceneFrames(page).length).toBe(1);
+    await expect.poll(async () => (await sceneFrames(page)).length).toBe(1);
     await expect(notice).toHaveCount(0);
   });
 });
@@ -873,7 +881,7 @@ test.describe("a browser that cannot capture", () => {
     await newAsset(page, "场景");
     await expect(content(page, "preview").getByText("这个浏览器画不出场景")).toBeVisible();
     await expect.poll(() => placeholder(page)).toBe(true);
-    await expect.poll(() => sceneFrames(page).length).toBe(0);
+    await expect.poll(async () => (await sceneFrames(page)).length).toBe(0);
   });
 
   test("everything else goes on working", async ({ page }) => {
@@ -915,15 +923,15 @@ test.describe("a scene at a lower quality of the preview", () => {
   test("captures onto fewer pixels, laid out for the same box", async ({ page }) => {
     await openForScenes(page);
     await openScene(page, SLIDE);
-    await expect.poll(() => ratioOf(sceneFrames(page)[0])).toEqual(["1", 1920]);
-    const [before] = sceneFrames(page);
+    await expect.poll(async () => ratioOf((await sceneFrames(page))[0])).toEqual(["1", 1920]);
+    const [before] = await sceneFrames(page);
     await content(page, "preview").getByRole("button", { name: "预览画质" }).click();
     await page.getByRole("radio", { name: /^1\/4/ }).click();
     await expect(content(page, "preview").getByRole("button", { name: "预览画质" })).toHaveText(
       "画质 1/4",
     );
     // The page stays, and what its code draws is as sharp as in an export: only the capture changes.
-    expect(sceneFrames(page)).toEqual([before]);
+    expect(await sceneFrames(page)).toEqual([before]);
     expect(await ratioOf(before)).toEqual(["1", 1920]);
     if (!canCapture) return;
     // Where the square is at the start, in a quarter of the pixels: the picture is as large as before.

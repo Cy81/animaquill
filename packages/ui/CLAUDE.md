@@ -180,9 +180,9 @@
 - 合成器递来的图一到就过 `inMemory`，不能直接画：断开后浏览器不知道别的页面递来的图没了，同一批里画在它后面的会全部消失，也不报错。要留着的图和小画布用 `memoryCanvas`；要存的、写进文件的包在 `pageGraphics.intact` 里做。
 - 给人看的画布一律经 `useCanvas` 画：回来了它会再叫一次画的函数，浏览器不还就换 `key`、换一块新的。模块里留着的画布和画笔听 `pageGraphics.onLost` 换新，不等它恢复。
 - 断开后浏览器可能有两分钟不给 WebGL，那不是“没有打开图形加速”：说画不了之前先看 `pageGraphics.isUnsure`。用 `previewShaders` 画的、问 `cannotDraw…` 的组件都调 `useShaderTimes`，WebGL 回来了会重画，不要自己定时再试。
+- 合成器的 iframe（预览、试播、做小图的、导出和出图的）不再要了，用 `src/preview/send-away.ts` 的 `sendAway` 拿掉，显卡断开过的也一样：直接 `remove()`，里面的场景还在路上的画面会让同一个进程里别的合成器再断一次。卡死的、没打过招呼的（`send` 不给）当场拿掉。所以 iframe 要自己造，不交给 React：它外面的元素要跟着没了的，带 `move`，在 `useLayoutEffect` 的清理里叫（那时还在页面里）；键盘看守管到 `gone` 为止。
 
 ## 安全模式
 
 - 场景开始跑之前，窗口先在 `localStorage` 记下 `场景@修订`（`src/preview/opening-record.ts`）；停下来、合成器正常答话 10 秒，或页面正常离开才删。下次打开（`ProjectSession` 的 `beforeOpen`，项目的东西出现之前）有记录、它的窗口锁又没人拿着，这些场景就先不跑。代码改了修订就变，自己恢复。
 - 清单在 `PreviewStatus` 的 `skip`，**每个跑场景的合成器都要带上**（导出那类走 `exportCompositorOptions`），否则看不见的合成器会再卡一次。让合成器多跑场景的改动，要先经 `PreviewLink` 的 `#noteStarting` 记下再发。
-- 不再需要的合成器 iframe 用 `src/preview/send-away.ts` 的 `sendAway` 拿掉：它叫里面的场景先走，等合成器答话，直接 `remove()` 会连累预览丢掉画布。它外面的元素要跟着没了的，带 `move`，在 `useLayoutEffect` 的清理里叫（那时还在页面里）。

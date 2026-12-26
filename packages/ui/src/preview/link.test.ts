@@ -206,6 +206,7 @@ function setup(
     status,
     quality,
     contentWindow,
+    frame,
     fromCompositor,
   };
 }
@@ -397,11 +398,54 @@ describe("the quality of the preview", () => {
     expect(ofType("view")).toHaveLength(3);
   });
 
+  it("is nothing to show once the preview leaves, either", () => {
+    const { hello, link, quality } = setup();
+    hello();
+    link.leave(() => {});
+    expect(quality.getSnapshot().size).toBeUndefined();
+  });
+
   it("is nothing to show once the preview is gone", () => {
     const { hello, link, quality } = setup();
     hello();
     link.dispose();
     expect(quality.getSnapshot().size).toBeUndefined();
+  });
+});
+
+describe("a preview that nobody needs any more", () => {
+  it("can be told so once it said hello, and hears nothing else of the project", () => {
+    expect(setup().link.leave(() => {})).toBeUndefined();
+    const { hello, link, sent, preview } = setup();
+    hello();
+    const send = link.leave(() => {});
+    const before = sent.length;
+    preview(showing({ "transform.x": 5 }));
+    expect(sent).toHaveLength(before);
+    send?.({ type: "leave", nonce: 1 });
+    expect(sent.at(-1)).toEqual({ type: "leave", nonce: 1 });
+  });
+
+  it("does not keep the keyboard until it is out of the page", () => {
+    vi.useFakeTimers();
+    const blurs = new Set<() => void>();
+    vi.stubGlobal("addEventListener", (type: string, listener: () => void) => {
+      if (type === "blur") blurs.add(listener);
+    });
+    vi.stubGlobal("removeEventListener", (_: string, listener: () => void) => {
+      blurs.delete(listener);
+    });
+    const { link, frame, ofType } = setup();
+    Object.assign(document, { activeElement: frame });
+    const onLateFocus = vi.fn();
+    link.leave(onLateFocus);
+    expect(blurs.size).toBe(1);
+    for (const blur of blurs) blur();
+    expect(onLateFocus).toHaveBeenCalledOnce();
+    expect(ofType("focus-taken")).toEqual([]);
+    link.dispose();
+    expect(blurs.size).toBe(0);
+    vi.useRealTimers();
   });
 });
 

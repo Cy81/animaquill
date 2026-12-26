@@ -40,8 +40,8 @@ async function animate(page: Page) {
 }
 
 /** What the page of the scene says about what it got, which it writes on its body. */
-const said = (page: Page, key: string) =>
-  sceneFrames(page)
+const said = async (page: Page, key: string) =>
+  (await sceneFrames(page))
     .at(-1)
     ?.evaluate((name) => document.body.dataset[name], key)
     .catch(() => undefined);
@@ -103,8 +103,8 @@ test("an element with an id is there to change in the properties tab", async ({ 
     content(page, "properties").getByRole("region", { name: /名字|longlong/ }),
   ).toHaveCount(0);
   await typeInto(element.getByRole("spinbutton", { name: "不透明度", exact: true }), "25");
-  const opacity = () =>
-    sceneFrames(page)
+  const opacity = async () =>
+    (await sceneFrames(page))
       .at(-1)
       ?.evaluate(() => getComputedStyle(document.getElementById("logo") as Element).opacity)
       .catch(() => undefined);
@@ -174,8 +174,8 @@ test("keys of a renamed object stay, and go back to work where people connect th
 });
 
 /** Runs something in the page of the scene that shows. */
-const inScene = <T>(page: Page, run: () => T) =>
-  sceneFrames(page)
+const inScene = async <T>(page: Page, run: () => T) =>
+  (await sceneFrames(page))
     .at(-1)
     ?.evaluate(run)
     .catch(() => undefined);

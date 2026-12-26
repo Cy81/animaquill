@@ -432,8 +432,8 @@ test.describe("code objects", () => {
   });
 </script>`;
 
-  const said = (page: Page, key: string) =>
-    sceneFrames(page)
+  const said = async (page: Page, key: string) =>
+    (await sceneFrames(page))
       .at(-1)
       ?.evaluate((name) => document.body.dataset[name], key)
       .catch(() => undefined);
@@ -1033,7 +1033,7 @@ test.describe("code objects", () => {
     await importFolder(page, peopleBehind());
     await showTab(page, "properties");
     const placeOf = async (person: string) => {
-      for (const frame of sceneFrames(page)) {
+      for (const frame of await sceneFrames(page)) {
         const place = await frame
           .evaluate((name) => document.body.dataset[name], person)
           .catch(() => undefined);

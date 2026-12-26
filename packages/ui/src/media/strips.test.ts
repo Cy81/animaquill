@@ -7,9 +7,12 @@ import { StripMaker } from "./strips.ts";
 type Listener = (event: unknown) => void;
 
 interface FakeFrame {
-  readonly contentWindow: { postMessage: ReturnType<typeof vi.fn> };
+  readonly contentWindow: { postMessage: ReturnType<typeof vi.fn>; parent: unknown };
   readonly setAttribute: ReturnType<typeof vi.fn>;
   readonly remove: ReturnType<typeof vi.fn>;
+  readonly ownerDocument: unknown;
+  readonly dataset: Record<string, string>;
+  readonly style: Record<string, string>;
 }
 
 let listeners: Listener[] = [];
@@ -21,13 +24,20 @@ const last = () => frames.at(-1) as FakeFrame;
 beforeEach(() => {
   listeners = [];
   frames = [];
-  vi.stubGlobal("addEventListener", (_: string, listener: Listener) => listeners.push(listener));
-  vi.stubGlobal("removeEventListener", (_: string, listener: Listener) => {
-    listeners = listeners.filter((known) => known !== listener);
-  });
+  const view = {
+    addEventListener: (_: string, listener: Listener) => listeners.push(listener),
+    removeEventListener: (_: string, listener: Listener) => {
+      listeners = listeners.filter((known) => known !== listener);
+    },
+  };
+  vi.stubGlobal("addEventListener", view.addEventListener);
+  vi.stubGlobal("removeEventListener", view.removeEventListener);
   vi.stubGlobal("document", {
     createElement: (): FakeFrame => ({
-      contentWindow: { postMessage: vi.fn() },
+      contentWindow: { postMessage: vi.fn(), parent: view },
+      ownerDocument: { defaultView: view },
+      dataset: {},
+      style: {},
       setAttribute: vi.fn(),
       remove: vi.fn(),
     }),
@@ -59,6 +69,11 @@ const say = (event: unknown) => {
 
 /** What a compositor says, and what was said to it. */
 const answer = (data: unknown, { contentWindow: source } = last()) => say({ source, data });
+/** That it left, to what it was told. */
+const answerLeft = (frame: FakeFrame) => {
+  const [told] = frame.contentWindow.postMessage.mock.calls.at(-1) as [{ nonce?: number }];
+  answer({ type: "left", nonce: told.nonce }, frame);
+};
 const asked = ({ contentWindow } = last()): { type: string; request: number }[] =>
   contentWindow.postMessage.mock.calls.map(([message]) => message);
 
@@ -109,8 +124,14 @@ describe("a strip maker whose compositor lost the graphics card", () => {
     await vi.advanceTimersByTimeAsync(0);
     answer({ type: "graphics-lost" });
     await vi.advanceTimersByTimeAsync(0);
-    expect(frames[0]?.remove).toHaveBeenCalled();
     expect(frames).toHaveLength(2);
+    const [old] = frames as [FakeFrame];
+    // It may still draw, and a strip on its way must not go with it.
+    expect(asked(old).at(-1)?.type).toBe("leave");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(old.remove).not.toHaveBeenCalled();
+    answerLeft(old);
+    expect(old.remove).toHaveBeenCalled();
     answer({ type: "ready" });
     await vi.advanceTimersByTimeAsync(0);
     const image = {};
@@ -126,6 +147,7 @@ describe("a strip maker whose compositor lost the graphics card", () => {
     answer({ type: "strip", request: asked()[0]?.request, image: undefined });
     await first;
     answer({ type: "graphics-lost" });
+    answerLeft(last());
     expect(frames[0]?.remove).toHaveBeenCalled();
     void maker.make(new Blob([]), 8);
     expect(frames).toHaveLength(2);

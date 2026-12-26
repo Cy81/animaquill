@@ -131,7 +131,7 @@ const outlined = (page: Page) => content(page, "preview").locator("[data-outline
 
 /** Where somebody is, as the scene has it. */
 async function placeOf(page: Page, person: string): Promise<readonly number[] | undefined> {
-  for (const frame of sceneFrames(page)) {
+  for (const frame of await sceneFrames(page)) {
     const place = await frame
       .evaluate((name) => document.body.dataset[name], person)
       .catch(() => undefined);

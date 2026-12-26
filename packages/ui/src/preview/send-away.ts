@@ -1,5 +1,5 @@
 import type { ToCompositor } from "@animaquill/render";
-import { WATCHDOG_RULES, type Farewell } from "@animaquill/scene";
+import { Farewell, WATCHDOG_RULES } from "@animaquill/scene";
 import type { CompositorProcess } from "./process.ts";
 
 /**
@@ -7,6 +7,12 @@ import type { CompositorProcess } from "./process.ts";
  * has as long as a slow one may take. Past that nothing in there answers, nor sends pictures.
  */
 export const COMPOSITOR_PATIENCE_MS = WATCHDOG_RULES.slowLimitMs + 5000;
+
+/**
+ * For those that nobody sees. Only a few: each of them is a page with scenes or videos of its own,
+ * and nobody waits for what it does.
+ */
+export const unseen = new Farewell(4);
 
 export interface CompositorToSendAway {
   readonly frame: HTMLIFrameElement;

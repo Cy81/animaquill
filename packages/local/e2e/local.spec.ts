@@ -270,8 +270,8 @@ test.describe("the editor on this computer", () => {
 
       const sites = sitesOf(page);
       const scenes = Array.from({ length: 8 }, (_, index) => `${sites.scene(index)}/scene.html`);
-      await expect.poll(() => sceneFrames(page).length).toBe(1);
-      const [frame] = sceneFrames(page) as [Frame];
+      await expect.poll(async () => (await sceneFrames(page)).length).toBe(1);
+      const [frame] = (await sceneFrames(page)) as [Frame];
       expect(scenes).toContain(frame.url());
       expect(await frame.evaluate(() => self.origin)).toBe("null");
       await expect

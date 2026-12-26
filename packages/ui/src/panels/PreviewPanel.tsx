@@ -1,12 +1,14 @@
 import { Camera, Pause, Play, SkipBack, SkipForward } from "lucide-react";
-import { useCallback, useEffect, useRef, useSyncExternalStore, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Farewell } from "@animaquill/scene";
 import { Tip } from "../app/Tip.tsx";
 import { useSession, useWorkbench } from "../app/context.ts";
 import { lazyPart } from "../app/lazy-part.tsx";
 import { PreviewLink } from "../preview/link.ts";
 import { PreviewNotices } from "../preview/PreviewNotices.tsx";
 import { QualityButton } from "../preview/Quality.tsx";
+import { sendAway } from "../preview/send-away.ts";
 import { RecordingFrame } from "../keyframes/RecordButton.tsx";
 import { PreviewOverlay } from "../overlay/PreviewOverlay.tsx";
 import { formatTimecode, frameAt } from "../timeline/frames.ts";
@@ -23,9 +25,26 @@ import { PopupMenu } from "../parts/Menu.tsx";
 /** Only for whoever records: the page opens without it. */
 const VoiceBar = lazyPart(() => import("../voice/VoiceBar.tsx"));
 
+/** The one before, and the one before that where it still draws. */
+const farewell = new Farewell(2);
+
+/** Without a place in the page yet, or anything in it. */
+function newFrame(title: string): HTMLIFrameElement {
+  const frame = document.createElement("iframe");
+  frame.className = styles.picture ?? "";
+  frame.title = title;
+  frame.tabIndex = -1;
+  // Thumbnails and sounds have compositors of their own, at the same address: this is the one.
+  frame.dataset["compositor"] = "preview";
+  // No same-origin: what runs there has no way into the editor.
+  frame.setAttribute("sandbox", "allow-scripts");
+  return frame;
+}
+
 /**
  * The compositor. A new one of these is the only way out of one that hangs: going to another address
- * would have to wait for it. Everything it knows comes from the link when it says hello.
+ * would have to wait for it. Everything it knows comes from the link when it says hello. The frame is
+ * not one of React, which would take it out of the page with scenes still running in it.
  */
 function Compositor({ onLink }: { onLink: (link: PreviewLink | undefined) => void }) {
   const workbench = useWorkbench();
@@ -36,11 +55,13 @@ function Compositor({ onLink }: { onLink: (link: PreviewLink | undefined) => voi
   const { t } = useTranslation();
   const { store } = useSession();
   const { runScenes } = useSyncExternalStore(preview.subscribe, preview.getSnapshot);
-  const picture = useRef<HTMLIFrameElement>(null);
+  const holder = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const element = picture.current;
-    if (!element || !store) return;
+  // Before the panel is out of the page: a frame that was out of it once would load again.
+  useLayoutEffect(() => {
+    const place = holder.current;
+    if (!place || !store) return;
+    const element = newFrame(t("panel.preview.title"));
     const warned = new Set<string>();
     const onProblem = (file: string) => {
       if (!warned.has(file)) notifications.push(t("notice.previewCannotDecode"));
@@ -91,14 +112,18 @@ function Compositor({ onLink }: { onLink: (link: PreviewLink | undefined) => voi
     onLink(link);
     // The compositor says hello once it has loaded, so the link has to listen first.
     element.src = compositorUrl;
+    place.append(element);
     const measure = () => link.setViewport(element.clientWidth, element.clientHeight);
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     measure();
     return () => {
       observer.disconnect();
-      link.dispose();
+      const send = link.leave(() => farewell.drop(element));
       onLink(undefined);
+      const { process } = preview;
+      const gone = () => link.dispose();
+      sendAway({ frame: element, farewell, send, process, move: true, gone });
     };
   }, [
     compositorUrl,
@@ -126,18 +151,7 @@ function Compositor({ onLink }: { onLink: (link: PreviewLink | undefined) => voi
     typing,
   ]);
 
-  return (
-    <iframe
-      ref={picture}
-      className={styles.picture}
-      title={t("panel.preview.title")}
-      // Thumbnails and sounds have compositors of their own, at the same address: this is the one.
-      data-compositor="preview"
-      // No same-origin: what runs there has no way into the editor.
-      sandbox="allow-scripts"
-      tabIndex={-1}
-    />
-  );
+  return <div ref={holder} className={styles.holder} />;
 }
 
 /** Files of a project folder that the picture waits for while they are read for their hashes. */

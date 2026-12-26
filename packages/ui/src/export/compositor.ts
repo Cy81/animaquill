@@ -20,7 +20,7 @@ import {
   type ToCompositor,
   type GlimpseAnswer,
 } from "@animaquill/render";
-import { Farewell, type SceneProblem } from "@animaquill/scene";
+import type { SceneProblem } from "@animaquill/scene";
 import { inMemory } from "../graphics/memory.ts";
 import { pageGraphics } from "../graphics/page-graphics.ts";
 import { sceneContent } from "../preview/content.ts";
@@ -28,7 +28,7 @@ import { ForeignMessages } from "../preview/foreign.ts";
 import { KeyboardKeeper } from "../preview/keyboard.ts";
 import type { CompositorProcess } from "../preview/process.ts";
 import type { PreviewStatus } from "../preview/status.ts";
-import { sendAway } from "../preview/send-away.ts";
+import { sendAway, unseen as farewell } from "../preview/send-away.ts";
 import { CompositorWatch } from "../preview/watch.ts";
 import { fontFileOf, usesFont } from "../preview/scene-fonts.ts";
 
@@ -64,9 +64,6 @@ export interface SceneEars {
   problem(layer: string, revision: string, problem: SceneProblem): void;
   status(layer: string, status: SceneStatus): void;
 }
-
-/** Only a few: each of them is a page with scenes of its own, and nobody waits for what it does. */
-const farewell = new Farewell(4);
 
 /** What gets asked and answered by request. */
 type Request =
@@ -422,10 +419,11 @@ export class ExportCompositor {
   /** The graphics card went away, and what the page had on it. */
   #lost(): void {
     if (this.#encodes) {
-      this.#stop(graphicsLost());
+      this.#stop(graphicsLost(), true);
       return;
     }
-    this.#closePage(false);
+    // Its scenes still run and send pictures: cut off, they would take the next page down as well.
+    this.#closePage(true);
     for (const [request, pending] of this.#pending) {
       pending.again += 1;
       if (pending.again <= MOST_AGAIN) continue;
@@ -611,7 +609,7 @@ export class ExportCompositor {
       ({ source }) => source.kind === "scene" && source.revision === revision,
     );
     const failure = { reason: "library", layer: layer?.id ?? "", libraries: missing } as const;
-    this.#stop(new StillFailed(failure));
+    this.#stop(new StillFailed(failure), true);
   }
 }
 

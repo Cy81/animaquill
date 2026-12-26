@@ -1,5 +1,6 @@
-import type { FromCompositor } from "@animaquill/render";
+import type { FromCompositor, ToCompositor } from "@animaquill/render";
 import type { CompositorProcess } from "../preview/process.ts";
+import { sendAway, unseen } from "../preview/send-away.ts";
 import { COMPOSITOR_RULES } from "../preview/watch.ts";
 
 export interface HiddenCompositorOptions {
@@ -10,7 +11,8 @@ export interface HiddenCompositorOptions {
   readonly onReady?: (frame: HTMLIFrameElement) => void;
   /**
    * It is there for pictures. One that lost what it had on the graphics card makes none any more and
-   * says so once, whether anybody waits for it or not: it goes. Sounds take no graphics card.
+   * says so once, whether anybody waits for it or not: it goes, and as pictures come from it, as
+   * `sendAway` has it. Sounds take no graphics card.
    */
   readonly draws?: boolean;
 }
@@ -33,6 +35,8 @@ interface Current {
   /** Undefined when it had to go before it said hello. */
   readonly ready: Promise<HiddenFrame | undefined>;
   frame?: HTMLIFrameElement;
+  /** Something is in there that hears what it is told. */
+  saidHello: boolean;
 }
 
 /**
@@ -46,7 +50,7 @@ export class HiddenCompositor {
 
   constructor(options: HiddenCompositorOptions) {
     this.#options = options;
-    options.process?.onHang(() => this.#let());
+    options.process?.onHang(() => this.#let(false));
   }
 
   /** The one there is, once it said hello. Rejects with `NoHiddenCompositor` when it never does. */
@@ -58,26 +62,37 @@ export class HiddenCompositor {
     }
   }
 
-  /** It does not answer. Nothing happens when another one took its place already. */
+  /** Nobody wants it any more. Nothing happens when another one took its place already. */
   drop({ frame }: Pick<HiddenFrame, "frame">): void {
-    if (this.#current?.frame === frame) this.#let();
+    if (this.#current?.frame === frame) this.#let(true);
   }
 
-  #let(): void {
+  /** `isFine` is for one that may still answer, and send pictures until it is told not to. */
+  #let(isFine: boolean): void {
     const current = this.#current;
+    if (!current) return;
     this.#current = undefined;
-    current?.going.abort();
+    const { frame, saidHello, going } = current;
+    if (frame && isFine && saidHello && this.#options.draws) {
+      // The sandbox has no origin of its own to name.
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- see above
+      const send = (message: ToCompositor) => frame.contentWindow?.postMessage(message, "*");
+      const { process } = this.#options;
+      sendAway({ frame, farewell: unseen, send, process, gone: () => {} });
+    } else frame?.remove();
+    going.abort();
   }
 
   #start(): Current {
     const going = new AbortController();
     const { promise: ready, resolve, reject } = Promise.withResolvers<HiddenFrame | undefined>();
-    const current: Current = { going, ready };
+    const current: Current = { going, ready, saidHello: false };
     going.signal.addEventListener("abort", () => resolve(undefined), { once: true });
     const begin = () => {
       if (going.signal.aborted) return;
       const frame = this.#frame(going.signal, () => {
         clearTimeout(timer);
+        current.saidHello = true;
         this.#options.onReady?.(frame);
         resolve({ frame, gone: going.signal });
       });
@@ -94,7 +109,7 @@ export class HiddenCompositor {
     return current;
   }
 
-  /** A new one in the page, for as long as it may stay. */
+  /** A new one in the page, which gets listened to for as long as it may stay. */
   #frame(going: AbortSignal, onHello: () => void): HTMLIFrameElement {
     const frame = document.createElement("iframe");
     frame.setAttribute("sandbox", "allow-scripts");
@@ -113,14 +128,9 @@ export class HiddenCompositor {
       } else if (type === "graphics-lost" && this.#options.draws) this.drop({ frame });
     };
     addEventListener("message", onMessage);
-    going.addEventListener(
-      "abort",
-      () => {
-        removeEventListener("message", onMessage);
-        frame.remove();
-      },
-      { once: true },
-    );
+    going.addEventListener("abort", () => removeEventListener("message", onMessage), {
+      once: true,
+    });
     frame.src = this.#options.url;
     document.body.append(frame);
     return frame;

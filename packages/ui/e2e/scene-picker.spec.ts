@@ -44,9 +44,9 @@ async function open(page: Page) {
 }
 
 /** What a scene on the page says in an element. */
-const said = (page: Page, selector: string) =>
+const said = async (page: Page, selector: string) =>
   Promise.all(
-    sceneFrames(page).map((frame) =>
+    (await sceneFrames(page)).map((frame) =>
       frame
         .locator(selector)
         .first()
@@ -134,9 +134,9 @@ test("a template brings only the font of its theme, and another theme brings its
   await theme("纸张").click();
   await expect(theme("纸张")).toBeChecked({ timeout: 60_000 });
   expect(await fonts()).toEqual(["font-noto-sans-sc", "font-noto-serif-sc"]);
-  const family = () =>
+  const family = async () =>
     Promise.all(
-      sceneFrames(page).map((frame) =>
+      (await sceneFrames(page)).map((frame) =>
         frame
           .evaluate(async () => {
             await document.fonts.ready;

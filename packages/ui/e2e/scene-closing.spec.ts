@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { emulatedCard } from "./graphics-support.ts";
+import { emulatedCard, loseGraphics } from "./graphics-support.ts";
 import {
   canCapture,
   compositor,
@@ -11,6 +11,7 @@ import {
   sceneFrames,
   test,
 } from "./scene-support.ts";
+import { chooseFromMenu } from "./support.ts";
 
 /**
  * What happens to a scene once its clip is over. The browser ends the process of a page as it goes,
@@ -112,7 +113,7 @@ test("closing one scene after the other takes nothing from the compositor", asyn
   await previewButton(page, "播放").click();
   // All of them opened, showed and went.
   await page.waitForTimeout(start * 1000);
-  await expect.poll(() => sceneFrames(page).length, { timeout: 30_000 }).toBe(0);
+  await expect.poll(async () => (await sceneFrames(page)).length, { timeout: 30_000 }).toBe(0);
   const { lost, pictures, stood } = await seenIn(page);
   const late = pictures.filter((frame) => frame >= Math.ceil(0.5 * FPS)).length;
   const seen = `lost ${lost} times, ${pictures.length} pictures, ${late} of them past the end of their clip, stood still for ${Math.round(stood)} ms`;
@@ -123,6 +124,7 @@ test("closing one scene after the other takes nothing from the compositor", asyn
 });
 
 test("a scene stops with its clip, and goes on where people go back to it", async ({ page }) => {
+  test.setTimeout(90_000);
   await importFolder(
     page,
     projectFolder(
@@ -131,8 +133,8 @@ test("a scene stops with its clip, and goes on where people go back to it", asyn
       SMALL,
     ),
   );
-  await expect.poll(() => sceneFrames(page).length).toBe(1);
-  const [frame] = sceneFrames(page);
+  await expect.poll(async () => (await sceneFrames(page)).length).toBe(1);
+  const [frame] = await sceneFrames(page);
   const drew = () => frame?.evaluate(() => (window as unknown as { drew: number }).drew);
   await expect.poll(drew).toBeGreaterThan(0);
   const time = page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" });
@@ -152,5 +154,91 @@ test("a scene stops with its clip, and goes on where people go back to it", asyn
   await previewButton(page, "播放").click();
   await expect.poll(drew).toBeGreaterThan(back + 5);
   // It never went: this is the page it was in all along.
-  expect(sceneFrames(page)).toEqual([frame]);
+  expect(await sceneFrames(page)).toEqual([frame]);
+});
+
+interface Away {
+  /** What became of the preview there was, in order. */
+  readonly steps: string[];
+  /** Where it was in the window, and where the one after it is. */
+  readonly before: readonly number[];
+  readonly after: () => readonly number[] | undefined;
+}
+
+/** Notes from here on what becomes of the preview there is. */
+const watchPreview = (page: Page) =>
+  page.evaluate(() => {
+    const find = () => document.querySelector<HTMLIFrameElement>('[data-compositor="preview"]');
+    const boxOf = (element: Element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return [x, y, width, height];
+    };
+    const old = find() as HTMLIFrameElement;
+    const { contentWindow } = old;
+    const steps: string[] = [];
+    const after = () => {
+      const now = find();
+      return now && now !== old ? boxOf(now) : undefined;
+    };
+    Object.assign(window, { away: { steps, before: boxOf(old), after } });
+    addEventListener(
+      "message",
+      ({ source, data }) => {
+        if (source !== contentWindow || data?.type !== "left") return;
+        // It stays as large as it was, so that nothing in it has to be laid out again.
+        const [, , width, height] = boxOf(old);
+        const { visibility } = getComputedStyle(old);
+        steps.push(`left ${visibility} ${width}x${height}`);
+      },
+      true,
+    );
+    new MutationObserver((records) => {
+      for (const { type, target, removedNodes } of records) {
+        if (type === "attributes" && target === old) steps.push("leaving");
+        else if ([...removedNodes].includes(old) && !old.isConnected) steps.push("gone");
+      }
+    }).observe(document, { subtree: true, childList: true, attributeFilter: ["data-leaving"] });
+  });
+
+const away = (page: Page) =>
+  page.evaluate(() => {
+    const { steps, before, after } = (window as unknown as { away: Away }).away;
+    return { steps, before, after: after() };
+  });
+
+async function openBusy(page: Page): Promise<void> {
+  const clips = [{ start: "0", duration: "20" }];
+  await importFolder(
+    page,
+    projectFolder({ a: { "index.html": BUSY("#a00000", 5) } }, clips, SMALL),
+  );
+  await expect.poll(async () => (await sceneFrames(page)).length).toBe(1);
+  await previewButton(page, "播放").click();
+  await page.waitForTimeout(1000);
+}
+
+test("a preview that lost the graphics card leaves with its scenes, and the next one is where it was", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await openBusy(page);
+  await watchPreview(page);
+  await loseGraphics(page);
+  await expect.poll(async () => (await away(page)).steps, { timeout: 60_000 }).toContain("gone");
+  const { steps, before, after } = await away(page);
+  const [, , width, height] = before;
+  expect(steps).toEqual(["leaving", `left hidden ${width}x${height}`, "gone"]);
+  expect(after).toEqual(before);
+  await expect.poll(async () => (await sceneFrames(page)).length, { timeout: 30_000 }).toBe(1);
+});
+
+test("a preview leaves with its scenes when its project closes", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBusy(page);
+  await watchPreview(page);
+  await chooseFromMenu(page, "文件", "关闭项目");
+  await expect.poll(async () => (await away(page)).steps, { timeout: 60_000 }).toContain("gone");
+  const { steps, before } = await away(page);
+  const [, , width, height] = before;
+  expect(steps).toEqual(["leaving", `left hidden ${width}x${height}`, "gone"]);
 });

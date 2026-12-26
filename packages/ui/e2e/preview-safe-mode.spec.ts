@@ -50,7 +50,7 @@ async function openHanging(page: Page): Promise<string> {
       { scene: "good", above: true },
     ]),
   );
-  await expect.poll(() => sceneFrames(page).length).toBeGreaterThan(0);
+  await expect.poll(async () => (await sceneFrames(page)).length).toBeGreaterThan(0);
   return page.url();
 }
 
@@ -95,7 +95,7 @@ const isFine = (page: Page) =>
   expect
     .poll(
       async () => {
-        const all = sceneFrames(page).map((frame) =>
+        const all = (await sceneFrames(page)).map((frame) =>
           Promise.race([
             frame.evaluate(() => "fine" in window).catch(() => false),
             new Promise<boolean>((resolve) => setTimeout(resolve, 1000, false)),
@@ -118,7 +118,7 @@ test("after a crash the editor opens without the scenes that ran, every time, un
 
   const second = await openAgain(context, address);
   await expect(held(second)).toContainText("先没有运行 2 个场景");
-  expect(sceneFrames(second)).toHaveLength(0);
+  expect(await sceneFrames(second)).toHaveLength(0);
   const clips = content(second, "timeline").getByRole("option");
   await expect(clips).toHaveCount(2);
   await newAsset(second, "纯色片段");
@@ -133,7 +133,7 @@ test("after a crash the editor opens without the scenes that ran, every time, un
   await isFine(third);
   await write(third, "scenes/good/index.html", `${FINE}<p>2</p>`);
   await expect(held(third)).toHaveCount(0);
-  await expect.poll(() => sceneFrames(third).length).toBe(2);
+  await expect.poll(async () => (await sceneFrames(third)).length).toBe(2);
 });
 
 test("scenes open one by one: the one that hangs stops with a word, and the others show", async ({
@@ -216,7 +216,7 @@ test("all scenes open at once, and opening them that takes the page down again i
   const second = await openAgain(context, address);
   await button(second, "全部打开").click();
   await expect(held(second)).toHaveCount(0);
-  await expect.poll(() => sceneFrames(second).length).toBeGreaterThan(0);
+  await expect.poll(async () => (await sceneFrames(second)).length).toBeGreaterThan(0);
   await crash(second);
   const third = await openAgain(context, address);
   await expect(held(third)).toBeVisible();
@@ -234,7 +234,9 @@ test("another tab with the project open, or one that closed, holds nothing back"
     await route.continue().catch(() => {});
   });
   const someRun = (each: Page) =>
-    expect.poll(() => sceneFrames(each).length, { timeout: 20_000 }).toBeGreaterThan(0);
+    expect
+      .poll(async () => (await sceneFrames(each)).length, { timeout: 20_000 })
+      .toBeGreaterThan(0);
   const address = await openHanging(page);
   const second = await openAgain(context, address);
   await someRun(second);
@@ -291,7 +293,7 @@ test("AI knows which scenes do not run, its look says so and runs none, and peop
   expect(heard).toContain(
     canCapture ? "the page hung with this code" : "this browser cannot capture scenes",
   );
-  expect(sceneFrames(second)).toHaveLength(0);
+  expect(await sceneFrames(second)).toHaveLength(0);
   await expect(held(second)).toBeVisible();
 });
 
@@ -301,7 +303,7 @@ test("the start page opens a project without running its scenes", async ({ page 
   await cardMenu(page, "场景项目", "不运行场景打开");
   await expect(preview(page).getByText("场景没有运行")).toBeVisible();
   // The cover of the project as it closed may still be on its way.
-  await expect.poll(() => sceneFrames(page).length, { timeout: 60_000 }).toBe(0);
+  await expect.poll(async () => (await sceneFrames(page)).length, { timeout: 60_000 }).toBe(0);
   await button(page, "重新运行场景").click();
-  await expect.poll(() => sceneFrames(page).length).toBeGreaterThan(0);
+  await expect.poll(async () => (await sceneFrames(page)).length).toBeGreaterThan(0);
 });

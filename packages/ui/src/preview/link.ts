@@ -311,6 +311,8 @@ export class PreviewLink {
   /** The texts whose words the compositor has popped all the way, see `poppedTextOf`. */
   #popped: ReadonlySet<string> = new Set();
   #stop = () => {};
+  /** Set once nothing in the compositor counts any more, see `leave`. */
+  #onLateFocus: (() => void) | undefined;
 
   constructor(
     frame: HTMLIFrameElement,
@@ -359,7 +361,8 @@ export class PreviewLink {
       (index, frames) => this.#send({ type: "evict", index, frames }),
     );
     this.#keyboard = new KeyboardKeeper(frame, (request) => {
-      this.#send({ type: "focus-taken", request });
+      if (this.#onLateFocus) this.#onLateFocus();
+      else this.#send({ type: "focus-taken", request });
     });
     this.#watch = new CompositorWatch(
       (nonce) => this.#send({ type: "ping", nonce }),
@@ -392,6 +395,7 @@ export class PreviewLink {
     const stopStandIns = standIns?.subscribe(this.#followStandIns);
     const stopQualityChoice = quality.subscribe(this.#followStandIns);
     this.#stop = () => {
+      this.#stop = () => {};
       stopProcess();
       stopStatus();
       status.noteGone();
@@ -399,7 +403,6 @@ export class PreviewLink {
       stopQualityChoice();
       stopHandles?.();
       stopElements?.();
-      this.#keyboard.dispose();
       this.#watch.dispose();
       this.#painted.dispose();
       stopQuality();
@@ -416,8 +419,20 @@ export class PreviewLink {
     };
   }
 
+  /**
+   * Nothing the compositor says counts any more. Gives what tells it to leave, if anything is there
+   * that hears it. The keyboard still gets taken back from it until `dispose`: `onLateFocus` hears
+   * of something in there that takes it.
+   */
+  leave(onLateFocus: () => void): ((message: ToCompositor) => void) | undefined {
+    this.#onLateFocus = onLateFocus;
+    this.#stop();
+    return this.#ready ? (message) => this.#send(message) : undefined;
+  }
+
   dispose(): void {
     this.#stop();
+    this.#keyboard.dispose();
   }
 
   #send(message: ToCompositor): void {

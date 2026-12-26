@@ -128,8 +128,8 @@ test(`a clip with ${BONES * 4} properties plays smoothly with its properties ope
     page,
     projectFolder({ a: { "index.html": rig } }, [{ duration: "20", properties: turning() }]),
   );
-  const sum = () =>
-    sceneFrames(page)
+  const sum = async () =>
+    (await sceneFrames(page))
       .at(-1)
       ?.evaluate(() => document.body.dataset.sum)
       .catch(() => undefined);

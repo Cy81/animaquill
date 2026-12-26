@@ -595,7 +595,7 @@ test.describe("code that means harm", () => {
         timeout: 20_000,
       });
       await stillWorks(page);
-      expect(sceneFrames(page)).toHaveLength(0);
+      expect(await sceneFrames(page)).toHaveLength(0);
     });
   }
 

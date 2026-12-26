@@ -212,7 +212,9 @@ test("scenes import the built-in libraries by name, in the preview, in exports a
   await openAll(page);
   await expect.poll(() => missingIn(page), { timeout: 60_000 }).toEqual([]);
   // The styles of KaTeX came with it: without them, it shows everything twice.
-  const formula = await sceneFrames(page)[0]?.evaluate(() => ({
+  const formula = await (
+    await sceneFrames(page)
+  )[0]?.evaluate(() => ({
     position: getComputedStyle(document.querySelector(".katex-mathml") as Element).position,
     faces: [...document.fonts].filter(({ family }) => family.includes("KaTeX")).length,
   }));
@@ -397,7 +399,7 @@ test("aq.duration follows the clip in the preview, in what AI sees and in the fi
   const at = (color: readonly number[]) => async () =>
     distance(await colorAt(page, 100, 100), color);
   await expect.poll(at(RED), { timeout: 30_000 }).toBeLessThan(10);
-  await sceneFrames(page)[0]?.evaluate(() => Object.assign(window, { kept: true }));
+  await (await sceneFrames(page))[0]?.evaluate(() => Object.assign(window, { kept: true }));
   const look = { name: "aq_render_frames", input: { times: ["1"] } };
   const [before, , , after] = await pretend(page, [
     look,
@@ -419,7 +421,9 @@ test("aq.duration follows the clip in the preview, in what AI sees and in the fi
   expect(isColor(await seen(after), GREEN)).toBe(true);
   await expect.poll(at(GREEN)).toBeLessThan(10);
   expect(
-    await sceneFrames(page)[0]?.evaluate(() => (window as unknown as { kept?: boolean }).kept),
+    await (
+      await sceneFrames(page)
+    )[0]?.evaluate(() => (window as unknown as { kept?: boolean }).kept),
   ).toBe(true);
   expect(isColor((await colorsOf(page, await exportFrame(page), [[100, 100]]))[0], GREEN)).toBe(
     true,

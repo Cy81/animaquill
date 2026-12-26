@@ -126,13 +126,35 @@ export const openScene = (page: Page, html: string, clip: SceneClip = {}) =>
 
 export { compositor, findCompositor };
 
-/** The frames scenes run in, right now. */
-export const sceneFrames = (page: Page): readonly Frame[] =>
-  page
+/**
+ * Whether it is only there until it said that it left, see `Farewell`, or gone by now. The page
+ * around it can be stuck, and answers nothing then.
+ */
+const isLeaving = (frame: Frame): Promise<boolean> =>
+  Promise.race([
+    frame
+      .frameElement()
+      .then((element) => element.getAttribute("data-leaving"))
+      .then((leaving) => leaving !== null)
+      .catch(() => true),
+    new Promise<boolean>((done) => setTimeout(done, 5000, false)),
+  ]);
+
+/** The frames scenes run in, right now, without those on their way out. */
+export async function sceneFrames(page: Page): Promise<readonly Frame[]> {
+  const frames = page
     .frames()
     .filter(
       (frame) => frame.url().includes("/scene.html") && frame.parentFrame()?.name() !== "clips",
     );
+  const leaving = await Promise.all(
+    frames.map(async (frame) => {
+      const around = frame.parentFrame();
+      return (await isLeaving(frame)) || (around?.parentFrame() ? isLeaving(around) : false);
+    }),
+  );
+  return frames.filter((_, index) => !leaving[index]);
+}
 
 export type Color = readonly [red: number, green: number, blue: number, alpha: number];
 

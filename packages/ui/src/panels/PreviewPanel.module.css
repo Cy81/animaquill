@@ -55,6 +55,11 @@
   pointer-events: none;
 }
 
+/* Not there for the layout: the frame in it is where it would be without it. */
+.holder {
+  display: contents;
+}
+
 .picture {
   flex: 1;
   min-width: 0;

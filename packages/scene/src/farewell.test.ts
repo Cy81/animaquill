@@ -102,6 +102,36 @@ describe("a page that is not needed any more", () => {
     expect(order).toEqual(["told", "removed", "gone"]);
   });
 
+  it("goes also where the card went away just now, and what is asked of it fails or is empty", async () => {
+    const empty = { fillRect: () => {}, getImageData: () => ({ data: new Uint8ClampedArray(4) }) };
+    const gone = {
+      ...empty,
+      getImageData: () => {
+        throw new DOMException("The context is lost", "InvalidStateError");
+      },
+    };
+    try {
+      for (const context of [null, empty, gone]) {
+        vi.stubGlobal(
+          "OffscreenCanvas",
+          class {
+            getContext = () => context;
+          },
+        );
+        const farewell = new Farewell();
+        const { page, answer, isGone } = pageIn(around());
+        farewell.leave(page);
+        answer();
+        expect(isGone()).toBe(true);
+        // What a compositor waits for before it says that it left itself.
+        // oxlint-disable-next-line no-await-in-loop -- one after the other
+        await farewell.empty();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("goes without an answer in the end, and nobody asks the card, which it may keep busy", () => {
     const place = around();
     const card = vi.fn();

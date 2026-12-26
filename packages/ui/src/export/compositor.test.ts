@@ -595,6 +595,46 @@ describe("an export compositor whose graphics card goes away", () => {
     return { pages, compositor: open({ ...options, document: place }) };
   };
 
+  it("has the page leave, and opens the next one without waiting for that", async () => {
+    vi.useFakeTimers();
+    try {
+      const { compositor, pages } = opened();
+      const still = compositor.still(1);
+      await vi.advanceTimersByTimeAsync(0);
+      const [first] = pages as [FakePage];
+      first.lingers = true;
+      first.say(lost);
+      expect(first.sent.at(-1)?.type).toBe("leave");
+      await vi.advanceTimersByTimeAsync(1000);
+      // Its scenes still draw: it is there, and the next one works.
+      expect(first.removed).toBe(false);
+      expect(questionsOf(pages[1])).toHaveLength(1);
+      // What it still says is not for the next one.
+      first.say({ type: "still", request: 1, image: { close: () => {} } as ImageBitmap });
+      pages[1]?.say({ type: "still", request: 1, image });
+      expect(await still).toBe(image);
+      const told = first.sent.findLast((message) => message.type === "leave");
+      first.say({ type: "left", nonce: told?.nonce ?? 0 });
+      expect(first.removed).toBe(true);
+      compositor.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("has the page of an encoder leave as well", async () => {
+    const { compositor, pages } = opened();
+    const started = failureOf(
+      compositor.startEncoding({ codec: "avc1", width: 2, height: 2 }, () => {}),
+    );
+    await settle();
+    pages[0]?.say(lost);
+    expect(pages[0]?.removed).toBe(false);
+    await started;
+    await settle();
+    expect(pages[0]?.removed).toBe(true);
+  });
+
   it("asks again, too, when the next page hangs while the card starts anew", async () => {
     vi.useFakeTimers();
     try {
@@ -640,7 +680,8 @@ describe("an export compositor whose graphics card goes away", () => {
     expect(pages[0]?.removed).toBe(true);
     const [before, after] = pages.map((page) => page.sent);
     expect(after?.slice(0, 3)).toEqual(before?.slice(0, 3));
-    expect(after?.slice(3)).toEqual(before?.slice(4));
+    expect(after?.slice(3)).toEqual(before?.slice(4, -1));
+    expect(before?.at(-1)?.type).toBe("leave");
     expect(questionsOf(pages[1]).map(({ type }) => type)).toEqual(["still", "look", "glimpse"]);
     pages[1]?.say({ type: "still", request: 2, image });
     const picture = { image: new Blob(["x"]), width: 2, height: 2, cells: [] };

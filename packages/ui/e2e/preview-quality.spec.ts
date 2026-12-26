@@ -43,9 +43,9 @@ interface Seen {
 }
 
 /** What the code of every scene page there is was told, and whether it is one from before. */
-const scenesIn = (page: Page) =>
+const scenesIn = async (page: Page) =>
   Promise.all(
-    sceneFrames(page).map((frame) =>
+    (await sceneFrames(page)).map((frame) =>
       frame
         .evaluate(() => {
           const { ratio, marked = false } = window as unknown as Seen;
@@ -56,9 +56,9 @@ const scenesIn = (page: Page) =>
   );
 
 /** Marks the pages of the scenes, which is gone in one that loads again. */
-const mark = (page: Page) =>
+const mark = async (page: Page) =>
   Promise.all(
-    sceneFrames(page).map((frame) =>
+    (await sceneFrames(page)).map((frame) =>
       frame.evaluate(() => {
         (window as unknown as Seen).marked = true;
       }),

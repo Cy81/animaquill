@@ -32,13 +32,15 @@ async function start(page: Page): Promise<void> {
 
 /** Until a scene ran, there is nothing to ask it. */
 const ran = (page: Page, name: string) =>
-  expect.poll(() => sceneFrames(page)[0]?.evaluate((global) => global in window, name)).toBe(true);
+  expect
+    .poll(async () => (await sceneFrames(page))[0]?.evaluate((global) => global in window, name))
+    .toBe(true);
 
 const FINE = `<!doctype html><script>window.alive = true</script>`;
 
 /** The frame of the scene that did nothing wrong, as soon as it runs. */
 async function innocent(page: Page): Promise<Frame | undefined> {
-  for (const frame of sceneFrames(page)) {
+  for (const frame of await sceneFrames(page)) {
     const isIt = await frame.evaluate(() => "alive" in window).catch(() => false);
     if (isIt) return frame;
   }
@@ -63,7 +65,7 @@ const expectAlive = async (frame: Frame) =>
 async function openOne(page: Page, html: string): Promise<void> {
   await start(page);
   await importFolder(page, projectFolder({ bad: { "index.html": html } }, [{}]));
-  await expect.poll(() => sceneFrames(page).length).toBe(1);
+  await expect.poll(async () => (await sceneFrames(page)).length).toBe(1);
 }
 
 /** The editor still does what people tell it to, with the keyboard and the mouse. */
@@ -169,7 +171,7 @@ test.describe("frames far down inside a scene", () => {
     await start(page);
     await importFolder(page, projectFolder({ bad: { "index.html": nested(12, leaf) } }, [{}]));
     await expect(notice(page, "发的消息太多")).toBeVisible({ timeout: 30000 });
-    await expect.poll(() => sceneFrames(page).length).toBe(0);
+    await expect.poll(async () => (await sceneFrames(page)).length).toBe(0);
     await expectEditorWorks(page);
     expect(await foreignReads(page)).toBe(0);
     problems.splice(0);
@@ -195,7 +197,7 @@ test.describe("a compositor that never comes up", () => {
       .poll(async () => (await findCompositor(page)) !== undefined, { timeout: 20000 })
       .toBe(true);
     await expect(notice(page, "预览起不来")).toHaveCount(0);
-    await expect.poll(() => sceneFrames(page).length, { timeout: 20000 }).toBe(1);
+    await expect.poll(async () => (await sceneFrames(page)).length, { timeout: 20000 }).toBe(1);
     problems.splice(0);
   });
 });
@@ -224,7 +226,7 @@ test.describe("scenes that used up every origin", () => {
       .toBe(true);
     await expect(notice(page, "这次打开不能再运行场景了")).toHaveCount(1);
     await expect(retry).toHaveCount(0);
-    expect(sceneFrames(page)).toHaveLength(0);
+    expect(await sceneFrames(page)).toHaveLength(0);
     await expectEditorWorks(page);
     await newPage.click();
     await expect(notice(page, "这次打开不能再运行场景了")).toHaveCount(0, { timeout: 15000 });
@@ -237,7 +239,7 @@ test.describe("too many messages", () => {
   test("to the compositor take the scene away, and nobody else", async ({ page, problems }) => {
     const victim = await openNextToVictim(page, flood("parent", `{ type: "pong", nonce: 1 }`));
     await expect(notice(page, "发的消息太多")).toBeVisible({ timeout: 20000 });
-    await expect.poll(() => sceneFrames(page).length).toBe(1);
+    await expect.poll(async () => (await sceneFrames(page)).length).toBe(1);
     await expectAlive(victim);
     await expectEditorWorks(page);
     await expectCompositorWorks(page);
@@ -248,7 +250,7 @@ test.describe("too many messages", () => {
     await countForeignReads(page);
     const victim = await openNextToVictim(page, flood("top", "0"));
     await expect(notice(page, "发的消息太多")).toBeVisible({ timeout: 20000 });
-    await expect.poll(() => sceneFrames(page).length).toBe(1);
+    await expect.poll(async () => (await sceneFrames(page)).length).toBe(1);
     await expectAlive(victim);
     await expectEditorWorks(page);
     expect(await foreignReads(page)).toBe(0);
@@ -329,7 +331,10 @@ test.describe("large messages", () => {
   test("to the compositor end with the first one", async ({ page, problems }) => {
     const crashes: string[] = [];
     page.on("crash", () => crashes.push("crash"));
-    await openOne(page, bigMessages("parent"));
+    // It can be gone before anybody sees it.
+    await start(page);
+    const bad = { "index.html": bigMessages("parent") };
+    await importFolder(page, projectFolder({ bad }, [{}]));
     await expect(notice(page, "发了不该发的数据")).toBeVisible({ timeout: 40000 });
     await expectEditorWorks(page);
     await expectCompositorWorks(page);
@@ -362,11 +367,11 @@ test.describe("a scene that hangs", () => {
 
   test("stops the first time, with a way to try again", async ({ page, problems }) => {
     const victim = await openNextToVictim(page, `<!doctype html><p>a</p>`);
-    await expect.poll(() => sceneFrames(page).length).toBe(2);
-    const bad = () => sceneFrames(page).find((frame) => frame !== victim);
-    await expect.poll(() => running(bad())).toBe(true);
+    await expect.poll(async () => (await sceneFrames(page)).length).toBe(2);
+    const bad = async () => (await sceneFrames(page)).find((frame) => frame !== victim);
+    await expect.poll(async () => running(await bad())).toBe(true);
     await rememberNotices(page);
-    hang(bad());
+    hang(await bad());
     await expectEditorWorks(page);
     await expect(notice(page, "卡死了")).toBeVisible({ timeout: 45000 });
     // The frame is gone before people hear of it, but its page hangs, and it takes a moment until
@@ -374,14 +379,14 @@ test.describe("a scene that hangs", () => {
     await expect.poll(() => sceneFrames(page)).toEqual([victim]);
     // Its code would do the same again, so it is left alone until people ask.
     await page.waitForTimeout(2000);
-    expect(sceneFrames(page)).toEqual([victim]);
+    expect(await sceneFrames(page)).toEqual([victim]);
     expect((await noticesSeen(page)).join()).not.toContain("正在重新打开");
     await expectAlive(victim);
     await expectEditorWorks(page);
     await content(page, "preview").getByRole("button", { name: "重试" }).click();
     await expect(notice(page, "卡死了")).toHaveCount(0);
-    await expect.poll(() => sceneFrames(page).length).toBe(2);
-    await expect.poll(() => running(bad())).toBe(true);
+    await expect.poll(async () => (await sceneFrames(page)).length).toBe(2);
+    await expect.poll(async () => running(await bad())).toBe(true);
     problems.splice(0);
   });
 
@@ -397,26 +402,28 @@ test.describe("a scene that hangs", () => {
     const clips = Array.from({ length: count }, (_, index) => ({ above: index || false }));
     await importFolder(page, projectFolder({ a: { "index.html": FINE } }, clips));
     const originOf = (frame: Frame) => new URL(frame.url()).origin;
-    const shared = () =>
-      sceneFrames(page).filter((frame, _, all) =>
+    const shared = async () =>
+      (await sceneFrames(page)).filter((frame, _, all) =>
         all.some((other) => other !== frame && originOf(other) === originOf(frame)),
       );
-    await expect.poll(() => sceneFrames(page).length, { timeout: 30000 }).toBe(count);
+    await expect.poll(async () => (await sceneFrames(page)).length, { timeout: 30000 }).toBe(count);
     const allRun = async () =>
-      (await Promise.all(sceneFrames(page).map(running))).every((isRunning) => isRunning);
+      (await Promise.all((await sceneFrames(page)).map(running))).every((isRunning) => isRunning);
     await expect.poll(allRun, { timeout: 30000 }).toBe(true);
-    const before = sceneFrames(page);
-    const together = shared();
+    const before = await sceneFrames(page);
+    const together = await shared();
     expect(together).toHaveLength(2);
     await rememberNotices(page);
     hang(together[0]);
     const theRest = before.filter((frame) => !together.includes(frame));
     await expect
-      .poll(() => together.some((frame) => sceneFrames(page).includes(frame)), { timeout: 45000 })
+      .poll(async () => (await sceneFrames(page)).some((frame) => together.includes(frame)), {
+        timeout: 45000,
+      })
       .toBe(false);
-    await expect.poll(() => sceneFrames(page).length, { timeout: 30000 }).toBe(count);
+    await expect.poll(async () => (await sceneFrames(page)).length, { timeout: 30000 }).toBe(count);
     await expect.poll(allRun, { timeout: 30000 }).toBe(true);
-    expect(sceneFrames(page)).toEqual(expect.arrayContaining(theRest));
+    expect(await sceneFrames(page)).toEqual(expect.arrayContaining(theRest));
     await expect(notice(page, "正在重新打开")).toHaveCount(0, { timeout: 10000 });
     expect((await noticesSeen(page)).join()).toContain("没有响应，正在重新打开");
     problems.splice(0);
@@ -434,7 +441,7 @@ test.describe("a scene that hangs", () => {
     const frames = async () =>
       (await compositor(page)).evaluate(() => document.querySelectorAll("iframe").length);
     await expect.poll(frames).toBe(0);
-    await expect.poll(() => sceneFrames(page).length, { timeout: 60000 }).toBe(0);
+    await expect.poll(async () => (await sceneFrames(page)).length, { timeout: 60000 }).toBe(0);
     await content(page, "preview").getByRole("button", { name: "重试" }).click();
     await expect(notice(page, "卡死了")).toHaveCount(0);
     // It hangs again: by then the browser can still have the try before this one.
@@ -461,7 +468,7 @@ test.describe("a compositor that hangs", () => {
     await expect
       .poll(async () => [undefined, before].includes(await findCompositor(page)))
       .toBe(false);
-    await expect.poll(() => sceneFrames(page).length, { timeout: 10000 }).toBe(1);
+    await expect.poll(async () => (await sceneFrames(page)).length, { timeout: 10000 }).toBe(1);
     await expectEditorWorks(page);
     problems.splice(0);
   });
@@ -489,7 +496,7 @@ test.describe("a compositor that hangs", () => {
     await hang(page);
     await expect(page.getByText("预览没有响应，已经重新启动")).toBeVisible({ timeout: 15000 });
     // With one of them left in there, the new preview would never say hello.
-    await expect.poll(() => sceneFrames(page).length, { timeout: 10000 }).toBe(1);
+    await expect.poll(async () => (await sceneFrames(page)).length, { timeout: 10000 }).toBe(1);
     await expect(reading).toHaveCount(0);
     await expect(playing).toHaveCount(1);
     await bringIn("red.webm");
@@ -501,7 +508,7 @@ test.describe("a compositor that hangs", () => {
   test("stops after three times, with a way out", async ({ page, problems }) => {
     await openOne(page, FINE);
     for (let round = 0; round < 3; round += 1) {
-      await expect.poll(() => sceneFrames(page).length, { timeout: 15000 }).toBe(1);
+      await expect.poll(async () => (await sceneFrames(page)).length, { timeout: 15000 }).toBe(1);
       await expect
         .poll(
           async () =>
@@ -517,14 +524,14 @@ test.describe("a compositor that hangs", () => {
     await expect(notice(page, "预览一直没有响应")).toBeVisible({ timeout: 15000 });
     // The frame goes with its element, and the test hears of that a moment after the notice.
     await expect.poll(() => findCompositor(page)).toBeUndefined();
-    expect(sceneFrames(page)).toHaveLength(0);
+    expect(await sceneFrames(page)).toHaveLength(0);
     await expectEditorWorks(page);
     await content(page, "preview").getByRole("button", { name: "不运行场景，重新启动" }).click();
     await expect(notice(page, "场景没有运行")).toBeVisible();
-    await expect(sceneFrames(page)).toHaveLength(0);
+    await expect(await sceneFrames(page)).toHaveLength(0);
     await content(page, "preview").getByRole("button", { name: "重新运行场景" }).click();
     await expect(notice(page, "场景没有运行")).toHaveCount(0);
-    await expect.poll(() => sceneFrames(page).length, { timeout: 15000 }).toBe(1);
+    await expect.poll(async () => (await sceneFrames(page)).length, { timeout: 15000 }).toBe(1);
     problems.splice(0);
   });
 });
@@ -548,14 +555,14 @@ test.describe("the keyboard", () => {
   test("comes back to the editor after a scene took it", async ({ page, problems }) => {
     await openOne(page, THIEF);
     await ran(page, "steal");
-    await steal(sceneFrames(page)[0]);
+    await steal((await sceneFrames(page))[0]);
     await page.waitForTimeout(200);
     const active = await page.evaluate(() => document.activeElement?.tagName);
     expect(active).not.toBe("IFRAME");
     await expectEditorWorks(page);
-    const keys = await sceneFrames(page)[0]?.evaluate(
-      () => (window as unknown as { keys: string[] }).keys,
-    );
+    const keys = await (
+      await sceneFrames(page)
+    )[0]?.evaluate(() => (window as unknown as { keys: string[] }).keys);
     expect(keys).toEqual([]);
     problems.splice(0);
   });
@@ -566,7 +573,7 @@ test.describe("the keyboard", () => {
     await page.getByRole("button", { name: "命令面板" }).click();
     const input = page.getByRole("combobox");
     await input.fill("时");
-    await steal(sceneFrames(page)[0]);
+    await steal((await sceneFrames(page))[0]);
     await page.waitForTimeout(200);
     await page.keyboard.type("间");
     await expect(input).toHaveValue("时间");
@@ -601,7 +608,7 @@ test.describe("the keyboard", () => {
             });
           }),
       );
-      await steal(sceneFrames(page)[0]);
+      await steal((await sceneFrames(page))[0]);
       expect(await taken).toBe("IFRAME");
       // On a busy machine it goes to and fro a few times, and a key in between is lost.
       const first = menu.locator('[role^="menuitem"]:enabled').first();
@@ -630,7 +637,7 @@ test.describe("the keyboard", () => {
     await expect(search).toBeFocused();
     /** The scene on the card, not the one in the preview. */
     const onCard = async () => {
-      for (const frame of sceneFrames(page)) {
+      for (const frame of await sceneFrames(page)) {
         const holder = await frame.parentFrame()?.frameElement();
         if ((await holder?.getAttribute("data-compositor")) === "audition") return frame;
       }
@@ -651,7 +658,7 @@ test.describe("the keyboard", () => {
     await expect(search).toHaveValue("场景");
     // With two that keep it, one for each frame, neither gives it to the frame of the other.
     const card = await onCard();
-    await steal(sceneFrames(page).find((frame) => frame !== card));
+    await steal((await sceneFrames(page)).find((frame) => frame !== card));
     await page.waitForTimeout(200);
     await page.keyboard.type(" ");
     await expect(search).toHaveValue("场景 ");
@@ -661,13 +668,13 @@ test.describe("the keyboard", () => {
   test("a scene that goes on taking it is taken away", async ({ page, problems }) => {
     await openOne(page, THIEF);
     await ran(page, "steal");
-    const frame = sceneFrames(page)[0] as Frame;
+    const frame = (await sceneFrames(page))[0] as Frame;
     for (let round = 0; round < 6 && !frame.isDetached(); round += 1) {
       await steal(frame)?.catch(() => {});
       await page.waitForTimeout(150);
     }
     await expect(notice(page, "反复抢键盘焦点")).toBeVisible({ timeout: 5000 });
-    await expect(sceneFrames(page)).toHaveLength(0);
+    await expect(await sceneFrames(page)).toHaveLength(0);
     await expectEditorWorks(page);
     problems.splice(0);
   });
@@ -715,9 +722,9 @@ test.describe("the keyboard", () => {
     await ran(page, "press");
     const clips = content(page, "timeline").getByRole("option");
     await clickFirstClip(page);
-    await sceneFrames(page)[0]?.evaluate(() =>
-      (window as unknown as { press: () => void }).press(),
-    );
+    await (
+      await sceneFrames(page)
+    )[0]?.evaluate(() => (window as unknown as { press: () => void }).press());
     await page.waitForTimeout(300);
     await expect(clips).toHaveCount(1);
     problems.splice(0);
@@ -756,7 +763,7 @@ test.describe("what a scene says", () => {
     await openOne(page, html);
     await expectEditorWorks(page);
     await page.waitForTimeout(500);
-    await expect(sceneFrames(page)).toHaveLength(1);
+    await expect(await sceneFrames(page)).toHaveLength(1);
     problems.splice(0);
   });
 
@@ -782,7 +789,7 @@ test.describe("what a scene says", () => {
     await expect
       .poll(async () => {
         const answers = await Promise.all(
-          sceneFrames(page).map((frame) => frame.evaluate(() => "attack" in window)),
+          (await sceneFrames(page)).map((frame) => frame.evaluate(() => "attack" in window)),
         );
         return answers.filter(Boolean).length;
       })
@@ -790,7 +797,7 @@ test.describe("what a scene says", () => {
     const url = page.url();
     const shown = await compositor(page);
     const compositorUrl = shown.url();
-    for (const frame of sceneFrames(page)) {
+    for (const frame of await sceneFrames(page)) {
       await frame.evaluate(() => (window as unknown as { attack?: () => unknown }).attack?.());
     }
     await page.waitForTimeout(800);
@@ -809,7 +816,9 @@ test.describe("what a scene says", () => {
     await openOne(page, html);
     await ran(page, "push");
     const before = await page.evaluate(() => history.length);
-    await sceneFrames(page)[0]?.evaluate(() => (window as unknown as { push: () => void }).push());
+    await (
+      await sceneFrames(page)
+    )[0]?.evaluate(() => (window as unknown as { push: () => void }).push());
     expect(await page.evaluate(() => history.length)).toBe(before);
     problems.splice(0);
   });
