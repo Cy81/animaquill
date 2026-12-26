@@ -3,14 +3,19 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createProject, writeProject } from "@animaquill/schema";
 import type { Locator, Page } from "@playwright/test";
-import { emulatedCard, loseGraphics } from "./graphics-support.ts";
+import { emulatedCard, holdBackWebGl, loseGraphics } from "./graphics-support.ts";
 import {
+  canCapture,
   chooseFolder,
+  colorAt,
   content,
+  distance,
   expect,
   findCompositor,
   goTo,
+  openScene,
   previewButton,
+  sceneFrames,
   tab,
   test,
 } from "./scene-support.ts";
@@ -431,6 +436,57 @@ test("small pictures wait where the browser holds WebGL back, and come back with
   await expect(list.locator("[aria-disabled=true]")).toHaveCount(0);
   await page.evaluate(() => Reflect.deleteProperty(window, "heldBack"));
   await looksAsBefore(page, list, before);
+});
+
+test("a scene that gets no WebGL for a while starts over when it is there, and no error is left", async ({
+  page,
+  problems,
+}) => {
+  test.skip(!canCapture, "This browser cannot capture scenes");
+  test.setTimeout(240_000);
+  const green = [0, 255, 0, 255];
+  const isGreen = async () => distance(await colorAt(page, 100, 100), green) < 10;
+  // Without WebGL this throws.
+  await openScene(
+    page,
+    `<!doctype html><body style="margin:0;background:#00f">
+    <canvas id="c" style="display:block;width:100vw;height:100vh"></canvas>
+    <script>
+      const gl = document.getElementById("c").getContext("webgl2");
+      aq.frame(() => { gl.clearColor(0, 1, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); });
+    </script>`,
+  );
+  await expect.poll(isGreen, BACK).toBe(true);
+  await showTab(page, "problems");
+  const wrong = content(page, "problems").getByText(/clearColor|TypeError/);
+  let held = 0;
+  page.context().on("console", (message) => {
+    if (message.text() === "HELD") held += 1;
+  });
+  const giveBack = await holdBackWebGl(page);
+  await loseGraphics(page);
+  // It is there all the same meanwhile, without what it draws with WebGL.
+  await expect
+    .poll(async () => distance(await colorAt(page, 100, 100), [0, 0, 255, 255]) < 10, BACK)
+    .toBe(true);
+  expect(held).toBeGreaterThan(0);
+  await expect(wrong).toHaveCount(0);
+  // Longer than until it looks for the first time. Compositors get WebGL all along, which says
+  // nothing of scenes: it does not start over for that.
+  const without = await sceneFrames(page);
+  await page.waitForTimeout(5000);
+  expect(await sceneFrames(page)).toEqual(without);
+  expect(await isGreen()).toBe(false);
+  await expect(wrong).toHaveCount(0);
+  await giveBack();
+  await expect.poll(isGreen, BACK).toBe(true);
+  await expect(wrong).toHaveCount(0);
+  // It keeps what it has.
+  await page.waitForTimeout(3000);
+  expect(await isGreen()).toBe(true);
+  // Its code did throw, which only the console of the browser has.
+  expect(problems).toContainEqual(expect.stringContaining("clearColor"));
+  problems.splice(0, problems.length, ...problems.filter((text) => !text.includes("clearColor")));
 });
 
 test("the keyframes, the handles and the samples of texts look as they did", async ({ page }) => {

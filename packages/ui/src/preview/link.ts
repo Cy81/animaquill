@@ -32,6 +32,7 @@ import {
 } from "@animaquill/render";
 import { type PropertyValue, effectOfPath } from "@animaquill/schema";
 import type { DiagnosticsRecorder } from "../diagnostics/recorder.ts";
+import { pageGraphics } from "../graphics/page-graphics.ts";
 import type { MediaLibrary } from "../media/library.ts";
 import type { StandIn, StandIns } from "../proxy/proxies.ts";
 import type { ElementBoxes } from "../overlay/element-boxes.ts";
@@ -476,6 +477,7 @@ export class PreviewLink {
       this.#send({
         type: "setup",
         ...this.#setup,
+        ...pageGraphics.forSetup(),
         retired,
         ...(this.#skip.length > 0 && { skip: this.#skip }),
       });

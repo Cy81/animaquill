@@ -30,3 +30,39 @@ export async function loseGraphics(page: Page): Promise<void> {
   await session.send("Browser.crashGpuProcess" as never).catch(() => {});
   await session.detach().catch(() => {});
 }
+
+/**
+ * Canvases of scenes that open from now on get no WebGL, the way Chrome holds it back for two minutes
+ * where the graphics card went away twice: from the sites that had some, so not from a compositor,
+ * and an `OffscreenCanvas` still gets it. Each time a scene gets none it says HELD in the console.
+ * Gives what ends it, everywhere.
+ */
+export async function holdBackWebGl(page: Page): Promise<() => Promise<void>> {
+  const context = page.context();
+  await context.addInitScript(() => {
+    if (location.pathname !== "/scene.html") return;
+    Object.assign(globalThis, { isWebGlHeld: true });
+    const { getContext } = HTMLCanvasElement.prototype;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      ...given: unknown[]
+    ) {
+      const isHeld = String(given[0]).includes("webgl") && Reflect.get(globalThis, "isWebGlHeld");
+      if (!isHeld) return Reflect.apply(getContext, this, given);
+      const statusMessage = "Web page caused context loss and was blocked";
+      this.dispatchEvent(new WebGLContextEvent("webglcontextcreationerror", { statusMessage }));
+      console.debug("HELD");
+      return null;
+    } as never;
+  });
+  return async () => {
+    const end = () => void Object.assign(globalThis, { isWebGlHeld: false });
+    await context.addInitScript(end);
+    // One can be on its way out.
+    const scenes = context
+      .pages()
+      .flatMap((one) => one.frames())
+      .filter((frame) => frame.url().endsWith("/scene.html"));
+    await Promise.all(scenes.map((frame) => frame.evaluate(end).catch(() => {})));
+  };
+}

@@ -808,6 +808,7 @@ export class Workbench {
         retired: this.preview.retiredOrigins,
         compositor: new URL(compositorUrl, location.href).origin,
         run: false,
+        ...pageGraphics.forSetup(),
       }),
       onRetired: (origin) => this.preview.noteRetired(origin),
       process: this.preview.process,

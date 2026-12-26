@@ -115,15 +115,16 @@ const graphicsLost = () => new StillFailed({ reason: "graphics-lost" });
 
 /**
  * For a while after the graphics card went away, a browser may give no WebGL to any page. A new
- * compositor cannot tell that from a browser that has it turned off, and says so. This page knows:
- * people should try again then, and not go looking through their settings.
+ * compositor cannot always tell that from a browser that has it turned off, and says so. This page
+ * knows, or the browser said it itself, see `heldBack` of `StillFailure`: people should try again
+ * then, and not go looking through their settings.
  */
 export async function withoutBlame<Answer>(asked: Promise<Answer>): Promise<Answer> {
   try {
     return await asked;
   } catch (error) {
-    const isMissing = error instanceof StillFailed && error.failure.reason === "graphics";
-    if (!isMissing || !pageGraphics.isUnsure) throw error;
+    if (!(error instanceof StillFailed) || error.failure.reason !== "graphics") throw error;
+    if (!error.failure.heldBack && !pageGraphics.isUnsure) throw error;
     // With which moment of a look it was.
     throw Object.assign(graphicsLost(), { cell: (error as { cell?: number }).cell });
   }
@@ -562,7 +563,12 @@ export class ExportCompositor {
     const { setup, plan, full } = this.#options;
     this.#send({ type: "exporting" });
     const retired = [...(setup.retired ?? []), ...this.#retired];
-    this.#send({ type: "setup", ...setup, ...(this.#retired.length > 0 && { retired }) });
+    this.#send({
+      type: "setup",
+      ...setup,
+      ...pageGraphics.forSetup(),
+      ...(this.#retired.length > 0 && { retired }),
+    });
     this.#send({ type: "plan", plan, ...(full && { full }) });
     for (const [request, { question }] of this.#pending) {
       this.#send({ ...question, request } as ToCompositor);

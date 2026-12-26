@@ -210,6 +210,12 @@ interface Run {
   readonly sent: Map<string, { readonly value: unknown; readonly text: string }>;
   /** The speed of the clip as it got it, as text. */
   time?: string | undefined;
+  /** Its code wanted WebGL and its page got none. `blocked` when the browser said that it holds it back. */
+  withoutWebGl?: { readonly blocked: boolean };
+  /** It was started because there is WebGL again, which happens once. */
+  isAgain?: boolean;
+  /** Says what went wrong in it while WebGL is held back, which may be all that is wrong. */
+  readonly unsaid: (() => void)[];
 }
 
 /** Somebody who only takes the picture of one frame. */
@@ -254,6 +260,12 @@ interface Failed {
   readonly key: string;
   readonly status: SceneStatus;
 }
+
+/** A little longer than scenes look for WebGL, which is longer than a browser holds it back for. */
+const WEBGL_LIMIT_MS = 185_000;
+
+/** A picture of a scene that has to do without WebGL for a while is not one to give out. */
+const heldBack = () => new StillFailed({ reason: "graphics", heldBack: true });
 
 const isScene = (layer: RenderLayer): layer is RenderLayer & { source: SceneSource } =>
   layer.source.kind === "scene";
@@ -439,6 +451,9 @@ export class SceneLayers {
   /** False once a page said that this browser cannot capture. */
   #canCapture = true;
   #nextSlot = 0;
+  /** It was waited for long enough: this computer has no WebGL, and scenes are what they are. */
+  #isWebGlMissing = false;
+  #webGlLimit: ReturnType<typeof setTimeout> | undefined;
 
   constructor(options: SceneLayersOptions) {
     this.#options = options;
@@ -547,7 +562,9 @@ export class SceneLayers {
       return Promise.reject(new StillFailed({ reason: "scene", layer, status }));
     }
     const frame = this.#frameFor(entry.layer, plan);
-    if (this.#isExact(entry, entry.picture, frame)) return Promise.resolve(entry.picture.hold());
+    if (this.#lacksWebGl(entry)) return Promise.reject(heldBack());
+    if (!this.#isHeldBack(entry.current) && this.#isExact(entry, entry.picture, frame))
+      return Promise.resolve(entry.picture.hold());
     if (this.#isOut(entry)) return Promise.reject(this.#notRunning(entry));
     return new Promise((got, failed) => {
       this.#endExact(entry, this.#notRunning(entry));
@@ -558,6 +575,60 @@ export class SceneLayers {
       }
       this.#expectPicture(entry);
     });
+  }
+
+  /**
+   * Whether a run goes without WebGL only for now. One that was started again for that and still has
+   * none has another reason, unless the browser says so.
+   */
+  #isHeldBack(run: Run | undefined): boolean {
+    if (!run?.withoutWebGl || this.#isWebGlMissing) return false;
+    return run.withoutWebGl.blocked || (this.#setup?.isCardUnsure === true && !run.isAgain);
+  }
+
+  /** Whether that is so of what a clip shows, and nothing better is on its way. */
+  #lacksWebGl({ current, next }: Entry): boolean {
+    return this.#isHeldBack(current) && (!next || this.#isHeldBack(next));
+  }
+
+  #onNoWebGl(entry: Entry, run: Run, blocked: boolean): void {
+    run.withoutWebGl = { blocked: blocked || run.withoutWebGl?.blocked === true };
+    if (!this.#isHeldBack(run)) return;
+    if (this.#lacksWebGl(entry)) this.#endExact(entry, heldBack());
+    clearTimeout(this.#webGlLimit);
+    this.#webGlLimit = setTimeout(() => this.#endWebGl(), WEBGL_LIMIT_MS);
+  }
+
+  /**
+   * A scene that had to do without WebGL would get some now: it starts over, and takes over once it
+   * has a picture, as after a change. Once, or one that gets none for a reason of its own would go
+   * on for ever.
+   */
+  #onWebGlThere(entry: Entry, run: Run): void {
+    const plan = this.#plan;
+    const { layer, current, next } = entry;
+    // What a run has that started since shows by itself.
+    if (!plan || run !== (next ?? current) || run.isAgain || !isScene(layer)) return;
+    if (!this.#isHeldBack(run)) return;
+    // Nobody sees it. When its clip comes back it starts anew.
+    if (entry.stopLingering) {
+      this.#close(entry);
+      return;
+    }
+    const content = this.#contents.get(contentKey(layer.source));
+    const isNow = run.key === this.#keyOf(layer, plan) && run.host.state !== "stopped";
+    if (!content || !isNow) return;
+    next?.host.close();
+    entry.next = this.#start(entry, run.key, content, plan);
+    entry.next.isAgain = true;
+  }
+
+  /** Nobody waits for WebGL any more, so what went wrong without it is what is wrong. */
+  #endWebGl(): void {
+    const held = [...this.#runs()].filter((run) => this.#isHeldBack(run));
+    if (held.length === 0) return;
+    this.#isWebGlMissing = true;
+    for (const { unsaid } of held) for (const say of unsaid.splice(0)) say();
   }
 
   /** Whether a picture is of the frame, with the pixels the plan has for it. */
@@ -651,6 +722,8 @@ export class SceneLayers {
   #expectPicture(entry: Entry): void {
     const wait = entry.exact;
     if (!wait || wait.stopGrace || entry.reached !== wait.frame) return;
+    // It waits for the run that takes over from this one.
+    if (this.#isHeldBack(entry.current)) return;
     const grace = this.#options.grace ?? whileOnScreen;
     wait.stopGrace = grace(() => {
       const { id } = entry.layer;
@@ -1104,6 +1177,8 @@ export class SceneLayers {
       onState: (state) => run && this.#onState(entry, run, state),
       onProblem: (problem) => run && this.#onProblem(entry, run, source.revision, problem),
       onFailure: (failure) => run && this.#onFailure(entry, run, failure),
+      onNoWebGl: (blocked) => run && this.#onNoWebGl(entry, run, blocked),
+      onWebGlThere: () => run && this.#onWebGlThere(entry, run),
       onPicture: ({ frame, image, capture: measured }) => {
         if (run) this.#onPicture(entry, run, new HeldPicture(image, frame, measured));
         else image.close();
@@ -1132,7 +1207,15 @@ export class SceneLayers {
     };
     const host = (this.#options.makeHost ?? ((all) => new SceneHost(all)))(options);
     const { revision } = source;
-    const started: Run = { key, revision, host, capture, frame: undefined, sent: new Map() };
+    const started: Run = {
+      key,
+      revision,
+      host,
+      capture,
+      frame: undefined,
+      sent: new Map(),
+      unsaid: [],
+    };
     run = started;
     try {
       if (this.#handlesFor.has(layer.id)) host.handles(true);
@@ -1337,7 +1420,9 @@ export class SceneLayers {
   #onProblem(entry: Entry, run: Run, revision: string, problem: SceneProblem): void {
     const { id } = entry.layer;
     const tell = () => this.#options.send({ type: "scene-problem", layer: id, revision, problem });
-    if (problem.code === "capture-timeout") whenOnScreen(tell);
+    // A scene without WebGL often throws, and there is nothing wrong with its code.
+    if (this.#isHeldBack(run) && !run.isAgain) run.unsaid.push(tell);
+    else if (problem.code === "capture-timeout") whenOnScreen(tell);
     else tell();
     if (run === entry.next && isNotCode(problem)) {
       const { message = "" } = problem;
@@ -1392,7 +1477,12 @@ export class SceneLayers {
     entry.picture = picture;
     if (entry.status.state !== "ready") this.#setStatus(entry, { state: "ready" });
     const wait = entry.exact;
-    if (wait && this.#isExact(entry, picture, wait.frame)) {
+    if (wait && this.#lacksWebGl(entry)) this.#endExact(entry, heldBack());
+    else if (
+      wait &&
+      !this.#isHeldBack(entry.current) &&
+      this.#isExact(entry, picture, wait.frame)
+    ) {
       entry.exact = undefined;
       wait.stopGrace?.();
       wait.got(picture.hold());

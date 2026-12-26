@@ -27,6 +27,9 @@ describe("readFromScene", () => {
     [{ type: "pong", nonce: 9 }],
     [{ type: "objects", registration: '{"objects":[],"elements":[],"complete":true}' }],
     [{ type: "objects-unsure" }],
+    [{ type: "no-webgl", blocked: true }],
+    [{ type: "no-webgl", blocked: false }],
+    [{ type: "webgl-there" }],
     [{ type: "handles", frame: 3, handles: [{ object: "arm" }] }],
     [{ type: "elements", frame: 3, boxes: [{ id: "title", box: [1, -2, 30.5, 4] }] }],
   ])("takes %j", (message) => {

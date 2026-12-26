@@ -1953,6 +1953,20 @@ describe("an export whose graphics card goes away", () => {
     expect(cardFailed(context)).toBeUndefined();
   });
 
+  it("waits where only the browser knows that the card went away, as on a page just opened", async () => {
+    const context = losing((index, time) =>
+      index === 100 && time <= 3
+        ? new StillFailed({ reason: "graphics", heldBack: true })
+        : undefined,
+    );
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    expect(waits).toEqual([1000, 5000]);
+    expect(wholeOf(context)).toEqual(inOrder(600));
+    expect(cardFailed(context)).toBeUndefined();
+  });
+
   it("counts anew once it got to another place to go on from", async () => {
     const context = losing((index, time) =>
       (index === 100 || index === 400) && time <= 4 ? lost() : undefined,

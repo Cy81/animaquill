@@ -333,7 +333,7 @@ aq.frame((seconds) => {
 - 定位时一直没有进展的场景按卡死处理。一直在走、只是走得慢的场景不算。
 - 没有闭合的 `<script>` 不运行，并列进问题选项卡。
 - `showModal`、popover 和全屏捕获不到，会列进问题选项卡。
-- 页面里的 `<canvas>`，包括 WebGL，单独合成，见上面 [canvas](#canvas)。WebGL 的 `preserveDrawingBuffer` 总是打开。
+- 页面里的 `<canvas>`，包括 WebGL，单独合成，见上面 [canvas](#canvas)。WebGL 的 `preserveDrawingBuffer` 总是打开。显卡刚断开时可能暂时拿不到 WebGL，拿得到以后场景会自动重开。
 - 发给合成器的画面大小不对，或者多到屏幕来不及显示，场景会被移除，不会重试。
 - 场景的文件夹只放文本，图片这些放进素材，用 `aq.asset(id)`；字体直接写名字。
 - 场景拿到的是它自己的文件夹、`code/` 和它用到的素材。别的场景的文件它拿不到。

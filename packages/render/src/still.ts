@@ -30,9 +30,10 @@ export type StillFailure =
   | { readonly reason: "encoder"; readonly message: string }
   /**
    * An effect or a transition needs shaders, and this browser has no WebGL 2: usually its graphics
-   * acceleration is off. The preview goes on without it.
+   * acceleration is off. The preview goes on without it. `heldBack` when it is a scene whose code
+   * gets no WebGL only for a while, right after the graphics card went away.
    */
-  | { readonly reason: "graphics" }
+  | { readonly reason: "graphics"; readonly heldBack?: true }
   /**
    * The graphics card, or the connection to it, went away while it was made, and took what was drawn
    * along. The next time it is there.

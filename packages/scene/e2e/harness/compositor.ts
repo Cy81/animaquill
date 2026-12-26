@@ -51,6 +51,7 @@ addEventListener(
 interface Scene {
   readonly host: SceneHost;
   readonly problems: SceneProblem[];
+  readonly noWebGl: SceneInfo["noWebGl"][number][];
   readonly failures: SceneFailure[];
   readonly positions: number[];
   readonly pictures: PictureInfo[];
@@ -113,6 +114,7 @@ function open(scene: OpenScene) {
   const id = nextScene;
   nextScene += 1;
   const problems: SceneProblem[] = [];
+  const noWebGl: SceneInfo["noWebGl"][number][] = [];
   const failures: SceneFailure[] = [];
   const positions: number[] = [];
   const pictures: PictureInfo[] = [];
@@ -151,6 +153,8 @@ function open(scene: OpenScene) {
       }
     },
     onProblem: (problem) => problems.push(problem),
+    onNoWebGl: (blocked) =>
+      noWebGl.push({ blocked, pictures: pictures.length, problems: problems.length }),
     onFailure: (failure) => {
       failures.push(failure);
       if (scene.closeOnFailure) host.close();
@@ -175,7 +179,7 @@ function open(scene: OpenScene) {
     },
   };
   const host = new SceneHost(options);
-  scenes.set(id, { host, problems, failures, positions, pictures });
+  scenes.set(id, { host, problems, noWebGl, failures, positions, pictures });
   if (scene.values) host.channels("start", scene.values);
   const opened = host.open();
   // Again and again, so that some of it arrives while the project is loading. The host holds this
@@ -249,12 +253,13 @@ const methods: Readonly<Record<string, (...args: never[]) => unknown>> = {
     farewell.evict(source ?? null);
   },
   info: (id: number): SceneInfo => {
-    const { host, problems, failures, positions, pictures } = sceneOf(id);
+    const { host, problems, noWebGl, failures, positions, pictures } = sceneOf(id);
     return {
       origin: host.origin,
       state: host.state,
       capture: host.capture,
       problems,
+      noWebGl,
       failures,
       positions,
       pictures,

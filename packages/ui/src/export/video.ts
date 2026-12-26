@@ -414,6 +414,12 @@ class FrameFailed extends Error {
 const reasonIn = (error: unknown): ExportFailure["reason"] | undefined =>
   error instanceof FrameFailed || error instanceof StillFailed ? error.failure.reason : undefined;
 
+/** Whether there is no picture only because the browser holds WebGL back for a while. */
+const isHeldBackIn = (error: unknown): boolean => {
+  if (!(error instanceof FrameFailed || error instanceof StillFailed)) return false;
+  return error.failure.reason === "graphics" && error.failure.heldBack === true;
+};
+
 /** A new encoder after a pause does not encode the way the first one did, so the file cannot go on. */
 class ResumeFailed extends Error {
   constructor() {
@@ -2126,7 +2132,8 @@ export class VideoExport {
     /** Whether this is the graphics card having gone away, which it comes back from. */
     const isCardAway = (error: unknown): boolean => {
       const reason = reasonIn(error);
-      if (reason === "graphics-lost") cardLostAt = performance.now();
+      // A page that was opened after it went only knows of it from the browser, by way of this.
+      if (reason === "graphics-lost" || isHeldBackIn(error)) cardLostAt = performance.now();
       // Nor does a page answer while it waits for a graphics card that starts anew.
       const isPart = reason === "graphics" || reason === "compositor";
       return reason === "graphics-lost" || (isPart && wasCardJustLost());

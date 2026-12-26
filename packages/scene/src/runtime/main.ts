@@ -38,6 +38,7 @@ import {
 import { measureTexts, measureBoxes } from "./texts.ts";
 import { installTime, realTime } from "./time.ts";
 import { Transport } from "./transport.ts";
+import { watchWebGl } from "./webgl.ts";
 import { clockOfScene } from "@animaquill/core/time-map";
 
 /** The global that the rewritten project calls. */
@@ -633,6 +634,12 @@ async function main(): Promise<void> {
   installTime(clock);
   keepHistory();
   keepDrawings();
+  watchWebGl({
+    // Before the picture of the frame that has to do without, and what its code says to it.
+    onNone: (blocked) => send({ type: "no-webgl", blocked }),
+    onThere: () => send({ type: "webgl-there" }),
+    later: real.setTimeout,
+  });
   keepCoversUnseen();
   keepFocusAway(() => problems.report({ kind: "api", code: "focus" }));
   warnAboutTopLayer((api) => problems.report({ kind: "api", code: "top-layer", target: api }));

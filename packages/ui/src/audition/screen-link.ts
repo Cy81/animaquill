@@ -1,5 +1,6 @@
 import { buildRenderPlan, type RenderPlan } from "@animaquill/core";
 import type { FromCompositor, SceneSetup, ToCompositor } from "@animaquill/render";
+import { pageGraphics } from "../graphics/page-graphics.ts";
 import { sceneContent } from "../preview/content.ts";
 import { scaledSize } from "../preview/draw-size.ts";
 import { KeyboardKeeper } from "../preview/keyboard.ts";
@@ -106,7 +107,7 @@ export class ScreenLink {
     if (data.type === "ready") {
       if (!this.#plan) return;
       this.#ready = true;
-      this.#send({ type: "setup", ...this.#options.setup });
+      this.#send({ type: "setup", ...this.#options.setup, ...pageGraphics.forSetup() });
       this.#send({ type: "plan", plan: this.#plan });
       const playing = this.#playing;
       this.#playing = false;

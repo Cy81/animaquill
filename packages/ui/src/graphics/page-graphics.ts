@@ -1,4 +1,4 @@
-import { GraphicsWatch, StillFailed } from "@animaquill/render";
+import { GraphicsWatch, StillFailed, type SceneSetup } from "@animaquill/render";
 import { Emitter } from "../workbench/emitter.ts";
 
 /** How often something is made in all, when the graphics card goes away each time it is. */
@@ -58,6 +58,11 @@ export class PageGraphics {
   /** Whether it went a short while ago, so that what is not there may just not be there yet. */
   get isUnsure(): boolean {
     return this.#now - this.#lostAt < UNSURE_MS;
+  }
+
+  /** What a compositor that starts now has to know of it, as a part of its setup. */
+  forSetup(): Pick<SceneSetup, "isCardUnsure"> {
+    return this.isUnsure ? { isCardUnsure: true } : {};
   }
 
   /**

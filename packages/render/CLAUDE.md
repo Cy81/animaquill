@@ -6,6 +6,7 @@
 - 场景的一张画面从下到上是背景、放在后面的 canvas、整页 HTML、放在前面的 canvas（`scene/src/runtime/layers.ts`）。canvas 的前后按页面结构算，不看这一帧显示了什么，淡入淡出时才不跳。背景要单独画时由 `stage.ts` 的 `partBackground` 从 body 上分出来，要在请求绘制之前做。
 - 场景的画面哪里有东西（`scene-cover`，长边 96 格，一格是平均的不透明度）由 `src/cover.ts` 从留着的那张画面缩出来，编辑器靠它点穿透明的地方。只给被问手柄的图层，播放时不算；同一层两张至少隔 100 毫秒，算得慢就隔得更久，最后一张一定发。场景到了这一帧却没有画面的（整页藏着时浏览器截不出来），发的是这时看得到的：上一张的；一张都没有就是全空，画着占位图案的（`showsPlaceholder`，开发页的 `?sceneStage=plain` 也算）是全满。缩小要在显卡上做、只读回小图，而且要取平均（`imageSmoothingQuality` 不能是 `low`），否则细线就没了。
 - 显卡会断开，画布和留着的图当场变空。合成器里凡是交出去的成品走 `sendIfWhole`、报失败走 `sendFailure`，先看一眼 `src/graphics-watch.ts` 的探子；断开只说一次 `graphics-lost`，由外面换一个新的合成器。文件读不了一律由 `src/read-failures.ts` 说：解码器比画布先知道显卡断了，不等一下就会怪到好的文件头上。`graphics-watch.ts` 也进做代理的 worker，不要让它引别的。
+- 显卡断开两次后，浏览器约两分钟不给用过 WebGL 的站点 `<canvas>` 的 WebGL（`OffscreenCanvas` 照给，着色器不受影响）。场景说没拿到、而且是被扣着（浏览器说的，或者 `SceneSetup.isCardUnsure`）时，`SceneLayers` 不交它的画面（`reason: "graphics"`、`heldBack`），它报的错先扣着；场景自己问到有了才重开它，每个只重开一次。新加的建合成器的地方，`setup` 里要带上 `pageGraphics.forSetup()`。
 - 内置转场的代码在 `src/transitions`，写法和第三方代码一样（`aq.render`，拿到两边的画面和进度），在合成器里直接调用。
 - 淡入淡出和叠化有不经过代码的快路，结果要和按代码算的一致，改的时候两条路都要测。
 - `progress` 为 0 时必须逐像素等于前一边、为 1 时等于后一边，对照图测试（`ui/e2e/looks.spec.ts`）盯着。

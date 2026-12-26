@@ -124,6 +124,13 @@ export interface SceneHostOptions {
   /** What it registered before is not all there is any more. */
   readonly onObjectsUnsure?: () => void;
   /**
+   * Its code wants WebGL and the browser gives its page none now: what it draws goes without from
+   * the next picture on. `blocked` when the browser says that it only holds it back.
+   */
+  readonly onNoWebGl?: (blocked: boolean) => void;
+  /** After that: it would get WebGL now, if it started over. */
+  readonly onWebGlThere?: () => void;
+  /**
    * Where the objects of its code are and what can be grabbed of them, on a frame, while it was asked
    * to say so: see `handles`. Nothing but a list was checked: it is for `readHandles`.
    */
@@ -603,6 +610,13 @@ export class SceneHost {
         break;
       case "objects-unsure":
         this.#options.onObjectsUnsure?.();
+        break;
+      case "no-webgl":
+        // Also of one on its way: what it looks like comes along when it takes over.
+        this.#options.onNoWebGl?.(message.blocked);
+        break;
+      case "webgl-there":
+        this.#options.onWebGlThere?.();
         break;
       case "handles":
         // What is not on the picture yet has nothing to grab.

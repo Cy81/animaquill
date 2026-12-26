@@ -265,7 +265,7 @@ The new scene opens beside the old one, goes to the moment and takes over once i
 - The files of other scenes are out of reach; what two share is in `code/`.
 - Paths stand in the page, the styles and the scripts as they are. A relative path in a CSS `url()` or `innerHTML` that code puts together is blocked; assets go by `aq.asset(id)`.
 - `history` and `location.hash` are of no use.
-- `preserveDrawingBuffer` of WebGL is on.
+- `preserveDrawingBuffer` of WebGL is on. Right after the graphics card went away there may be no WebGL for a while; the scene starts over by itself once there is.
 
 ## Sound
 

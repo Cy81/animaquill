@@ -80,8 +80,10 @@ it("tells of each loss, and is unsure for three minutes after it", () => {
   lose();
   expect(lost).toHaveBeenCalledTimes(2);
   expect(graphics.isUnsure).toBe(true);
+  expect(graphics.forSetup()).toEqual({ isCardUnsure: true });
   pass(3 * 60_000);
   expect(graphics.isUnsure).toBe(false);
+  expect(graphics.forSetup()).toEqual({});
 });
 
 it("knows of a loss before anybody asked for anything, once it watches", () => {

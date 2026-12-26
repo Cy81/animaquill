@@ -5,9 +5,9 @@ import { createProject, writeProject } from "@animaquill/schema";
 import type { Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
 import { goToSettingsGroup, settingsOf } from "./ai-support.ts";
-import { emulatedCard, loseGraphics } from "./graphics-support.ts";
+import { emulatedCard, holdBackWebGl, loseGraphics } from "./graphics-support.ts";
 import { toneFile } from "./project-files.ts";
-import { chooseFolder, expect, goTo, tab, test } from "./scene-support.ts";
+import { canCapture, chooseFolder, expect, goTo, openAnyway, tab, test } from "./scene-support.ts";
 
 test.use({ withProject: false, launchOptions: emulatedCard });
 
@@ -23,8 +23,29 @@ const FORMAT = { id: "small", name: "小屏", width: 320, height: 180, fps: Stri
 
 const dialog = (page: Page) => page.getByRole("dialog");
 
-/** A red square that goes from left to right, words that are there all the time, and a tone. */
-function projectFolder(): string {
+/**
+ * All of it is drawn with WebGL: a color that changes, and a bar that goes along. Without WebGL its
+ * code throws, and there is nothing to see of it.
+ */
+const DRAWN_IN_WEBGL = `<!doctype html><body style="margin:0">
+<canvas id="c" width="320" height="180" style="display:block;width:100vw;height:100vh"></canvas>
+<script>
+  const gl = document.getElementById("c").getContext("webgl2");
+  aq.frame((seconds) => {
+    const fill = (r, g, b) => { gl.clearColor(r, g, b, 1); gl.clear(gl.COLOR_BUFFER_BIT); };
+    gl.disable(gl.SCISSOR_TEST);
+    fill(0, 0.5 + 0.02 * seconds, 0.5);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(Math.round(seconds * 14), 0, 30, 180);
+    fill(0.2, 0.1, 0);
+  });
+</script>`;
+
+/**
+ * A red square that goes from left to right, words that are there all the time, and a tone. With a
+ * page, there is a scene of that behind them.
+ */
+function projectFolder(html?: string): string {
   const files: Map<string, string | Buffer> = writeProject(
     createProject({ name: "显卡断开", format: FORMAT }),
   );
@@ -65,6 +86,13 @@ function projectFolder(): string {
       track.clips = [{ id: "tone", ...all, source: { kind: "audio", media: { asset: "tone" } } }];
   }
   timeline.tracks.push({ id: "above", kind: "video", clips: [words] } as never);
+  if (html !== undefined) {
+    const back = { id: "back", ...all, source: { kind: "scene", scene: "webgl" } };
+    timeline.tracks.unshift({ id: "behind", kind: "video", clips: [back] } as never);
+    const manifest = { name: "三维", entry: "index.html", runtime: 1 };
+    files.set("scenes/webgl/scene.json", JSON.stringify(manifest));
+    files.set("scenes/webgl/index.html", html);
+  }
   files.set(path, JSON.stringify(timeline));
   const tone = { name: "测试音", kind: "audio", path: "assets/tone.wav" };
   files.set("assets.json", JSON.stringify({ assets: { tone } }));
@@ -103,11 +131,12 @@ const savePicker = () => {
   Object.assign(window, { showSaveFilePicker: pick });
 };
 
-async function open(page: Page): Promise<void> {
+async function open(page: Page, html?: string): Promise<void> {
   await page.context().addInitScript(watch, FPS);
   await page.context().addInitScript(savePicker);
   await page.reload();
-  await chooseFolder(page, projectFolder());
+  await chooseFolder(page, projectFolder(html));
+  if (html !== undefined) await openAnyway(page);
   await expect(tab(page, "preview")).toBeVisible({ timeout: 90_000 });
 }
 
@@ -257,7 +286,11 @@ const wrongOnes = (seen: readonly Seen[], usual: readonly Seen[]) =>
  * The graphics card goes away at these frames of an export, one after the other. Gives the file, and
  * the frames that an encoder started with, each of which is where the export went on from.
  */
-async function exportLosing(page: Page, at: readonly number[]) {
+async function exportLosing(
+  page: Page,
+  at: readonly number[],
+  lose: () => Promise<void> = () => loseGraphics(page),
+) {
   const starts: number[] = [];
   let losses = 0;
   let last = Infinity;
@@ -268,7 +301,7 @@ async function exportLosing(page: Page, at: readonly number[]) {
     const next = at[starts.length - 1];
     if (losses >= starts.length || next === undefined || frame < next) return;
     losses += 1;
-    void loseGraphics(page);
+    void lose();
   });
   const file = await exportVideo(page, "the export during which the graphics card goes away");
   stop();
@@ -305,6 +338,44 @@ test.describe("an export whose graphics card goes away", () => {
       );
     });
   }
+});
+
+test("an export waits for the WebGL of a scene, and no frame goes without", async ({
+  page,
+  problems,
+}) => {
+  test.skip(!canCapture, "This browser cannot capture scenes");
+  test.setTimeout(400_000);
+  await open(page, DRAWN_IN_WEBGL);
+  const usual = await framesIn(page, await exportVideo(page, "the export that nothing happens to"));
+  expect(usual).toHaveLength(FRAMES);
+  let held = 0;
+  let giveBack = async () => {};
+  page.context().on("console", (message) => {
+    if (message.text() !== "HELD") return;
+    held += 1;
+    // The export is on its way to a picture without what the scene draws.
+    if (held === 1) setTimeout(() => void giveBack(), 2000);
+  });
+  const { file, starts } = await exportLosing(page, [KEPT + 5], async () => {
+    giveBack = await holdBackWebGl(page);
+    await loseGraphics(page);
+  });
+  // The scene did ask and got none, or this would show nothing.
+  expect(held).toBeGreaterThan(0);
+  const thrown = problems.filter((text) => text.includes("reading 'disable'"));
+  expect(thrown).not.toEqual([]);
+  problems.splice(0, problems.length, ...problems.filter((text) => !thrown.includes(text)));
+  // Which is not what is wrong with it, and it is not in the video.
+  await page.getByTestId("title-export").click();
+  await expect(dialog(page).getByText("导出完成")).toBeVisible();
+  await page.screenshot({ path: "/work/shots/webgl-export-done.png" });
+  await expect(dialog(page).getByText("场景代码出错")).toHaveCount(0);
+  expect(starts[0]).toBe(0);
+  expect(starts.slice(1).every((frame) => frame === KEPT)).toBe(true);
+  const seen = await framesIn(page, file);
+  expect(seen).toHaveLength(FRAMES);
+  expect(wrongOnes(seen, usual)).toEqual([]);
 });
 
 test("a still comes out whole when the graphics card goes away while it is made", async ({

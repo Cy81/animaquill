@@ -124,6 +124,12 @@ export interface SceneSetup {
    * time would be up first, and nobody would hear of it.
    */
   readonly hasDeadline?: boolean;
+  /**
+   * The graphics card went away a short while ago, as far as the editor knows: WebGL that is not
+   * there may only be held back by the browser, which this page cannot tell by itself. It waits for
+   * that then, and gives out no picture of a scene that has to do without.
+   */
+  readonly isCardUnsure?: boolean;
 }
 
 /** A scene as far as its code can tell, which hangs again if it did: with other code or parameters it may not. */

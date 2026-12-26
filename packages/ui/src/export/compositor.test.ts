@@ -804,6 +804,30 @@ describe("an export compositor whose graphics card goes away", () => {
     compositor.dispose();
   });
 
+  it("tells each page whether the card went a short while ago", async () => {
+    const unsure = vi.spyOn(pageGraphics, "isUnsure", "get").mockReturnValue(true);
+    try {
+      const { compositor, pages } = opened();
+      void compositor.still(1).catch(() => {});
+      await settle();
+      expect(pages[0]?.sent[1]).toMatchObject({ type: "setup", isCardUnsure: true });
+      compositor.dispose();
+    } finally {
+      unsure.mockRestore();
+    }
+  });
+
+  it("believes the browser that it holds WebGL back, also where nothing is known of a loss", async () => {
+    const { compositor, pages } = opened();
+    const asked = compositor.still(1).catch((error: unknown) => (error as StillFailed).failure);
+    await settle();
+    const [still] = questionsOf(pages[0]);
+    const failure = { reason: "graphics", heldBack: true } as const;
+    pages[0]?.say({ type: "still", request: still?.request ?? 0, failure });
+    expect(await asked).toEqual({ reason: "graphics-lost" });
+    compositor.dispose();
+  });
+
   it("does not say that graphics are turned off while the browser holds them back", async () => {
     const unsure = vi.spyOn(pageGraphics, "isUnsure", "get");
     try {

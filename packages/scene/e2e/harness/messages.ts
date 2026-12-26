@@ -82,6 +82,12 @@ export interface SceneInfo {
   readonly capture: boolean | undefined;
   readonly problems: readonly SceneProblem[];
   readonly failures: readonly SceneFailure[];
+  /** What it said of WebGL that nobody gets, with how many pictures and problems came before. */
+  readonly noWebGl: readonly {
+    readonly blocked: boolean;
+    readonly pictures: number;
+    readonly problems: number;
+  }[];
   readonly positions: readonly number[];
   readonly pictures: readonly PictureInfo[];
   readonly frames: number;

@@ -136,6 +136,21 @@ class FakeHost implements Host {
     this.options.onFailure?.(all as SceneFailure);
   }
 
+  /** Its code wants WebGL and gets none. */
+  goWithoutWebGl(blocked = false): void {
+    this.options.onNoWebGl?.(blocked);
+  }
+
+  /** It would get some now. */
+  findsWebGl(): void {
+    this.options.onWebGlThere?.();
+  }
+
+  /** Its code throws. */
+  throws(message = "Error: No context"): void {
+    this.options.onProblem?.({ kind: "error", message, frame: 0 });
+  }
+
   picture(frame = 0, capture = this.resolutions.at(-1) ?? this.options.load.capture): FakeImage {
     const image = new FakeImage();
     this.options.onPicture?.({ frame, image: image as unknown as ImageBitmap, capture });
@@ -273,6 +288,125 @@ describe("a page that goes", () => {
     scenes.follow(undefined, 12);
     scenes.handle({ type: "play", seconds: 12, at: 0, rate: 1, jump: true });
     expect(hosts).toHaveLength(2);
+  });
+});
+
+describe("a scene that gets no WebGL", () => {
+  const FRAME = 60;
+  /** Longer than anybody waits. */
+  const LONG_MS = 190_000;
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  /** Scenes `a` and `b` at 12 seconds, of which `a` is the one that wants WebGL. */
+  const both = (setupMessage = {}) => {
+    const context = setup(setupMessage);
+    context.scenes.follow(planOf(layer("a"), layer("b")), 12);
+    context.scenes.handle(CONTENT);
+    const [a, b] = context.hosts as [FakeHost, FakeHost];
+    for (const host of [a, b]) host.ready();
+    const problems = () =>
+      context.sent.flatMap((message) => (message.type === "scene-problem" ? [message.layer] : []));
+    const failure = (id: string) =>
+      context.scenes.exactPicture(id).then(
+        () => undefined,
+        (error: unknown) => (error as StillFailed).failure,
+      );
+    return { ...context, a, b, problems, failure };
+  };
+  const HELD = { reason: "graphics", heldBack: true };
+
+  describe.each([
+    ["the browser says that it holds it back", {}, true],
+    ["the graphics card went away just before", { isCardUnsure: true }, false],
+  ] as const)("while %s", (_, setupMessage, blocked) => {
+    it("gives no picture of it, before or after the picture came, and those of others", async () => {
+      const { a, b, failure } = both(setupMessage);
+      const waiting = failure("a");
+      a.goWithoutWebGl(blocked);
+      expect(await waiting).toEqual(HELD);
+      a.picture(FRAME);
+      expect(await failure("a")).toEqual(HELD);
+      b.picture(FRAME);
+      expect(await failure("b")).toBeUndefined();
+    });
+
+    it("still shows it, and starts it over once there is some, without a gap", async () => {
+      const { scenes, hosts, a, failure } = both(setupMessage);
+      a.goWithoutWebGl(blocked);
+      a.picture(FRAME);
+      expect(scenes.pictureOf("a")).toBeDefined();
+      a.findsWebGl();
+      expect(hosts).toHaveLength(3);
+      // The old one stays until the new one has a picture, which is the one to give out.
+      expect(a.closed).toBe(false);
+      const waiting = failure("a");
+      a.picture(FRAME);
+      hosts[2]?.ready();
+      hosts[2]?.picture(FRAME);
+      expect(await waiting).toBeUndefined();
+      expect(a.closed).toBe(true);
+      hosts[2]?.findsWebGl();
+      expect(hosts).toHaveLength(3);
+    });
+
+    it("does not start over again and again where that did not help", () => {
+      const { hosts, a } = both(setupMessage);
+      a.goWithoutWebGl(blocked);
+      a.findsWebGl();
+      hosts[2]?.goWithoutWebGl(blocked);
+      hosts[2]?.picture(FRAME);
+      hosts[2]?.findsWebGl();
+      expect(hosts).toHaveLength(3);
+    });
+
+    it("keeps to itself what went wrong in it, and forgets it with the start", () => {
+      const { hosts, a, b, problems } = both(setupMessage);
+      a.goWithoutWebGl(blocked);
+      a.throws();
+      b.throws();
+      expect(problems()).toEqual(["b"]);
+      a.findsWebGl();
+      hosts[2]?.picture(FRAME);
+      vi.advanceTimersByTime(LONG_MS);
+      expect(problems()).toEqual(["b"]);
+      // It has WebGL now, so this is its own.
+      hosts[2]?.throws();
+      expect(problems()).toEqual(["b", "a"]);
+    });
+
+    it("says what went wrong once nobody waits any more, and gives out what there is", async () => {
+      const { a, problems, failure } = both(setupMessage);
+      a.goWithoutWebGl(blocked);
+      a.throws();
+      vi.advanceTimersByTime(LONG_MS);
+      expect(problems()).toEqual(["a"]);
+      a.throws("Error: Another");
+      expect(problems()).toEqual(["a", "a"]);
+      a.picture(FRAME);
+      expect(await failure("a")).toBeUndefined();
+    });
+
+    it("starts anew with its clip where that left meanwhile", () => {
+      const { scenes, hosts, a } = both(setupMessage);
+      a.goWithoutWebGl(blocked);
+      const far = planOf(layer("a"), layer("b"), layer("c", { start: 90, end: 99 }));
+      scenes.follow(far, 95);
+      const there = hosts.length;
+      a.findsWebGl();
+      expect(a.closed).toBe(true);
+      expect(hosts).toHaveLength(there);
+      scenes.follow(far, 12);
+      expect(hosts).toHaveLength(there + 1);
+    });
+  });
+
+  it("is what it is on a computer that has none", async () => {
+    const { a, problems, failure } = both();
+    a.goWithoutWebGl();
+    a.throws();
+    expect(problems()).toEqual(["a"]);
+    a.picture(FRAME);
+    expect(await failure("a")).toBeUndefined();
   });
 });
 

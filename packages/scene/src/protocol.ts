@@ -413,6 +413,14 @@ export type FromScene =
       readonly frame: number;
       readonly boxes: readonly SceneElementBox[];
     }
+  /**
+   * Its code wants WebGL, and the browser gives none to its page right now, see `watchWebGl`. Said
+   * once, before the picture that goes without. `blocked` is what the browser said itself: it holds
+   * WebGL back for a while.
+   */
+  | { readonly type: "no-webgl"; readonly blocked: boolean }
+  /** After that, once: its page would get WebGL now, if it started over. */
+  | { readonly type: "webgl-there" }
   /** What text the page shows, see `texts`. Only ever data, checked by `readFromScene`. */
   | ({ readonly type: "texts"; readonly request: number } & SceneLook)
   | { readonly type: "pong"; readonly nonce: number }
@@ -624,6 +632,10 @@ export function readFromScene(data: unknown): Exclude<FromScene, { type: "frame"
     }
     case "objects-unsure":
       return { type: "objects-unsure" };
+    case "no-webgl":
+      return { type: "no-webgl", blocked: message.blocked === true };
+    case "webgl-there":
+      return { type: "webgl-there" };
     case "handles": {
       const frame = place(message.frame);
       const { handles } = message;
