@@ -21,6 +21,8 @@ import {
   type GlimpseAnswer,
 } from "@animaquill/render";
 import type { SceneProblem } from "@animaquill/scene";
+import { inMemory } from "../graphics/memory.ts";
+import { pageGraphics } from "../graphics/page-graphics.ts";
 import { sceneContent } from "../preview/content.ts";
 import { ForeignMessages } from "../preview/foreign.ts";
 import { KeyboardKeeper } from "../preview/keyboard.ts";
@@ -293,10 +295,14 @@ export class ExportCompositor {
 
   /**
    * A picture of a moment with everything in it, at the size of the output. Rejects with
-   * `StillFailed` when that cannot be had. The picture belongs to whoever gets it.
+   * `StillFailed` when that cannot be had. The picture belongs to whoever gets it, and lasts, also
+   * when the graphics card goes away, see `inMemory`.
    */
   async still(seconds: number): Promise<ImageBitmap> {
-    return this.#ask<ImageBitmap>({ type: "still", seconds });
+    return pageGraphics.intact(
+      async () => inMemory(await this.#ask<ImageBitmap>({ type: "still", seconds })),
+      (lost) => lost.close(),
+    );
   }
 
   /**

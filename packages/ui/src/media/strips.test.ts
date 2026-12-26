@@ -100,6 +100,38 @@ describe("a strip maker waiting for its compositor", () => {
   });
 });
 
+describe("a strip maker whose compositor lost the graphics card", () => {
+  beforeEach(() => vi.useFakeTimers());
+
+  it("asks a new one for the same right away", async () => {
+    const made = new StripMaker("/compositor.html").make(new Blob([]), 8);
+    answer({ type: "ready" });
+    await vi.advanceTimersByTimeAsync(0);
+    answer({ type: "graphics-lost" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(frames[0]?.remove).toHaveBeenCalled();
+    expect(frames).toHaveLength(2);
+    answer({ type: "ready" });
+    await vi.advanceTimersByTimeAsync(0);
+    const image = {};
+    answer({ type: "strip", request: asked()[0]?.request, image });
+    expect(await made).toBe(image);
+  });
+
+  it("does not ask the one again that lost it while nobody waited", async () => {
+    const maker = new StripMaker("/compositor.html");
+    const first = maker.make(new Blob([]), 8);
+    answer({ type: "ready" });
+    await vi.advanceTimersByTimeAsync(0);
+    answer({ type: "strip", request: asked()[0]?.request, image: undefined });
+    await first;
+    answer({ type: "graphics-lost" });
+    expect(frames[0]?.remove).toHaveBeenCalled();
+    void maker.make(new Blob([]), 8);
+    expect(frames).toHaveLength(2);
+  });
+});
+
 describe("a strip maker whose compositor hangs along with the preview", () => {
   beforeEach(() => vi.useFakeTimers());
 

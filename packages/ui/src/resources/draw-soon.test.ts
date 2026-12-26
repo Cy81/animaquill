@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { drawSoon } from "./draw-soon.ts";
+import type { Drawn } from "./transition-preview.ts";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -26,6 +27,16 @@ it("draws one at a time in their order, goes on after one that fails, and calls 
   }
   expect(errors).toHaveLength(1);
   expect(drawn).toEqual(["a", "c"]);
+});
+
+it("leaves one alone for a while that the browser runs no shaders for", () => {
+  const draw = vi.fn<() => Drawn>(() => "paused");
+  drawSoon(draw);
+  vi.advanceTimersByTime(9000);
+  expect(draw).toHaveBeenCalledTimes(1);
+  draw.mockReturnValue(true);
+  vi.advanceTimersByTime(30_000);
+  expect(draw).toHaveBeenCalledTimes(2);
 });
 
 it("asks one that is not ready again after a while, and lets the others go first", () => {

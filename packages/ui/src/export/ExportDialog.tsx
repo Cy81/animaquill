@@ -12,6 +12,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import host from "../app/DialogHost.module.css";
+import { useCanvas } from "../graphics/use-canvas.ts";
 import { Button, IconButton } from "../parts/Button.tsx";
 import { NumberField } from "../parts/NumberField.tsx";
 import { plainScale } from "../parts/number-entry.ts";
@@ -82,12 +83,19 @@ function Output({
   const { choice, [of]: picture } = useSyncExternalStore(setup.subscribe, setup.getSnapshot);
   const canvas = useRef<HTMLCanvasElement>(null);
   const { width, height } = sizeIn(choice, box);
-  useEffect(() => {
-    if (!canvas.current || !picture) return;
-    drawOutput(canvas.current, picture, { width: width * SHARP, height: height * SHARP }, fit);
-  }, [picture, width, height, fit]);
+  const draw = useCallback(
+    (element: HTMLCanvasElement) => {
+      if (picture) {
+        drawOutput(element, picture, { width: width * SHARP, height: height * SHARP }, fit);
+      }
+      return undefined;
+    },
+    [picture, width, height, fit],
+  );
+  const key = useCanvas(canvas, draw);
   return (
     <canvas
+      key={key}
       ref={canvas}
       className={className}
       style={{ width, height }}

@@ -1,5 +1,5 @@
 import { coverEtag, type CoverStore, type ProjectCover } from "@animaquill/host";
-import { canvasEncoder, encodeCover } from "../export/cover.ts";
+import { coverOf } from "../export/cover.ts";
 import { autoOf } from "./covers.ts";
 
 /**
@@ -33,7 +33,6 @@ export interface CoverChoiceOptions {
 }
 
 const decodeFile = (file: Blob) => createImageBitmap(file);
-const encodeImage = (image: ImageBitmap) => encodeCover(canvasEncoder(image));
 
 /** Makes `file` the cover of the project this browser keeps by `key`, as one people chose. */
 export async function chooseCover(
@@ -52,7 +51,7 @@ export async function chooseCover(
   }
   let picture: Blob | undefined;
   try {
-    picture = await (options.encode ?? encodeImage)(image);
+    picture = await (options.encode ?? coverOf)(image);
   } catch (error) {
     console.warn("A chosen cover could not be made small", error);
     return "unreadable";

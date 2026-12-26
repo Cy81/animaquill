@@ -1,0 +1,101 @@
+import { GraphicsWatch, StillFailed } from "@animaquill/render";
+import { Emitter } from "../workbench/emitter.ts";
+
+/** How often something is made in all, when the graphics card goes away each time it is. */
+const MOST_ROUNDS = 3;
+/**
+ * For so long after a loss, a missing WebGL says nothing of this computer: a browser that lost the
+ * card twice within two minutes keeps WebGL off until they are over.
+ */
+const UNSURE_MS = 3 * 60_000;
+
+type Watch = Pick<GraphicsWatch, "isLost" | "dispose">;
+
+/** Where there are no such canvases, as in tests, there is nothing to lose. */
+const watchCard = (onLost: () => void): Watch =>
+  typeof OffscreenCanvas === "function"
+    ? new GraphicsWatch(onLost)
+    : { isLost: () => false, dispose: () => {} };
+
+export interface PageGraphicsOptions {
+  readonly watch?: (onLost: () => void) => Watch;
+  readonly now?: () => number;
+}
+
+const isLoss = (error: unknown) =>
+  error instanceof StillFailed && error.failure.reason === "graphics-lost";
+
+/**
+ * What the page of the editor knows of the graphics card: when it went away, and with it what the
+ * canvases of the page held. One for the page, as all of it has one connection to the card.
+ */
+export class PageGraphics {
+  readonly #options: PageGraphicsOptions;
+  readonly #emitter = new Emitter();
+  #watch: Watch | undefined;
+  #losses = 0;
+  #lostAt = Number.NEGATIVE_INFINITY;
+
+  constructor(options: PageGraphicsOptions = {}) {
+    this.#options = options;
+  }
+
+  get #now(): number {
+    return (this.#options.now ?? (() => performance.now()))();
+  }
+
+  /** Calls back when what was drawn is gone. New canvases work from that moment on. */
+  onLost(listener: () => void): () => void {
+    this.#look();
+    return this.#emitter.subscribe(listener);
+  }
+
+  /** Whether it went a short while ago, so that what is not there may just not be there yet. */
+  get isUnsure(): boolean {
+    return this.#now - this.#lostAt < UNSURE_MS;
+  }
+
+  /**
+   * Makes something that goes through canvases, such as a file with a picture in it, and does so
+   * again when the card went meanwhile: what comes out then has holes in it, or nothing. What
+   * `make` draws from has to last, see `inMemory`, or be got anew each time. Rejects as a still
+   * does that was lost, when it is lost time and again.
+   */
+  async intact<T>(make: () => Promise<T>, drop: (made: T) => void = () => {}): Promise<T> {
+    for (let round = 1; ; round += 1) {
+      const before = this.#look();
+      const made = await make().then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      );
+      const isIntact = this.#look() === before;
+      if ("value" in made) {
+        if (isIntact) return made.value;
+        drop(made.value);
+      } else if (isIntact || isLoss(made.error)) throw made.error;
+      if (round === MOST_ROUNDS) throw new StillFailed({ reason: "graphics-lost" });
+    }
+  }
+
+  /** Looks whether it is still there, and says how often it went so far. */
+  #look(): number {
+    this.#watch ??= this.#begin();
+    this.#watch.isLost();
+    return this.#losses;
+  }
+
+  #begin(): Watch {
+    return (this.#options.watch ?? watchCard)(this.#lost);
+  }
+
+  #lost = (): void => {
+    this.#losses += 1;
+    this.#lostAt = this.#now;
+    this.#watch?.dispose();
+    // One only ever sees the first loss. Its canvases work at once, also before the others do.
+    this.#watch = this.#begin();
+    this.#emitter.emit();
+  };
+}
+
+export const pageGraphics = new PageGraphics();

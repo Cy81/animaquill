@@ -471,6 +471,8 @@ export class PreviewLink {
     } else if (data.type === "pong") {
       this.#watch.pong(data.nonce);
       this.#status.worked();
+    } else if (data.type === "graphics-lost") {
+      this.#status.lostGraphics();
     } else if (data.type === "focus-checked") {
       this.#keyboard.checked(data.request);
     } else if (data.type === "needs-scene") {

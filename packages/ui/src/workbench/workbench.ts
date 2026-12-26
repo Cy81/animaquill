@@ -105,6 +105,7 @@ import {
   deviceFacts,
   type DiagnosticsReport,
 } from "../diagnostics/recorder.ts";
+import { pageGraphics } from "../graphics/page-graphics.ts";
 import { ExportCompositor, exportCompositorOptions, withoutHung } from "../export/compositor.ts";
 import { CoverMaker, canvasEncoder, type CoverShot } from "../export/cover.ts";
 import { madeSoundSource } from "../export/made-sounds.ts";
@@ -3856,7 +3857,7 @@ export class Workbench {
       this.projects,
     );
     try {
-      return await canvasEncoder(image)("image/jpeg", 0.8);
+      return await pageGraphics.intact(() => canvasEncoder(image)("image/jpeg", 0.8));
     } finally {
       image.close();
     }

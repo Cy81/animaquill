@@ -5,6 +5,7 @@ import {
   type RenderPlan,
 } from "@animaquill/core";
 import type { FullPicture } from "@animaquill/render";
+import { memoryCanvas } from "../graphics/memory.ts";
 import { Emitter } from "../workbench/emitter.ts";
 import { PREVIEW_HEIGHT, PREVIEW_WIDTH, type PreviewSides } from "./transition-preview.ts";
 
@@ -110,14 +111,13 @@ export function picturesPlan(where: WhereNow): PicturesPlan | undefined {
 const heightFor = ({ width, height }: Pick<RenderPlan, "width" | "height">): number =>
   Math.max(Math.round((PREVIEW_WIDTH * height) / width / 2) * 2, 2);
 
-/** A picture as the middle of a small one, which it fills. */
+/** A picture as the middle of a small one, which it fills. In memory: it is drawn from for long. */
 async function smallOf(blob: Blob): Promise<OffscreenCanvas> {
   const image = await createImageBitmap(blob);
-  const canvas = new OffscreenCanvas(PREVIEW_WIDTH, PREVIEW_HEIGHT);
+  const { canvas, context } = memoryCanvas(PREVIEW_WIDTH, PREVIEW_HEIGHT);
   const scale = Math.max(PREVIEW_WIDTH / image.width, PREVIEW_HEIGHT / image.height);
   const [width, height] = [image.width * scale, image.height * scale];
-  const context = canvas.getContext("2d");
-  context?.drawImage(
+  context.drawImage(
     image,
     (PREVIEW_WIDTH - width) / 2,
     (PREVIEW_HEIGHT - height) / 2,

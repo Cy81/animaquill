@@ -21,6 +21,7 @@ import {
   hashFile,
 } from "@animaquill/media";
 import { pictureFormatIn, readSvg } from "@animaquill/media/pictures";
+import { StillFailed } from "@animaquill/render";
 import {
   fromSeconds,
   formatTime,
@@ -320,8 +321,10 @@ export class MediaLibrary {
     } catch (error) {
       // Pictures on clips are a help. The preview says so when a video cannot be read.
       console.warn("No frames for this video", error);
-      // Nothing is wrong with the video, and the next time it shows there may be a compositor.
-      if (error instanceof NoHiddenCompositor && store === this.#store) this.#strips.delete(hash);
+      // Nothing is wrong with the video, and the next time it shows there may be a compositor, or
+      // the graphics card may be back for longer.
+      const nothingWrong = error instanceof NoHiddenCompositor || error instanceof StillFailed;
+      if (nothingWrong && store === this.#store) this.#strips.delete(hash);
     }
   }
 

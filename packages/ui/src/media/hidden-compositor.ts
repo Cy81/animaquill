@@ -8,6 +8,11 @@ export interface HiddenCompositorOptions {
   readonly process?: CompositorProcess;
   /** A new one said hello: the first thing it gets told. */
   readonly onReady?: (frame: HTMLIFrameElement) => void;
+  /**
+   * It is there for pictures. One that lost what it had on the graphics card makes none any more and
+   * says so once, whether anybody waits for it or not: it goes. Sounds take no graphics card.
+   */
+  readonly draws?: boolean;
 }
 
 /** One that is there: where to ask, and what says that it went and nothing comes from it any more. */
@@ -96,11 +101,16 @@ export class HiddenCompositor {
     frame.tabIndex = -1;
     frame.hidden = true;
     frame.title = "";
+    let saidHello = false;
     // Anything can write to this page, and reading `data` is what builds a message.
     const onMessage = (event: MessageEvent<FromCompositor>) => {
-      if (event.source !== frame.contentWindow || event.data.type !== "ready") return;
-      removeEventListener("message", onMessage);
-      onHello();
+      if (event.source !== frame.contentWindow) return;
+      const { type } = event.data;
+      if (type === "ready" && !saidHello) {
+        saidHello = true;
+        if (!this.#options.draws) removeEventListener("message", onMessage);
+        onHello();
+      } else if (type === "graphics-lost" && this.#options.draws) this.drop({ frame });
     };
     addEventListener("message", onMessage);
     going.addEventListener(

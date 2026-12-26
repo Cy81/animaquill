@@ -17,6 +17,8 @@ export interface ScreenLinkOptions {
   readonly onRetired: (origin: string) => void;
   /** Its first picture is there. */
   readonly onShown: () => void;
+  /** The graphics card went away with what it had, and nothing more comes: it needs a new frame. */
+  readonly onLost: () => void;
 }
 
 /** How often what goes by itself is told where the sound is. */
@@ -103,6 +105,7 @@ export class ScreenLink {
     } else if (data.type === "origin-retired") this.#options.onRetired(data.origin);
     else if (data.type === "focus-checked") this.#keyboard.checked(data.request);
     else if (data.type === "painted") this.#options.onShown();
+    else if (data.type === "graphics-lost") this.#options.onLost();
   };
 
   async #sendFile(id: string): Promise<void> {

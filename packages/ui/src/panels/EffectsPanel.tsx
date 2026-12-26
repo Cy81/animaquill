@@ -1,5 +1,12 @@
 import type { EffectCategory, EffectMedia } from "@animaquill/schema";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type DragEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import {
@@ -8,6 +15,7 @@ import {
   type ChosenProps,
 } from "../resources/ResourceBrowser.tsx";
 import { PREVIEW_HEIGHT, PREVIEW_WIDTH } from "../resources/transition-preview.ts";
+import { useCanvas } from "../graphics/use-canvas.ts";
 import { drawSoon } from "../resources/draw-soon.ts";
 import { effectPreviews, stillSwing, swingAt } from "../resources/effect-preview.ts";
 import { builtInEffects, effectResourceTypes, type EffectItem } from "../resources/effects.ts";
@@ -36,32 +44,36 @@ export function EffectIcon({ resource, playing }: ResourceIconProps<EffectItem>)
   const picture = useSyncExternalStore(currentPictures.subscribe, currentPictures.getSnapshot).clip;
   const [drawn, setDrawn] = useState(true);
 
-  useEffect(() => {
-    const element = canvas.current;
-    if (!element) return;
-    const at = (swing: number) => effectPreviews.draw(element, type, swing, picture);
-    if (!playing || reducedMotion()) {
-      return drawSoon(() => {
-        const done = at(stillSwing(type));
-        setDrawn(done !== false);
-        return done;
-      });
-    }
-    const began = performance.now();
-    const loop = { frame: 0 };
-    const step = (now: number) => {
-      at(swingAt(now - began));
+  const begin = useCallback(
+    (element: HTMLCanvasElement) => {
+      const at = (swing: number) => effectPreviews.draw(element, type, swing, picture);
+      if (!playing || reducedMotion()) {
+        return drawSoon(() => {
+          const done = at(stillSwing(type));
+          setDrawn(done !== false);
+          return done;
+        });
+      }
+      const began = performance.now();
+      const loop = { frame: 0 };
+      const step = (now: number) => {
+        at(swingAt(now - began));
+        loop.frame = requestAnimationFrame(step);
+      };
       loop.frame = requestAnimationFrame(step);
-    };
-    loop.frame = requestAnimationFrame(step);
-    return () => {
-      cancelAnimationFrame(loop.frame);
-      at(stillSwing(type));
-    };
-  }, [type, playing, picture]);
+      return () => {
+        cancelAnimationFrame(loop.frame);
+        at(stillSwing(type));
+      };
+    },
+    [type, playing, picture],
+  );
+  const key = useCanvas(canvas, begin);
 
   if (!drawn) return <FxIcon size={24} />;
-  return <canvas ref={canvas} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} aria-hidden />;
+  return (
+    <canvas key={key} ref={canvas} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} aria-hidden />
+  );
 }
 
 /** What a drag of an effect carries, from any tab that lists them. */

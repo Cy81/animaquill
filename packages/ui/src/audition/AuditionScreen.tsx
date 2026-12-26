@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useSession, useWorkbench } from "../app/context.ts";
+import { openAgain } from "../graphics/open-again.ts";
 import { projectKeyOf } from "../workbench/session.ts";
 import type { AuditionPlayer } from "./player.ts";
 import { ScreenLink } from "./screen-link.ts";
@@ -31,7 +32,7 @@ export function AuditionScreen({ player }: { readonly player: AuditionPlayer }) 
     const place = holder.current;
     if (!place || !store) return;
     const files = workbench.projects.media(projectKeyOf(store));
-    return workbench.preview.process.keep(() => {
+    const open = (onLost: () => void) => {
       const frame = newFrame();
       const link = new ScreenLink({
         frame,
@@ -41,6 +42,7 @@ export function AuditionScreen({ player }: { readonly player: AuditionPlayer }) 
         standIn: (hash) => workbench.proxies?.standInFor(hash),
         onRetired: (origin) => workbench.preview.noteRetired(origin),
         onShown: () => (frame.dataset["shown"] = ""),
+        onLost,
       });
       const detach = player.attach(link);
       // The compositor says hello once it has loaded, so the link has to listen first.
@@ -51,7 +53,8 @@ export function AuditionScreen({ player }: { readonly player: AuditionPlayer }) 
         link.dispose();
         frame.remove();
       };
-    });
+    };
+    return workbench.preview.process.keep(() => openAgain(open));
   }, [player, store, workbench]);
 
   return <div ref={holder} className={styles.holder} />;

@@ -1,0 +1,85 @@
+import { StillFailed } from "@animaquill/render";
+import { expect, it, vi } from "vitest";
+import { PageGraphics } from "./page-graphics.ts";
+
+/** A graphics card that a test takes away. As the real one, a watch sees only the first loss. */
+function setup() {
+  let now = 0;
+  const watches: { lose: () => void; dispose: ReturnType<typeof vi.fn> }[] = [];
+  const graphics = new PageGraphics({
+    now: () => now,
+    watch: (onLost) => {
+      const dispose = vi.fn();
+      let isLost = false;
+      watches.push({
+        dispose,
+        lose: () => {
+          if (isLost) return;
+          isLost = true;
+          onLost();
+        },
+      });
+      return { isLost: () => isLost, dispose };
+    },
+  });
+  const lose = () => watches.at(-1)?.lose();
+  return { graphics, watches, lose, pass: (ms: number) => (now += ms) };
+}
+
+it("makes something once when all is well", async () => {
+  const { graphics } = setup();
+  const make = vi.fn(async () => "made");
+  expect(await graphics.intact(make)).toBe("made");
+  expect(make).toHaveBeenCalledTimes(1);
+});
+
+it("makes it again when the card went meanwhile, and drops the one before", async () => {
+  const { graphics, lose, watches } = setup();
+  const drop = vi.fn();
+  let round = 0;
+  const make = async () => {
+    round += 1;
+    if (round === 1) lose();
+    return round;
+  };
+  expect(await graphics.intact(make, drop)).toBe(2);
+  expect(drop.mock.calls).toEqual([[1]]);
+  expect(watches[0]?.dispose).toHaveBeenCalled();
+});
+
+it("makes it again when it failed because of that, but not when it failed by itself", async () => {
+  const { graphics, lose } = setup();
+  const make = vi.fn(async (): Promise<string> => {
+    if (make.mock.calls.length > 1) return "made";
+    lose();
+    throw new Error("Encoding failed");
+  });
+  expect(await graphics.intact(make)).toBe("made");
+  const broken = vi.fn(async () => {
+    throw new Error("Broken");
+  });
+  await expect(graphics.intact(broken)).rejects.toThrow("Broken");
+  expect(broken).toHaveBeenCalledTimes(1);
+});
+
+it("gives up after three times, and says why", async () => {
+  const { graphics, lose } = setup();
+  const make = vi.fn(async () => lose());
+  const error = await graphics.intact(make).catch((reason: unknown) => reason);
+  expect(error).toBeInstanceOf(StillFailed);
+  expect((error as StillFailed).failure).toEqual({ reason: "graphics-lost" });
+  expect(make).toHaveBeenCalledTimes(3);
+});
+
+it("tells of each loss, and is unsure for three minutes after it", () => {
+  const { graphics, lose, pass } = setup();
+  const lost = vi.fn();
+  graphics.onLost(lost);
+  expect(graphics.isUnsure).toBe(false);
+  lose();
+  lose();
+  expect(lost).toHaveBeenCalledTimes(2);
+  expect(graphics.isUnsure).toBe(true);
+  pass(3 * 60_000);
+  expect(graphics.isUnsure).toBe(false);
+});

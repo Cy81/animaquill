@@ -5,6 +5,9 @@ import { Emitter } from "../workbench/emitter.ts";
 import type { OpeningRecord } from "./opening-record.ts";
 import { CompositorProcess } from "./process.ts";
 
+/** So many times within a minute the graphics card may go away before the preview stays off. */
+const LOSSES = { most: 5, forgiveAfterMs: 60_000 };
+
 /** How long opening scenes one by one waits for the first picture of one before the next. */
 const ONE_AT_MOST_MS = 20_000;
 
@@ -16,6 +19,8 @@ export type CompositorState =
   | "restarting"
   /** It keeps hanging, so it stays off until somebody says otherwise. */
   | "stopped"
+  /** The graphics card goes away time and again. It stays off until somebody says otherwise. */
+  | "graphics-stopped"
   /**
    * It never came up. Another one on the same site would not either for a while: a process that
    * hung can stay for minutes after its frame is gone, see `OriginPool`. A new page gets a new one.
@@ -90,6 +95,8 @@ export class PreviewStatus {
   /** The clips with the scene that opens now, see `openOneByOne`. */
   #opening: readonly string[] = [];
   #strikes = new Strikes(WATCHDOG_RULES.strikes, WATCHDOG_RULES.forgiveAfterMs);
+  /** Counted on their own: no scene is to blame for them. */
+  #losses = new Strikes(LOSSES.most, LOSSES.forgiveAfterMs);
   #snapshot: PreviewSnapshot = {
     compositor: "running",
     generation: 0,
@@ -202,6 +209,7 @@ export class PreviewStatus {
   worked(): void {
     this.#record?.answered();
     this.#strikes.worked(performance.now());
+    this.#losses.worked(performance.now());
     if (this.#snapshot.compositor !== "running") this.#set({ compositor: "running" });
   }
 
@@ -234,9 +242,22 @@ export class PreviewStatus {
     } else this.#set({ compositor: "stopped", scenes: new Map() });
   }
 
+  /**
+   * The graphics card went away with all the compositor had. Another one takes its place at once,
+   * and people see the picture blink: it is not a hang, nothing is told, and no scene is held back
+   * for it. A scene that just opens, see `openOneByOne`, goes on to do so in the new one.
+   */
+  lostGraphics(): void {
+    const { generation } = this.#snapshot;
+    if (this.#losses.hung(performance.now())) {
+      this.#set({ generation: generation + 1, scenes: this.#stillOpening });
+    } else this.#set({ compositor: "graphics-stopped", scenes: new Map() });
+  }
+
   /** Somebody asked for it, which starts the count over. */
   restart({ runScenes = this.#snapshot.runScenes } = {}): void {
     this.#strikes = new Strikes(WATCHDOG_RULES.strikes, WATCHDOG_RULES.forgiveAfterMs);
+    this.#losses = new Strikes(LOSSES.most, LOSSES.forgiveAfterMs);
     const { generation } = this.#snapshot;
     this.#set({ compositor: "running", generation: generation + 1, runScenes, scenes: new Map() });
   }
@@ -257,8 +278,13 @@ export class PreviewStatus {
    */
   forgetScenes(): void {
     if (this.#snapshot.scenes.size === 0) return;
+    this.#set({ scenes: this.#stillOpening });
+  }
+
+  /** What there is to say of scenes when a compositor starts over. */
+  get #stillOpening(): ReadonlyMap<string, SceneStatus> {
     const opening = this.#snapshot.trying ? this.#opening : [];
-    this.#set({ scenes: new Map(opening.map((clip) => [clip, { state: "opening" }] as const)) });
+    return new Map(opening.map((clip) => [clip, { state: "opening" }] as const));
   }
 
   /** What a new compositor has to stay away from, because it cannot know. */

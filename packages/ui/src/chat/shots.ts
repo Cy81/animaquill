@@ -1,5 +1,7 @@
 import type { ImageFrame } from "@animaquill/agent";
 import { seconds } from "@animaquill/tools";
+import { pageGraphics } from "../graphics/page-graphics.ts";
+import { memoryCanvas } from "../graphics/memory.ts";
 
 /**
  * Pictures that go with a message to AI: a frame of the project, rendered as the export renders it,
@@ -99,9 +101,7 @@ export function canvasShotEncoder(image: CanvasImageSource, background = "#000")
 /** Whether any pixel of a picture is not opaque, looked at small. */
 function hasTransparency(image: ImageBitmap): boolean {
   const size = fitSize(image.width, image.height, 256);
-  const canvas = new OffscreenCanvas(size.width, size.height);
-  const painter = canvas.getContext("2d");
-  if (!painter) return false;
+  const { context: painter } = memoryCanvas(size.width, size.height);
   painter.drawImage(image, 0, 0, size.width, size.height);
   const data = painter.getImageData(0, 0, size.width, size.height).data;
   for (let at = 3; at < data.length; at += 4) if ((data[at] as number) < 255) return true;
@@ -111,9 +111,12 @@ function hasTransparency(image: ImageBitmap): boolean {
 /**
  * A frame or a picture, ready to keep: as small as `side` and `maxBytes` say. A picture people add
  * (`added`) that has transparency stays PNG where that fits, so that a logo keeps its edges; else
- * it goes as JPEG on white rather than on black.
+ * it goes as JPEG on white rather than on black. `image` has to last, see `inMemory`.
  */
-export async function shotOf(
+export const shotOf = (...of: Parameters<typeof makeShot>): ReturnType<typeof makeShot> =>
+  pageGraphics.intact(() => makeShot(...of));
+
+async function makeShot(
   image: ImageBitmap,
   side: number | undefined,
   maxBytes: number,

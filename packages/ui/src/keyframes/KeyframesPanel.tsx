@@ -356,7 +356,7 @@ function Surface({ view }: { view: KeyframesView }) {
   const playhead = useRef<HTMLDivElement>(null);
   const popups = useKeyPopups(view);
 
-  const events = useStage(
+  const { events, canvasKey } = useStage(
     view,
     { stage, canvas, playhead },
     {
@@ -392,7 +392,7 @@ function Surface({ view }: { view: KeyframesView }) {
           );
         }}
       >
-        <canvas ref={canvas} className={timelineStyles.canvas} />
+        <canvas key={canvasKey} ref={canvas} className={timelineStyles.canvas} />
         <KeyList area={view} />
         <EmptyHint view={view} />
         <div

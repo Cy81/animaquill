@@ -1,6 +1,7 @@
 import { timelineLength, type ProjectState, type ProjectStore } from "@animaquill/core";
 import { COVER_BYTES, coverEtag, type CoverStore } from "@animaquill/host";
 import { parseTime, toSeconds } from "@animaquill/schema";
+import { pageGraphics } from "../graphics/page-graphics.ts";
 
 /**
  * The cover of a project for its card on the start page. The editor makes one while people leave it
@@ -73,6 +74,10 @@ export function canvasEncoder(image: ImageBitmap): CoverEncoder {
   painter.drawImage(image, 0, 0, width, height);
   return (type, quality) => canvas.convertToBlob({ type, quality });
 }
+
+/** The cover of a picture that lasts, see `inMemory`, made in the browser. */
+export const coverOf = (image: ImageBitmap): Promise<Blob | undefined> =>
+  pageGraphics.intact(() => encodeCover(canvasEncoder(image)));
 
 /** What a cover is made of: a moment of a timeline of the project as it was. */
 export interface CoverShot {
@@ -173,8 +178,6 @@ interface Open {
 }
 
 const isYield = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
-
-const defaultEncode = (image: ImageBitmap) => encodeCover(canvasEncoder(image));
 
 export class CoverMaker {
   readonly #options: CoverMakerOptions;
@@ -327,7 +330,7 @@ export class CoverMaker {
       const image = await Promise.race([picturing, stopped]).finally(() => clearTimeout(timer));
       signal.throwIfAborted();
       try {
-        picture = await (this.#options.encode ?? defaultEncode)(image);
+        picture = await (this.#options.encode ?? coverOf)(image);
       } finally {
         image.close();
       }

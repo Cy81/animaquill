@@ -1,8 +1,15 @@
 import { builtInEffect } from "@animaquill/schema";
 import type { Cube } from "@animaquill/core/cube";
 import { effectCodeOf, type EffectBox, type EffectFrame } from "@animaquill/render/effects";
-import { GettingReady } from "@animaquill/render/transitions";
-import { PREVIEW_HEIGHT, PREVIEW_WIDTH, previewShaders, type Drawn } from "./transition-preview.ts";
+import { memoryCanvas } from "../graphics/memory.ts";
+import { pageGraphics } from "../graphics/page-graphics.ts";
+import {
+  drawnDespite,
+  PREVIEW_HEIGHT,
+  PREVIEW_WIDTH,
+  previewShaders,
+  type Drawn,
+} from "./transition-preview.ts";
 
 /**
  * The small pictures of effects in their tab: the picture of the clip that people are at, or a
@@ -124,10 +131,9 @@ const flat = new WeakMap<OffscreenCanvas, boolean>();
 function isFlat(picture: OffscreenCanvas): boolean {
   const known = flat.get(picture);
   if (known !== undefined) return known;
-  const small = new OffscreenCanvas(PREVIEW_WIDTH / 4, PREVIEW_HEIGHT / 4);
-  const context = small.getContext("2d");
-  context?.drawImage(picture, 0, 0, small.width, small.height);
-  const data = context?.getImageData(0, 0, small.width, small.height).data ?? [];
+  const { canvas: small, context } = memoryCanvas(PREVIEW_WIDTH / 4, PREVIEW_HEIGHT / 4);
+  context.drawImage(picture, 0, 0, small.width, small.height);
+  const { data } = context.getImageData(0, 0, small.width, small.height);
   const low = [255, 255, 255, 255];
   const high = [0, 0, 0, 0];
   data.forEach((value, index) => {
@@ -172,9 +178,7 @@ interface Runner {
 
 /** The sample: a sky, a sun, ground and a figure, which shows colors, edges and detail. */
 function sample(): OffscreenCanvas {
-  const canvas = new OffscreenCanvas(PREVIEW_WIDTH, PREVIEW_HEIGHT);
-  const context = canvas.getContext("2d");
-  if (!context) return canvas;
+  const { canvas, context } = memoryCanvas(PREVIEW_WIDTH, PREVIEW_HEIGHT);
   const sky = context.createLinearGradient(0, 0, 0, PREVIEW_HEIGHT);
   sky.addColorStop(0, "#3b6fd1");
   sky.addColorStop(1, "#f2b46b");
@@ -205,9 +209,7 @@ function sample(): OffscreenCanvas {
 
 /** Somebody in front of a green screen, for the effect that takes one away. */
 function greenScreen(): OffscreenCanvas {
-  const canvas = new OffscreenCanvas(PREVIEW_WIDTH, PREVIEW_HEIGHT);
-  const context = canvas.getContext("2d");
-  if (!context) return canvas;
+  const { canvas, context } = memoryCanvas(PREVIEW_WIDTH, PREVIEW_HEIGHT);
   const screen = context.createLinearGradient(0, 0, PREVIEW_WIDTH, PREVIEW_HEIGHT);
   screen.addColorStop(0, "#12c451");
   screen.addColorStop(1, "#009a38");
@@ -235,6 +237,13 @@ class EffectPreviews {
   /** The clip smaller, with room around it, see `SMALLER`. */
   #inset: OffscreenCanvas | undefined;
   readonly #runners = new Map<string, Runner | null>();
+  #isWatching = false;
+
+  /** Those canvases are gone with the graphics card, and new ones take their place. */
+  #forget = (): void => {
+    this.#runners.clear();
+    this.#inset = undefined;
+  };
 
   /** Whether this browser can draw them at all. Without, the tab shows names only. */
   get works(): boolean {
@@ -266,10 +275,7 @@ class EffectPreviews {
         canvas: runner.canvas,
       });
     } catch (error) {
-      if (error instanceof GettingReady) return "later";
-      if (!previewShaders.works) return false;
-      console.warn("A preview of an effect could not be drawn", error);
-      return false;
+      return drawnDespite(error, "an effect");
     }
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.globalAlpha = 1;
@@ -294,6 +300,8 @@ class EffectPreviews {
 
   /** The code of a kind of effect, ready on a canvas of its own, as the compositor has it. */
   #runnerOf(type: string): Runner | undefined {
+    if (!this.#isWatching) pageGraphics.onLost(this.#forget);
+    this.#isWatching = true;
     const known = this.#runners.get(type);
     if (known !== undefined) return known ?? undefined;
     const code = effectCodeOf(type);

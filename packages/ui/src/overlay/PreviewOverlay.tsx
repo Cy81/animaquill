@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import {
+  useCallback,
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
@@ -9,6 +10,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
+import { useCanvas } from "../graphics/use-canvas.ts";
 import { aiMarkOf, aiText } from "../workbench/ai-words.ts";
 import type { Grip, Side } from "./editor.ts";
 import type { BoxSide, OverlayPointer } from "./gestures.ts";
@@ -96,48 +98,52 @@ export function PreviewOverlay() {
     paintOverlay(context, painted.current.theme, overlay.getSnapshot(), painted.current.ratio);
   };
 
-  useLayoutEffect(() => {
-    const element = area.current;
-    const drawing = canvas.current;
-    if (!element || !drawing) return;
-    const measure = () => {
-      const width = element.clientWidth;
-      const height = element.clientHeight;
-      const ratio = devicePixelRatio;
-      drawing.width = Math.round(width * ratio);
-      drawing.height = Math.round(height * ratio);
-      drawing.style.width = `${width}px`;
-      drawing.style.height = `${height}px`;
-      painted.current = { theme: readOverlayTheme(drawing), ratio };
-      overlay.setViewport(width, height);
-      paint();
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    measure();
-    // The ratio changes when the window moves to another screen, or with the browser's zoom.
-    let stopRatio = () => {};
-    const watchRatio = () => {
-      stopRatio();
-      const query = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
-      const onChange = () => {
-        measure();
-        watchRatio();
+  const begin = useCallback(
+    (drawing: HTMLCanvasElement) => {
+      const element = area.current;
+      if (!element) return undefined;
+      const measure = () => {
+        const width = element.clientWidth;
+        const height = element.clientHeight;
+        const ratio = devicePixelRatio;
+        drawing.width = Math.round(width * ratio);
+        drawing.height = Math.round(height * ratio);
+        drawing.style.width = `${width}px`;
+        drawing.style.height = `${height}px`;
+        painted.current = { theme: readOverlayTheme(drawing), ratio };
+        overlay.setViewport(width, height);
+        paint();
       };
-      query.addEventListener("change", onChange);
-      stopRatio = () => query.removeEventListener("change", onChange);
-    };
-    watchRatio();
-    return () => {
-      stopRatio();
-      observer.disconnect();
-      overlay.cancel();
-      overlay.setViewport(0, 0);
-      if (frame.current !== undefined) cancelAnimationFrame(frame.current);
-    };
+      const observer = new ResizeObserver(measure);
+      observer.observe(element);
+      measure();
+      // The ratio changes when the window moves to another screen, or with the browser's zoom.
+      let stopRatio = () => {};
+      const watchRatio = () => {
+        stopRatio();
+        const query = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+        const onChange = () => {
+          measure();
+          watchRatio();
+        };
+        query.addEventListener("change", onChange);
+        stopRatio = () => query.removeEventListener("change", onChange);
+      };
+      watchRatio();
+      return () => {
+        stopRatio();
+        observer.disconnect();
+        overlay.cancel();
+        overlay.setViewport(0, 0);
+        if (frame.current !== undefined) cancelAnimationFrame(frame.current);
+      };
+    },
     // Painting reads what is there when it runs.
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- see above
-  }, [overlay]);
+    [overlay],
+  );
+  // A drag goes on over a canvas that is back: only the picture starts over.
+  const canvasKey = useCanvas(canvas, begin, paint);
 
   useLayoutEffect(() => {
     frame.current ??= requestAnimationFrame(paint);
@@ -206,6 +212,7 @@ export function PreviewOverlay() {
       data-outlined={outlinedIn(snapshot).join(" ")}
     >
       <canvas
+        key={canvasKey}
         ref={canvas}
         className={styles.canvas}
         tabIndex={-1}

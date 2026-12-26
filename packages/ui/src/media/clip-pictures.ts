@@ -20,6 +20,7 @@ import {
   type SceneSetup,
   type SceneStatus,
 } from "@animaquill/render";
+import { memoryCanvas } from "../graphics/memory.ts";
 import { auditionPlan } from "../audition/plan.ts";
 import { Emitter } from "../workbench/emitter.ts";
 
@@ -226,8 +227,8 @@ async function shrinkImage(file: Blob, height: number): Promise<ImageBitmap | un
       image.src = url;
       await image.decode();
       const ratio = image.naturalWidth / image.naturalHeight || 1;
-      const canvas = new OffscreenCanvas(Math.max(1, Math.round(height * ratio)), height);
-      canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const { canvas, context } = memoryCanvas(Math.max(1, Math.round(height * ratio)), height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
       return canvas.transferToImageBitmap();
     } catch {
       return undefined;

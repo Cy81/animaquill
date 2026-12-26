@@ -58,6 +58,56 @@ describe("scenes that hung", () => {
   });
 });
 
+describe("a compositor that lost the graphics card", () => {
+  const ready = { state: "ready" } as const;
+
+  it("makes way for another one, and nobody is told or blamed", () => {
+    const { status, restarted, stopped } = setup();
+    const others = vi.fn();
+    status.process.onHang(others);
+    status.noteScene("c", { state: "stopped", reason: "silent" });
+    stopped.mockClear();
+    status.lostGraphics();
+    expect(status.getSnapshot()).toMatchObject({ compositor: "running", generation: 1, skip: [] });
+    expect(status.getSnapshot().scenes.size).toBe(0);
+    for (const told of [restarted, stopped, others]) expect(told).not.toHaveBeenCalled();
+  });
+
+  it("does not count as one that hung", () => {
+    const { status } = setup();
+    for (let loss = 0; loss < 4; loss += 1) status.lostGraphics();
+    status.hung();
+    expect(status.getSnapshot().compositor).toBe("restarting");
+  });
+
+  it("stays off at the fifth time within a minute, until somebody asks for it", () => {
+    const { status, restarted } = setup();
+    for (let loss = 1; loss < 5; loss += 1) {
+      status.lostGraphics();
+      status.worked();
+      expect(status.getSnapshot()).toMatchObject({ compositor: "running", generation: loss });
+    }
+    status.lostGraphics();
+    expect(status.getSnapshot()).toMatchObject({ compositor: "graphics-stopped", generation: 4 });
+    expect(restarted).not.toHaveBeenCalled();
+    status.restart();
+    expect(status.getSnapshot()).toMatchObject({ compositor: "running", generation: 5 });
+    // From there on it counts anew.
+    status.noteScene("c", ready);
+    status.lostGraphics();
+    expect(status.getSnapshot()).toMatchObject({ compositor: "running", generation: 6 });
+  });
+
+  it("is forgiven once one worked for a minute", () => {
+    const { status } = setup();
+    for (let loss = 1; loss < 5; loss += 1) status.lostGraphics();
+    vi.advanceTimersByTime(60_000);
+    status.worked();
+    status.lostGraphics();
+    expect(status.getSnapshot().compositor).toBe("running");
+  });
+});
+
 describe("a compositor that hangs", () => {
   it("that never came up is not started again, because that would not come up either", () => {
     const { status, restarted } = setup();
@@ -301,6 +351,19 @@ describe("scenes that took the page down the last time", () => {
     status.noteScene("clip-b@1", { state: "ready" });
     await rest();
     expect(status.getSnapshot()).toMatchObject({ skip: ["a@1"], trying: undefined });
+  });
+
+  it("go on to open in the next one when the graphics card went away", async () => {
+    const { status, record, show } = await held("a@1", "b@1");
+    void status.openOneByOne(["a@1", "b@1"], show);
+    await rest();
+    status.lostGraphics();
+    await rest();
+    expect(record.hold).not.toHaveBeenCalled();
+    expect(status.getSnapshot()).toMatchObject({ skip: ["b@1"], trying: { scene: "a@1" } });
+    status.noteScene("clip-a@1", { state: "ready" });
+    await rest();
+    expect(status.getSnapshot()).toMatchObject({ skip: [], trying: { scene: "b@1" } });
   });
 
   it("get the playhead one after the other, and one that is nowhere holds up nobody", async () => {

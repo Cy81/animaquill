@@ -7,6 +7,7 @@ import {
 } from "@animaquill/core";
 import { CATALOG } from "@animaquill/fonts";
 import { createProject, parseTime, toSeconds } from "@animaquill/schema";
+import { pageGraphics } from "../graphics/page-graphics.ts";
 import type { Drawn } from "../resources/transition-preview.ts";
 
 /**
@@ -124,6 +125,10 @@ export class TextSamples {
         return all.every((font) => fonts.isReady(font) || asked.get(font.family) === true);
       };
       this.#tools = { painter: new TextPainter(fonts), load };
+      // It keeps texts on canvases, which are empty once the graphics card went away.
+      pageGraphics.onLost(() => {
+        this.#tools = { painter: new TextPainter(fonts), load };
+      });
       this.#changed();
     });
     this.#loading.catch(() => {

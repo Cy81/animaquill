@@ -2,6 +2,7 @@ import { buildRenderPlan, showsAt, transitionsNotDone, type ProjectState } from 
 import type { FileKind, FolderAccess, LocalFolder, ProjectLibrary } from "@animaquill/host";
 import { failureOf, StillFailed } from "@animaquill/render";
 import type { TFunction } from "i18next";
+import { memoryCanvas } from "../graphics/memory.ts";
 import type { PreviewStatus } from "../preview/status.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
 import type { OutputCheck } from "../problems/output.ts";
@@ -49,12 +50,14 @@ const KINDS: Readonly<Record<StillFormat, Omit<FileKind, "description">>> = {
 /** How good a JPEG of a frame is: for posting it, with nothing to see of the compression. */
 const JPEG_QUALITY = 0.92;
 
-/** A picture to a file, the way it is: PNG has no loss, and nothing has to read the pixels here. */
+/**
+ * A picture to a file, the way it is: PNG has no loss. All of it happens in memory, so that it
+ * cannot come out empty because the graphics card went away meanwhile.
+ */
 export async function encodeStill(image: ImageBitmap, format: StillFormat = "png"): Promise<Blob> {
-  const canvas = new OffscreenCanvas(image.width, image.height);
-  const painter = canvas.getContext("bitmaprenderer");
-  if (!painter) throw new Error("No bitmap context");
-  painter.transferFromImageBitmap(image);
+  const { canvas, context } = memoryCanvas(image.width, image.height);
+  context.drawImage(image, 0, 0);
+  image.close();
   return canvas.convertToBlob({ type: KINDS[format].mime, quality: JPEG_QUALITY });
 }
 

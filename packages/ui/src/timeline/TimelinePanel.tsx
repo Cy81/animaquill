@@ -931,7 +931,7 @@ function Surface({
     labels.current = labelOf;
   });
 
-  const events = useStage(
+  const { events, canvasKey } = useStage(
     editor,
     { stage, canvas, playhead },
     {
@@ -1290,7 +1290,7 @@ function Surface({
         }}
         onDrop={onDrop}
       >
-        <canvas ref={canvas} className={styles.canvas} />
+        <canvas key={canvasKey} ref={canvas} className={styles.canvas} />
         <ClipList editor={editor} />
         <AiAwaySigns editor={editor} />
         <MarkList editor={editor} />

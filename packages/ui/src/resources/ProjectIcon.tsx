@@ -9,9 +9,17 @@ import {
   Image as ImageIcon,
   Type,
 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
+import { useCanvas } from "../graphics/use-canvas.ts";
 import type { FilmStrip } from "../media/library.ts";
 import { NO_PROXIES, type ProxySnapshot, type ProxyState } from "../proxy/proxies.ts";
 import { FontName } from "../text/FontName.tsx";
@@ -77,39 +85,44 @@ export function lengthText(exact: number): string {
 function Frames({ strip, follows = true }: { strip: FilmStrip; follows?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
-  useEffect(() => {
-    const element = canvas.current;
-    const context = element?.getContext("2d");
-    if (!element || !context) return;
-    const frameWidth = strip.image.width / strip.count;
-    const draw = (slot: number) =>
-      context.drawImage(
-        strip.image,
-        slot * frameWidth,
-        0,
-        frameWidth,
-        strip.image.height,
-        0,
-        0,
-        element.width,
-        element.height,
-      );
-    const still = Math.floor(strip.count / 4);
-    draw(still);
-    if (!follows) return undefined;
-    const line = getComputedStyle(element).getPropertyValue("--line").trim();
-    return followPointer(element, (share) => {
-      if (share === undefined) {
-        draw(still);
-        return;
-      }
-      draw(Math.min(Math.floor(share * strip.count), strip.count - 1));
-      context.fillStyle = line;
-      context.fillRect(Math.round(share * (element.width - 2)), 0, 2, element.height);
-    });
-  }, [strip, follows]);
+  const show = useCallback(
+    (element: HTMLCanvasElement) => {
+      const context = element.getContext("2d");
+      if (!context) return undefined;
+      const frameWidth = strip.image.width / strip.count;
+      const draw = (slot: number) =>
+        context.drawImage(
+          strip.image,
+          slot * frameWidth,
+          0,
+          frameWidth,
+          strip.image.height,
+          0,
+          0,
+          element.width,
+          element.height,
+        );
+      const still = Math.floor(strip.count / 4);
+      draw(still);
+      if (!follows) return undefined;
+      const line = getComputedStyle(element).getPropertyValue("--line").trim();
+      return followPointer(element, (share) => {
+        if (share === undefined) {
+          draw(still);
+          return;
+        }
+        draw(Math.min(Math.floor(share * strip.count), strip.count - 1));
+        context.fillStyle = line;
+        context.fillRect(Math.round(share * (element.width - 2)), 0, 2, element.height);
+      });
+    },
+    [strip, follows],
+  );
+  const key = useCanvas(canvas, show);
 
-  return <canvas ref={canvas} className={styles.image} width={192} height={108} aria-hidden />;
+  return (
+    <canvas key={key} ref={canvas} className={styles.image} width={192} height={108} aria-hidden />
+  );
 }
 
 /** The waveform of a sound, and where it is while it plays. */
@@ -125,53 +138,57 @@ export function Waveform({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
-  useEffect(() => {
-    const element = canvas.current;
-    const context = element?.getContext("2d");
-    if (!element || !context) return;
-    const colors = () => {
-      const style = getComputedStyle(element);
-      return {
-        wave: style.getPropertyValue("--wave").trim(),
-        line: style.getPropertyValue("--line").trim(),
+  const begin = useCallback(
+    (element: HTMLCanvasElement) => {
+      const context = element.getContext("2d");
+      if (!context) return undefined;
+      const colors = () => {
+        const style = getComputedStyle(element);
+        return {
+          wave: style.getPropertyValue("--wave").trim(),
+          line: style.getPropertyValue("--line").trim(),
+        };
       };
-    };
-    const look = colors();
-    const { width, height } = element;
-    const draw = (at: number | undefined) => {
-      context.clearRect(0, 0, width, height);
-      context.fillStyle = look.wave;
-      const per = peaks.length / width;
-      for (let x = 0; x < width; x += 1) {
-        let top = 0;
-        const end = Math.min(peaks.length, Math.ceil((x + 1) * per));
-        for (let index = Math.floor(x * per); index < end; index += 1) {
-          top = Math.max(top, peaks[index] ?? 0);
+      const look = colors();
+      const { width, height } = element;
+      const draw = (at: number | undefined) => {
+        context.clearRect(0, 0, width, height);
+        context.fillStyle = look.wave;
+        const per = peaks.length / width;
+        for (let x = 0; x < width; x += 1) {
+          let top = 0;
+          const end = Math.min(peaks.length, Math.ceil((x + 1) * per));
+          for (let index = Math.floor(x * per); index < end; index += 1) {
+            top = Math.max(top, peaks[index] ?? 0);
+          }
+          const bar = Math.max(1, (top / 255) * (height - 8));
+          context.fillRect(x, (height - bar) / 2, 1, bar);
         }
-        const bar = Math.max(1, (top / 255) * (height - 8));
-        context.fillRect(x, (height - bar) / 2, 1, bar);
-      }
-      if (at !== undefined) {
-        context.fillStyle = look.line;
-        context.fillRect(Math.round(at * (width - 2)), 0, 2, height);
-      }
-    };
-    const show = () => draw(progress?.share());
-    show();
-    // In the colours of the other theme once it changes; while it plays, the next frame does it.
-    const stopRestyle = onAppearanceChange(() => {
-      Object.assign(look, colors());
+        if (at !== undefined) {
+          context.fillStyle = look.line;
+          context.fillRect(Math.round(at * (width - 2)), 0, 2, height);
+        }
+      };
+      const show = () => draw(progress?.share());
       show();
-    });
-    const stopProgress = progress?.subscribe(show);
-    return () => {
-      stopRestyle();
-      stopProgress?.();
-    };
-  }, [peaks, progress]);
+      // In the colours of the other theme once it changes; while it plays, the next frame does it.
+      const stopRestyle = onAppearanceChange(() => {
+        Object.assign(look, colors());
+        show();
+      });
+      const stopProgress = progress?.subscribe(show);
+      return () => {
+        stopRestyle();
+        stopProgress?.();
+      };
+    },
+    [peaks, progress],
+  );
+  const key = useCanvas(canvas, begin);
 
   return (
     <canvas
+      key={key}
       ref={canvas}
       className={styles.wave}
       data-kind={kind}
@@ -210,22 +227,26 @@ function ScenePicture({ id }: { id: string }) {
     return () => observer.disconnect();
   }, [seen]);
 
-  useEffect(() => {
-    const element = canvas.current;
-    if (!element || !strip) return;
-    const { image, count, gap = 0 } = strip;
-    const width = (image.width - gap * (count - 1)) / count;
-    element.width = Math.max(Math.round(width), 1);
-    element.height = image.height;
-    const at = Math.floor(count / 2) * (width + gap);
-    element
-      .getContext("2d")
-      ?.drawImage(image, at, 0, width, image.height, 0, 0, element.width, element.height);
-  }, [strip]);
+  const show = useCallback(
+    (element: HTMLCanvasElement) => {
+      if (!strip) return undefined;
+      const { image, count, gap = 0 } = strip;
+      const width = (image.width - gap * (count - 1)) / count;
+      element.width = Math.max(Math.round(width), 1);
+      element.height = image.height;
+      const at = Math.floor(count / 2) * (width + gap);
+      element
+        .getContext("2d")
+        ?.drawImage(image, at, 0, width, image.height, 0, 0, element.width, element.height);
+      return undefined;
+    },
+    [strip],
+  );
+  const key = useCanvas(canvas, show);
 
   return (
     <span ref={place} className={styles.scene} data-ready={strip ? "" : undefined}>
-      {strip && <canvas ref={canvas} aria-hidden />}
+      {strip && <canvas key={key} ref={canvas} aria-hidden />}
       <CodeXml size={strip ? 12 : 28} aria-hidden />
     </span>
   );

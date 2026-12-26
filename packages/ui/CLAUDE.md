@@ -174,6 +174,11 @@
 
 - 只由 `overlay/screen.ts` 的 `placePicture` 算，合成器照 `view` 消息摆画布，手柄、指针和安全区用同一个结果：各算各的就会对不上。画多少像素由 `preview/draw-size.ts` 的 `drawSize` 定。
 
+## 显卡断开（`src/graphics`）
+
+- 合成器递来的图一到就过 `inMemory`，不能直接画：断开后浏览器不知道别的页面递来的图没了，同一批里画在它后面的会全部消失，也不报错。要留着的图和小画布用 `memoryCanvas`；要存的、写进文件的包在 `pageGraphics.intact` 里做。
+- 给人看的画布一律经 `useCanvas` 画：回来了它会再叫一次画的函数，浏览器不还就换 `key`、换一块新的。模块里留着的画布和画笔听 `pageGraphics.onLost` 换新，不等它恢复。
+
 ## 安全模式
 
 - 场景开始跑之前，窗口先在 `localStorage` 记下 `场景@修订`（`src/preview/opening-record.ts`）；停下来、合成器正常答话 10 秒，或页面正常离开才删。下次打开（`ProjectSession` 的 `beforeOpen`，项目的东西出现之前）有记录、它的窗口锁又没人拿着，这些场景就先不跑。代码改了修订就变，自己恢复。

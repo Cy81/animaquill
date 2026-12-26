@@ -140,11 +140,6 @@ export abstract class StagePainter {
     if (!context) throw new Error("No 2D context");
     this.canvas = canvas;
     this.context = context;
-    // The browser can drop what a canvas holds, for example after a problem with the graphics card.
-    canvas.addEventListener("contextrestored", () => {
-      this.isWiped = true;
-      this.invalidate();
-    });
   }
 
   protected abstract paint(): void;
@@ -154,11 +149,16 @@ export abstract class StagePainter {
     return (this.#theme ??= readTheme(this.canvas));
   }
 
+  /** The canvas is empty, as after the graphics card went away: everything is drawn anew. */
+  drawAgain(): void {
+    this.isWiped = true;
+    this.paintNow();
+  }
+
   /** The theme or the size of words changed: everything is drawn again, in the new ones. */
   restyle(): void {
     this.#theme = undefined;
-    this.isWiped = true;
-    this.paintNow();
+    this.drawAgain();
   }
 
   /** Sizes are in CSS pixels. The canvas itself has as many pixels as the screen shows. */

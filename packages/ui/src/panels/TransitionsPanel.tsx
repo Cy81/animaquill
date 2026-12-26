@@ -6,7 +6,14 @@ import {
   type TransitionMedia,
 } from "@animaquill/schema";
 import { Blend } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type DragEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import { cannotDrawTransition } from "../resources/graphics.ts";
@@ -26,6 +33,7 @@ import {
   progressOf,
   transitionPreviews,
 } from "../resources/transition-preview.ts";
+import { useCanvas } from "../graphics/use-canvas.ts";
 import { drawSoon } from "../resources/draw-soon.ts";
 import {
   builtInTransitions,
@@ -56,41 +64,45 @@ export function TransitionIcon({ resource, playing }: ResourceIconProps<Transiti
   const { pick, use, media } = resource.data;
   const [drawn, setDrawn] = useState(true);
 
-  useEffect(() => {
-    const element = canvas.current;
-    if (!element) return;
-    const curve = curveFor(pick.curve, use);
-    // One clip that comes in or goes out is the one people are at.
-    const { clip } = current;
-    const pictures = use === "join" ? current : clip ? { from: clip, to: clip } : {};
-    const at = (share: number) => {
-      const progress = progressOf(share, curve);
-      return transitionPreviews.draw(element, pick.name, use, progress, media, pictures);
-    };
-    if (!playing || reducedMotion()) {
-      return drawSoon(() => {
-        const done = at(STILL_PROGRESS);
-        setDrawn(done !== false);
-        return done;
-      });
-    }
-    const seconds = toSeconds(parseTime(firstLength(pick)));
-    const began = performance.now();
-    // One frame asked for at a time, by the same loop, until it stops.
-    const loop = { frame: 0 };
-    const step = (now: number) => {
-      at(loopShare(now - began, seconds));
+  const begin = useCallback(
+    (element: HTMLCanvasElement) => {
+      const curve = curveFor(pick.curve, use);
+      // One clip that comes in or goes out is the one people are at.
+      const { clip } = current;
+      const pictures = use === "join" ? current : clip ? { from: clip, to: clip } : {};
+      const at = (share: number) => {
+        const progress = progressOf(share, curve);
+        return transitionPreviews.draw(element, pick.name, use, progress, media, pictures);
+      };
+      if (!playing || reducedMotion()) {
+        return drawSoon(() => {
+          const done = at(STILL_PROGRESS);
+          setDrawn(done !== false);
+          return done;
+        });
+      }
+      const seconds = toSeconds(parseTime(firstLength(pick)));
+      const began = performance.now();
+      // One frame asked for at a time, by the same loop, until it stops.
+      const loop = { frame: 0 };
+      const step = (now: number) => {
+        at(loopShare(now - began, seconds));
+        loop.frame = requestAnimationFrame(step);
+      };
       loop.frame = requestAnimationFrame(step);
-    };
-    loop.frame = requestAnimationFrame(step);
-    return () => {
-      cancelAnimationFrame(loop.frame);
-      at(STILL_PROGRESS);
-    };
-  }, [pick, use, media, playing, current]);
+      return () => {
+        cancelAnimationFrame(loop.frame);
+        at(STILL_PROGRESS);
+      };
+    },
+    [pick, use, media, playing, current],
+  );
+  const key = useCanvas(canvas, begin);
 
   if (!drawn) return media === "sound" ? <FadeIcon size={24} /> : <Blend size={24} aria-hidden />;
-  return <canvas ref={canvas} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} aria-hidden />;
+  return (
+    <canvas key={key} ref={canvas} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} aria-hidden />
+  );
 }
 
 /** What a drag of a transition carries, from any tab that lists them. */

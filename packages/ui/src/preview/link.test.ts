@@ -218,6 +218,13 @@ const set = (clip: string, path: string, value: unknown) => ({
 const showing = (values: Record<string, unknown>) =>
   new Map([["c", new Map(Object.entries(values))]]);
 
+it("gets another compositor when this one lost the graphics card", () => {
+  const { hello, fromCompositor, status } = setup();
+  hello();
+  fromCompositor({ type: "graphics-lost" });
+  expect(status.getSnapshot()).toMatchObject({ compositor: "running", generation: 1 });
+});
+
 describe("problems of a scene", () => {
   /** A scene on the timeline, with what the compositor gets to hear. */
   function withScene() {

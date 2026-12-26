@@ -1,9 +1,10 @@
 import type { ToolEntry } from "@animaquill/agent";
 import { aiTask } from "@animaquill/core";
 import { ShieldQuestion } from "lucide-react";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../../app/context.ts";
+import { useCanvas } from "../../graphics/use-canvas.ts";
 import { rowsOf } from "../change-rows.ts";
 import { ChangeRows } from "../ChangeRows.tsx";
 import type { PendingApproval } from "../session.ts";
@@ -131,27 +132,47 @@ function ExportAsked({
   const source = formatOfChoice(state.manifest.formats, asked);
   const cut = source && width / height < source.width / source.height ? "cropSides" : "cropEnds";
   const size = sizeIn(asked, PICTURE);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [picture, setPicture] = useState<ImageBitmap>();
+  useEffect(() => {
+    const gone = new AbortController();
+    let shown: ImageBitmap | undefined;
+    // From its middle, which says more of a video than how it starts.
+    void videos.picture(state, asked.timeline, asked.format, (from + to) / 2, 480).then((made) => {
+      if (gone.signal.aborted) {
+        made?.close();
+        return;
+      }
+      shown = made;
+      setPicture(made);
+    });
+    return () => {
+      gone.abort();
+      shown?.close();
+    };
+  }, [videos, state, asked, from, to]);
+  const { width: wide, height: high } = size;
   const draw = useCallback(
-    (canvas: HTMLCanvasElement) => {
-      const gone = new AbortController();
-      // From its middle, which says more of a video than how it starts.
-      void videos
-        .picture(state, asked.timeline, asked.format, (from + to) / 2, 480)
-        .then((picture) => {
-          if (picture && !gone.signal.aborted) {
-            const drawn = { width: size.width * SHARP, height: size.height * SHARP };
-            drawOutput(canvas, picture, drawn, fit);
-            canvas.dataset["ready"] = "true";
-          }
-          picture?.close();
-        });
-      return () => gone.abort();
+    (element: HTMLCanvasElement) => {
+      // One that was closed is of what was asked before, and another one is on its way.
+      if (picture && picture.width > 0) {
+        drawOutput(element, picture, { width: wide * SHARP, height: high * SHARP }, fit);
+      }
+      return undefined;
     },
-    [videos, state, asked, from, to, fit, size.width, size.height],
+    [picture, wide, high, fit],
   );
+  const key = useCanvas(canvas, draw);
   return (
     <div className={styles.exported}>
-      <canvas ref={draw} style={size} aria-hidden="true" data-testid="chat-approve-picture" />
+      <canvas
+        key={key}
+        ref={canvas}
+        style={size}
+        aria-hidden="true"
+        data-testid="chat-approve-picture"
+        data-ready={picture ? "true" : undefined}
+      />
       <div>
         <p className={styles.exportName}>{name}</p>
         <p>

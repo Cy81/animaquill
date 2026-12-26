@@ -1,10 +1,18 @@
-import { useLayoutEffect, useRef, type MouseEvent, type PointerEvent, type RefObject } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  type MouseEvent,
+  type PointerEvent,
+  type RefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import { clipDrag } from "../chat/inline/clip-drag.ts";
 import { onAppearanceChange, sizeScale } from "../theme/watch.ts";
 import type { AiMark } from "../workbench/ai-presence.ts";
 import { aiText } from "../workbench/ai-words.ts";
+import { useCanvas } from "../graphics/use-canvas.ts";
 import { RULER_HEIGHT } from "./editor.ts";
 import { formatTimecode, type FrameRate } from "./frames.ts";
 import type { Pointer } from "./gestures.ts";
@@ -85,6 +93,13 @@ export interface StageOptions {
   readonly openMenu: (pointer: Pointer) => void;
 }
 
+/** What the elements of a stage need. */
+export interface StageUse {
+  readonly events: StageEvents;
+  /** The `key` of the canvas, see `useCanvas`. */
+  readonly canvasKey: number;
+}
+
 /** The events of a stage, for its element. */
 export interface StageEvents {
   readonly onPointerDown: (event: PointerEvent<HTMLDivElement>) => void;
@@ -103,12 +118,13 @@ export function useStage(
   editor: StageEditor,
   { stage, canvas, playhead }: StageParts,
   options: StageOptions,
-): StageEvents {
+): StageUse {
   const { t } = useTranslation();
   const { input } = useWorkbench();
   const lastPointer = useRef<Pointer | undefined>(undefined);
   const scrolling = useRef<number | undefined>(undefined);
   const touch = useRef<TouchController | undefined>(undefined);
+  const painting = useRef<StagePainter | undefined>(undefined);
   const latest = useRef(options);
 
   useLayoutEffect(() => {
@@ -131,104 +147,109 @@ export function useStage(
     });
   }, [editor]);
 
-  useLayoutEffect(() => {
-    const stageElement = stage.current;
-    const canvasElement = canvas.current;
-    const playheadElement = playhead.current;
-    const wheelElement = stageElement && latest.current.wheelArea(stageElement);
-    if (!wheelElement || !stageElement || !canvasElement || !playheadElement) return;
+  const paint = useCallback(
+    (canvasElement: HTMLCanvasElement) => {
+      const stageElement = stage.current;
+      const playheadElement = playhead.current;
+      const wheelElement = stageElement && latest.current.wheelArea(stageElement);
+      if (!wheelElement || !stageElement || !playheadElement) return undefined;
 
-    const painter = latest.current.paint(canvasElement);
-    const stopRepaints = latest.current.repaintOn?.(() => painter.invalidate());
-    editor.setSizeScale?.(sizeScale());
-    const stopRestyle = onAppearanceChange(() => {
+      const painter = latest.current.paint(canvasElement);
+      painting.current = painter;
+      const stopRepaints = latest.current.repaintOn?.(() => painter.invalidate());
       editor.setSizeScale?.(sizeScale());
-      painter.restyle();
-    });
+      const stopRestyle = onAppearanceChange(() => {
+        editor.setSizeScale?.(sizeScale());
+        painter.restyle();
+      });
 
-    const show = () => {
-      const { model } = editor;
-      if (model) {
-        const x = editor.xAt(editor.frame / model.rate.fps);
-        const seen = x >= -1 && x <= editor.width;
-        playheadElement.style.visibility = seen ? "visible" : "hidden";
-        playheadElement.style.transform = `translateX(${Math.round(x)}px)`;
-        playheadElement.classList.toggle(styles.snapped as string, editor.isSnappedToPlayhead);
-        playheadElement.setAttribute("aria-valuenow", String(editor.frame));
-        playheadElement.setAttribute("aria-valuetext", formatTimecode(editor.frame, model.rate));
-        // The moment something points at, for the browser tests: it is drawn on the canvas.
-        if (editor.pointedAt === undefined) delete stageElement.dataset["pointedAt"];
-        else stageElement.dataset["pointedAt"] = String(editor.pointedAt);
-        if (editor.followMode !== undefined) stageElement.dataset["follow"] = editor.followMode;
-      }
-      painter.invalidate();
-    };
-
-    const measure = () => {
-      const width = stageElement.clientWidth;
-      const height = stageElement.clientHeight;
-      painter.resize(width, height, devicePixelRatio);
-      editor.setViewport(width, height);
-      show();
-      // Resizing wipes the canvas, and this runs after the frame's chance to draw: waiting for the
-      // next one would show an empty panel for a moment, over and over while dragging a divider.
-      painter.paintNow();
-    };
-
-    const wheel = new WheelInterpreter();
-    const onWheel = (event: Event) => {
-      if (!(event instanceof WheelEvent)) return;
-      event.preventDefault();
-      const box = stageElement.getBoundingClientRect();
-      // What is left of the time is the headers, which are a list that goes up and down.
-      const onStage = event.target instanceof Node && stageElement.contains(event.target);
-      const area = !onStage && event.clientX < box.left ? "headers" : "time";
-      const action = wheel.read(wheelInputOf(event), input.wheelDevice, area);
-      if (wheel.device) input.notice(wheel.device);
-      if (action.kind === "zoom") editor.zoomAround(event.clientX - box.left, action.factor);
-      else if (action.kind === "zoomRows") {
-        editor.zoomRowsAround(event.clientY - box.top, action.factor);
-      } else {
-        const { scrollX, scrollY } = editor;
-        editor.setScroll(scrollX + action.dx, scrollY + action.dy, wheel.movementStart);
-      }
-    };
-
-    const stopView = editor.subscribeView(show);
-    const stopLight = editor.subscribeLight?.(show);
-    const observer = new ResizeObserver(measure);
-    observer.observe(stageElement);
-    measure();
-    wheelElement.addEventListener("wheel", onWheel, { passive: false });
-
-    // The ratio changes when the window moves to another screen, or with the browser's zoom. The
-    // query is about one value, so every change needs a new one.
-    let stopRatio = () => {};
-    const watchRatio = () => {
-      stopRatio();
-      const query = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
-      const onChange = () => {
-        measure();
-        watchRatio();
+      const show = () => {
+        const { model } = editor;
+        if (model) {
+          const x = editor.xAt(editor.frame / model.rate.fps);
+          const seen = x >= -1 && x <= editor.width;
+          playheadElement.style.visibility = seen ? "visible" : "hidden";
+          playheadElement.style.transform = `translateX(${Math.round(x)}px)`;
+          playheadElement.classList.toggle(styles.snapped as string, editor.isSnappedToPlayhead);
+          playheadElement.setAttribute("aria-valuenow", String(editor.frame));
+          playheadElement.setAttribute("aria-valuetext", formatTimecode(editor.frame, model.rate));
+          // The moment something points at, for the browser tests: it is drawn on the canvas.
+          if (editor.pointedAt === undefined) delete stageElement.dataset["pointedAt"];
+          else stageElement.dataset["pointedAt"] = String(editor.pointedAt);
+          if (editor.followMode !== undefined) stageElement.dataset["follow"] = editor.followMode;
+        }
+        painter.invalidate();
       };
-      query.addEventListener("change", onChange);
-      stopRatio = () => query.removeEventListener("change", onChange);
-    };
-    watchRatio();
 
-    return () => {
-      // The mouse button can come up after this panel is gone, and nobody here would hear of it.
-      editor.cancelDrag();
-      stopRatio();
-      wheelElement.removeEventListener("wheel", onWheel);
-      observer.disconnect();
-      stopView();
-      stopLight?.();
-      stopRepaints?.();
-      stopRestyle();
-      painter.dispose();
-    };
-  }, [canvas, editor, input, playhead, stage]);
+      const measure = () => {
+        const width = stageElement.clientWidth;
+        const height = stageElement.clientHeight;
+        painter.resize(width, height, devicePixelRatio);
+        editor.setViewport(width, height);
+        show();
+        // Resizing wipes the canvas, and this runs after the frame's chance to draw: waiting for the
+        // next one would show an empty panel for a moment, over and over while dragging a divider.
+        painter.paintNow();
+      };
+
+      const wheel = new WheelInterpreter();
+      const onWheel = (event: Event) => {
+        if (!(event instanceof WheelEvent)) return;
+        event.preventDefault();
+        const box = stageElement.getBoundingClientRect();
+        // What is left of the time is the headers, which are a list that goes up and down.
+        const onStage = event.target instanceof Node && stageElement.contains(event.target);
+        const area = !onStage && event.clientX < box.left ? "headers" : "time";
+        const action = wheel.read(wheelInputOf(event), input.wheelDevice, area);
+        if (wheel.device) input.notice(wheel.device);
+        if (action.kind === "zoom") editor.zoomAround(event.clientX - box.left, action.factor);
+        else if (action.kind === "zoomRows") {
+          editor.zoomRowsAround(event.clientY - box.top, action.factor);
+        } else {
+          const { scrollX, scrollY } = editor;
+          editor.setScroll(scrollX + action.dx, scrollY + action.dy, wheel.movementStart);
+        }
+      };
+
+      const stopView = editor.subscribeView(show);
+      const stopLight = editor.subscribeLight?.(show);
+      const observer = new ResizeObserver(measure);
+      observer.observe(stageElement);
+      measure();
+      wheelElement.addEventListener("wheel", onWheel, { passive: false });
+
+      // The ratio changes when the window moves to another screen, or with the browser's zoom. The
+      // query is about one value, so every change needs a new one.
+      let stopRatio = () => {};
+      const watchRatio = () => {
+        stopRatio();
+        const query = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+        const onChange = () => {
+          measure();
+          watchRatio();
+        };
+        query.addEventListener("change", onChange);
+        stopRatio = () => query.removeEventListener("change", onChange);
+      };
+      watchRatio();
+
+      return () => {
+        // The mouse button can come up after this panel is gone, and nobody here would hear of it.
+        editor.cancelDrag();
+        stopRatio();
+        wheelElement.removeEventListener("wheel", onWheel);
+        observer.disconnect();
+        stopView();
+        stopLight?.();
+        stopRepaints?.();
+        stopRestyle();
+        painter.dispose();
+      };
+    },
+    [editor, input, playhead, stage],
+  );
+  // A drag goes on over a canvas that is back: only the picture starts over.
+  const canvasKey = useCanvas(canvas, paint, () => painting.current?.drawAgain());
 
   // Shift, Ctrl and Alt change what a drag does, such as inserting or copying: pressed or let go
   // while the mouse stands still, the preview follows right away.
@@ -327,7 +348,7 @@ export function useStage(
     else editor.cancelDrag();
   };
 
-  return {
+  const events: StageEvents = {
     onPointerDown,
     onPointerMove,
     onPointerUp,
@@ -337,4 +358,5 @@ export function useStage(
     },
     onPointerLeave: () => editor.leave(),
   };
+  return { events, canvasKey };
 }

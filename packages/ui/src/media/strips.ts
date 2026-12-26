@@ -1,4 +1,6 @@
 import type { FromCompositor, ToCompositor } from "@animaquill/render";
+import { inMemory, memoryCanvas } from "../graphics/memory.ts";
+import { pageGraphics } from "../graphics/page-graphics.ts";
 import type { CompositorProcess } from "../preview/process.ts";
 import { HiddenCompositor, type HiddenFrame } from "./hidden-compositor.ts";
 
@@ -23,14 +25,24 @@ export class StripMaker {
   #nextRequest = 0;
 
   constructor(url: string, process?: CompositorProcess) {
-    this.#compositor = new HiddenCompositor({ url, ...(process && { process }) });
+    this.#compositor = new HiddenCompositor({ url, draws: true, ...(process && { process }) });
   }
 
   /**
    * Resolves to undefined when the video cannot be read here, and rejects when there is nothing to
-   * read it with now, which says nothing of the video.
+   * read it with now, which says nothing of the video. The strip lasts, see `inMemory`.
    */
-  async make(file: Blob, count: number): Promise<ImageBitmap | undefined> {
+  make(file: Blob, count: number): Promise<ImageBitmap | undefined> {
+    return pageGraphics.intact(
+      async () => {
+        const strip = await this.#made(file, count);
+        return strip && inMemory(strip);
+      },
+      (lost) => lost?.close(),
+    );
+  }
+
+  async #made(file: Blob, count: number): Promise<ImageBitmap | undefined> {
     for (let round = 0; round < MOST_ROUNDS; round += 1) {
       // oxlint-disable-next-line no-await-in-loop -- once more, where the compositor had to go
       const answer = await this.#ask(await this.#compositor.open(), file, count);
@@ -77,9 +89,12 @@ export class StripMaker {
   }
 }
 
-/** For saving: a picture of this size is small as WebP. */
+/**
+ * For saving: a picture of this size is small as WebP. All of it happens in memory, where nothing of
+ * it can be lost on the way: an empty one that is kept would stay empty for good.
+ */
 export async function encodeStrip(image: ImageBitmap): Promise<Blob> {
-  const canvas = new OffscreenCanvas(image.width, image.height);
-  canvas.getContext("2d")?.drawImage(image, 0, 0);
+  const { canvas, context } = memoryCanvas(image.width, image.height);
+  context.drawImage(image, 0, 0);
   return canvas.convertToBlob({ type: "image/webp", quality: 0.7 });
 }

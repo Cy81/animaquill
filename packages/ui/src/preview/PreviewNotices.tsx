@@ -51,6 +51,22 @@ export function PreviewNotices({ onRetry }: { onRetry: (clip: string) => void })
     );
   }
 
+  if (compositor === "graphics-stopped") {
+    return (
+      <div className={styles.notices}>
+        <Notice
+          actions={
+            <button type="button" onClick={() => preview.restart()}>
+              {t("preview.restart")}
+            </button>
+          }
+        >
+          {t("preview.graphicsStopped")}
+        </Notice>
+      </div>
+    );
+  }
+
   if (compositor === "stopped") {
     return (
       <div className={styles.notices}>

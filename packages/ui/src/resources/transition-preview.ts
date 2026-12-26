@@ -7,6 +7,8 @@ import {
 } from "@animaquill/schema";
 import { GettingReady, Shaders, codeOf } from "@animaquill/render/transitions";
 import type { TransitionFrame, TransitionHost } from "@animaquill/render/transitions";
+import { memoryCanvas } from "../graphics/memory.ts";
+import { pageGraphics } from "../graphics/page-graphics.ts";
 import type { TransitionName } from "../timeline/transition-place.ts";
 
 /**
@@ -63,9 +65,7 @@ interface Samples extends PreviewSides {
 
 /** A side of the samples: a gradient with a shape, so that movement and mixing both show. */
 function sample(colors: readonly [string, string], shape: "circle" | "triangle"): OffscreenCanvas {
-  const canvas = new OffscreenCanvas(PREVIEW_WIDTH, PREVIEW_HEIGHT);
-  const context = canvas.getContext("2d");
-  if (!context) return canvas;
+  const { canvas, context } = memoryCanvas(PREVIEW_WIDTH, PREVIEW_HEIGHT);
   const gradient = context.createLinearGradient(0, 0, PREVIEW_WIDTH, PREVIEW_HEIGHT);
   gradient.addColorStop(0, colors[0]);
   gradient.addColorStop(1, colors[1]);
@@ -146,13 +146,34 @@ function drawGain(
 /** The shaders of all small pictures, of transitions and of effects. */
 export const previewShaders = new Shaders({ patient: true });
 
-/** Whether a small picture was drawn, or will be once its shaders are ready. */
-export type Drawn = boolean | "later";
+/** Whether this browser has none, for certain: right after the card went, they may come back. */
+export const hasNoShaders = (): boolean => !pageGraphics.isUnsure && !previewShaders.works;
+
+/**
+ * Whether a small picture was drawn, or will be: "later" once its shaders are ready, and "paused"
+ * once the browser runs shaders again, which can take minutes.
+ */
+export type Drawn = boolean | "later" | "paused";
+
+/** What came of a small picture that threw. */
+export function drawnDespite(error: unknown, what: string): Drawn {
+  if (error instanceof GettingReady) return "later";
+  if (!previewShaders.works) return pageGraphics.isUnsure ? "paused" : false;
+  console.warn(`A preview of ${what} could not be drawn`, error);
+  return false;
+}
 
 class TransitionPreviews {
   #samples: Samples | undefined;
   readonly #runners = new Map<string, Runner>();
   readonly #scratches = new Map<string, OffscreenCanvas>();
+  #isWatching = false;
+
+  /** Those canvases are gone with the graphics card, and new ones take their place. */
+  #forget = (): void => {
+    this.#runners.clear();
+    this.#scratches.clear();
+  };
 
   /** Whether this browser can draw them at all. Without, the tab shows names only. */
   get works(): boolean {
@@ -182,7 +203,7 @@ class TransitionPreviews {
     const samples = (this.#samples ??= {
       from: sample(["#2b5fa8", "#5ab0d6"], "circle"),
       to: sample(["#c2571f", "#e8b04a"], "triangle"),
-      nothing: new OffscreenCanvas(PREVIEW_WIDTH, PREVIEW_HEIGHT),
+      nothing: memoryCanvas(PREVIEW_WIDTH, PREVIEW_HEIGHT).canvas,
     });
     try {
       runner.draw?.({
@@ -200,10 +221,7 @@ class TransitionPreviews {
         canvas: runner.canvas,
       });
     } catch (error) {
-      if (error instanceof GettingReady) return "later";
-      if (!previewShaders.works) return false;
-      console.warn("A preview of a transition could not be drawn", error);
-      return false;
+      return drawnDespite(error, "a transition");
     }
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.globalAlpha = 1;
@@ -216,6 +234,8 @@ class TransitionPreviews {
 
   /** The code of a kind of transition, ready on a canvas of its own, as the compositor has it. */
   #runnerOf(type: string): Runner {
+    if (!this.#isWatching) pageGraphics.onLost(this.#forget);
+    this.#isWatching = true;
     let runner = this.#runners.get(type);
     if (runner) return runner;
     const made: Runner = {

@@ -192,7 +192,7 @@ export function PreviewPanel() {
         }}
       >
         {/* One that hangs goes on taking a whole core, for as long as its frame is there. */}
-        {compositor !== "stopped" && compositor !== "unreachable" && (
+        {(compositor === "running" || compositor === "restarting") && (
           <>
             <Compositor key={generation} onLink={onLink} />
             <PreviewOverlay />
