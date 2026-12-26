@@ -20,7 +20,8 @@ export interface FrameRate {
  * The view of a scene. One unit of the world is one CSS pixel, so `width` and `height` are the size
  * of the clip's box, and the size of the viewport the scene gets. `pixelRatio` is how many pixels of
  * the output that makes, at the full size of the output: code reads it, so it stays the same however
- * sharp the preview is just now. How many pixels its picture gets is `SceneLoad.capture`.
+ * sharp the preview is just now. How many pixels its picture gets is `SceneLoad.capture`, which code
+ * that draws on a canvas reads as `aq.canvasRatio`.
  */
 export interface SceneView {
   readonly width: number;
@@ -59,7 +60,7 @@ export interface SceneLoad {
   readonly view: SceneView;
   /**
    * How many pixels of its picture a unit of the world takes to begin with. That can change while it
-   * runs, see `ToScene` "resolution", and its code never hears of it.
+   * runs, see `ToScene` "resolution", and only code that reads `aq.canvasRatio` hears of it.
    */
   readonly capture: number;
   /**
@@ -246,8 +247,9 @@ export type ToScene =
   | { readonly type: "elements"; readonly ids: readonly string[] }
   /**
    * Its pictures have this many pixels for a unit of the world from now on, see `SceneLoad.capture`.
-   * The frame it is on is captured again. None of the project's code runs for that, and nothing is
-   * laid out again. Answered by a `frame` of that size.
+   * The frame it is on is captured again, and nothing is laid out again. None of the project's code
+   * runs for that, unless it drew by `aq.canvasRatio`: then `aq.frame` calls back again for the same
+   * frame. Answered by a `frame` of that size.
    */
   | { readonly type: "resolution"; readonly capture: number }
   /**

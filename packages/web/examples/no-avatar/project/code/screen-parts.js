@@ -1,5 +1,5 @@
 // 手机界面上的小零件：玫瑰、字、心和气泡的图标、头像、提醒人看这里的黄框、键盘、换页、从屏幕里拖出来的东西。
-import { fit, fitLines, measure, ROW, rr, text } from "./draw.js";
+import { fit, fitLines, measure, onCanvas, ROW, rr, text } from "./draw.js";
 import { drawKid } from "./kid.js";
 import { FONT } from "./look.js";
 import { clamp } from "./math.js";
@@ -256,7 +256,7 @@ export function slide(c, k, drawOld, drawNew) {
     c.save();
     c.translate(SW * (1 - e), 0);
     c.shadowColor = "rgba(0,0,0,0.4)";
-    c.shadowBlur = 30;
+    c.shadowBlur = onCanvas(30);
     c.fillStyle = "#000";
     c.fillRect(0, 0, SW, SH);
     c.shadowColor = "transparent";

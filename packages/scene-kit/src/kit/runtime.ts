@@ -13,7 +13,8 @@ export interface Aq {
   param(id: string, seconds?: number): unknown;
   /** How long the clip is, in seconds, on its own clock. It changes when somebody trims the clip. */
   readonly duration: number;
-  readonly view: { readonly pixelRatio: number };
+  /** How many pixels a unit takes on a canvas right now. It changes with the size of the preview. */
+  readonly canvasRatio: number;
 }
 
 export interface Part {

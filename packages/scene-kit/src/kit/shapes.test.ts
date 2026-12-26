@@ -52,7 +52,7 @@ test("a shape on its way", () => {
 
 test("the camera", async () => {
   // The rest of that module follows the clip, which there is none of in here.
-  vi.stubGlobal("aq", { frame: () => () => {}, param: () => undefined, view: { pixelRatio: 1 } });
+  vi.stubGlobal("aq", { frame: () => () => {}, param: () => undefined, canvasRatio: 1 });
   vi.stubGlobal("document", { fonts: { addEventListener: () => {} } });
   const { viewAt, viewBetween } = await import("./camera.ts");
   vi.unstubAllGlobals();

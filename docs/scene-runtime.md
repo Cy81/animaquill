@@ -23,6 +23,7 @@
 | `aq.runtime` | 运行时接口版本 |
 | `aq.view` | `width`、`height`、`pixelRatio`、`format`、`language` |
 | `aq.duration` | 片段在哪一刻结束，单位秒，和 `aq.frame` 给的时刻是同一个时钟。片段没有裁过开头时就是片段的长度；裁掉了开头，要加上裁掉的那段。和下一个片段的转场里多显示的那一段不算进去。改片段的长短不重开场景：这个值跟着变，`aq.frame` 的回调再跑一次，所以在回调里读它，出场动画就总在结尾。片段变速时，它是片段放到的最后那个场景时刻；循环的片段放到头再放时，它是场景一遍的结尾。把片段切成几段，每一段读到的都还是切之前的结尾，所以每一帧和不切一样，出场动画只在最后一段播；拖动某一段的结尾以后，它按新的结尾算 |
+| `aq.canvasRatio` | 画布上一个单位现在该画几个像素，见下面。会变，在 `aq.frame` 的回调里读 |
 | `aq.asset(id)` | 素材的地址。只有这个场景用到的素材才有，没有时返回空地址，并列进问题选项卡。编辑器从代码里找用到的素材，所以 `id` 要写成字面量，比如 `aq.asset("logo")`。`asset` 类型参数的默认值也算用到。这样用到的素材不能删除，要先改掉代码 |
 | `aq.frame(callback)` | 注册帧回调，返回取消注册的函数 |
 | `aq.object(id, options)` | 登记一个能打关键帧的对象，见下面[可以打关键帧的对象](#可以打关键帧的对象) |
@@ -30,7 +31,31 @@
 
 页面上同时有 `lang`、`data-format`，以及 CSS 变量 `--aq-width`、`--aq-height`、`--aq-pixel-ratio`。
 
-`pixelRatio` 是成片里一个单位占几个像素，不随预览的画质、AI 看的图的大小变，场景运行中也不变。场景自己的 `<canvas>` 按它定像素（`canvas.width = 宽 * aq.view.pixelRatio`），预览和导出里画的就是同一样东西。预览画得多清楚是编辑器的事：它只换捕获用的像素，不重新加载场景，不通知代码。
+`pixelRatio` 是成片里一个单位占几个像素，不随预览的画质、AI 看的图的大小变，场景运行中也不变。
+
+场景自己的 `<canvas>` 按 `aq.canvasRatio` 定像素。预览小、画质低时它小，画得快；停在一帧上、屏幕像素密时，它可以比 `pixelRatio` 大，画得更清楚；导出时两个一样。它变了，页面不重开，`aq.frame` 的回调对当前这一帧再跑一次，所以在回调里读它：
+
+```js
+aq.frame((seconds) => {
+  const ratio = aq.canvasRatio;
+  const width = Math.round(aq.view.width * ratio);
+  const height = Math.round(aq.view.height * ratio);
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+  pen.clearRect(0, 0, aq.view.width, aq.view.height);
+  // 从头画这一帧，坐标用页面的单位
+});
+```
+
+- 在回调外面读到的是 `pixelRatio`：只画一次的画布，按成片的大小画。
+- `shadowBlur`、`shadowOffsetX`、`shadowOffsetY` 和 `filter` 里的长度按画布的像素算，不跟着 `setTransform` 走，要乘上 `ratio`。事先画好、每帧拿来贴的画布也一样：按 `ratio` 画，它变了重画一次。
+- 用细密的贴图铺颗粒、纸纹时，写上 `imageSmoothingQuality = "medium"`，缩小了才会取平均；不写，小的预览里颗粒比成片重。
+- 有的画法不适合用它：一帧接一帧往上叠、从不清空的（改大小会清空画布），用 `getImageData` 逐个像素算的，按画布有多少像素决定画多少东西的。这些用 `aq.view.pixelRatio`，在每种大小的预览里都和成片画的一样，只是预览不会变快。
+- 没读过它的场景不受影响：预览换画质、换大小时，编辑器只换捕获用的像素，不通知代码。
+- 旧版本的编辑器没有它。场景要在那里也能用时，写 `aq.canvasRatio ?? aq.view.pixelRatio`。
 
 ```js
 // 最后半秒淡出，片段拉长缩短都在结尾。

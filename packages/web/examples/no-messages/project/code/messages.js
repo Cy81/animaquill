@@ -1,5 +1,5 @@
 // 关掉飞行模式以后，手机上涌进来的消息，和盖在画面上的那条大通知。还有几个镜头里弹出来的大字。
-import { fit, measure, text, W } from "./draw.js";
+import { fit, measure, onCanvas, text, W } from "./draw.js";
 import { notification, notificationHeight, SW } from "./phone.js";
 import { CLASS, NAME } from "./story.js";
 
@@ -56,7 +56,7 @@ export function bigNote(ctx, note, k, put = inPlace) {
     c.translate((W - NOTE_W) / 2, NOTE_Y - height / 2 - (1 - k) * 120);
     c.scale(scale, scale);
     c.shadowColor = "rgba(0,0,0,0.35)";
-    c.shadowBlur = 24;
+    c.shadowBlur = onCanvas(24);
     notification(c, 0, 0, SW - 44, note, k);
     c.restore();
   });

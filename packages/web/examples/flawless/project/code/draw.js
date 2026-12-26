@@ -257,8 +257,8 @@ export function text(ctx, s, x, y, st) {
   if (st.alpha !== undefined) ctx.globalAlpha *= st.alpha;
   if (st.shadow) {
     ctx.shadowColor = "rgba(0,0,0,0.55)";
-    ctx.shadowBlur = st.shadow;
-    ctx.shadowOffsetY = st.shadow * 0.25;
+    ctx.shadowBlur = onCanvas(st.shadow);
+    ctx.shadowOffsetY = onCanvas(st.shadow * 0.25);
   }
   if (st.stroke && (st.lw ?? 0) > 0) {
     ctx.lineWidth = st.lw;
@@ -351,6 +351,12 @@ export let ROOT = 1;
 
 /** 读 ROOT 的当前值。 */
 export const rootScale = () => ROOT;
+
+/**
+ * 投影的模糊和偏移按画布上的像素算，不跟着缩放走。预览小，画布也小，它们要按同样的比例变小；导出时就是原来的数。
+ * 只能在画一帧的时候用。
+ */
+export const onCanvas = (pixels) => (pixels * aq.canvasRatio) / aq.view.pixelRatio;
 
 // ---------------------------------------------------------------- 镜头
 /** 0 到 1 的进度，两头慢中间快，镜头推拉用它起步和停下才柔和。 */

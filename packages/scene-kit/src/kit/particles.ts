@@ -179,8 +179,8 @@ export function particles(target: Target, options: ParticlesOptions = {}): void 
         const size = { width, height, u: unit() };
         made = { size, all: particlesOf(count, seed, size, palette) };
       }
-      const { pixelRatio } = aq.view;
-      const [across, down] = [Math.round(width * pixelRatio), Math.round(height * pixelRatio)];
+      const { canvasRatio } = aq;
+      const [across, down] = [Math.round(width * canvasRatio), Math.round(height * canvasRatio)];
       if (canvas.width !== across) canvas.width = across;
       if (canvas.height !== down) canvas.height = down;
       context.reset();

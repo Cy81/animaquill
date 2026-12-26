@@ -19,6 +19,7 @@ While it plays, the scene goes along the timeline by itself and draws each frame
 | `aq.runtime` | version of this interface |
 | `aq.view` | `width`, `height`, `pixelRatio`, `format`, `language` |
 | `aq.duration` | where the clip ends, in seconds of the clock that `aq.frame` gives. With the start of the clip cut off, that part counts too; what a transition shows past the end does not. It changes with the length of the clip without opening the scene again, and the callbacks of `aq.frame` run again: read there, a way out stays at the end. With a speed on the clip it is the last moment of the scene the clip gets to, and on a clip that starts over (`loop`) the end of one time around. The parts of a clip that is cut still read the end the whole had (`sourceEnd` of the clip), so every frame stays as it was and the way out plays only in the last part; a part whose end is trimmed ends there |
+| `aq.canvasRatio` | how many pixels a unit takes on a canvas right now, see below. It changes: read it in a callback of `aq.frame` |
 | `aq.asset(id)` | address of an asset. The editor finds the assets of a scene in its code, so `id` is written as a literal: `aq.asset("logo")`. An asset it does not have gives an empty address and a problem. Defaults of `asset` params count as used |
 | `aq.frame(callback)` | calls back for each frame with the seconds; returns a function that stops it |
 | `aq.object(id, options)` | an object with properties that take keyframes, see [objects](#objects-with-keyframes) |
@@ -26,7 +27,31 @@ While it plays, the scene goes along the timeline by itself and draws each frame
 
 The page also has `lang`, `data-format` and the CSS variables `--aq-width`, `--aq-height`, `--aq-pixel-ratio`.
 
-`pixelRatio` is how many pixels of the export one unit takes. It does not change with the quality of the preview or the size of a rendered frame. A `<canvas>` of the scene sets its pixels by it: `canvas.width = width * aq.view.pixelRatio`.
+`pixelRatio` is how many pixels of the export one unit takes. It does not change with the quality of the preview or the size of a rendered frame.
+
+A `<canvas>` of the scene gets its pixels by `aq.canvasRatio`. In a small preview or at a lower quality it is smaller, which draws faster; on a frame that stands still on a dense screen it can be larger than `pixelRatio`, which is sharper; in the export the two are the same. When it changes the page stays open and the callbacks of `aq.frame` run again for the same frame, so read it in there:
+
+```js
+aq.frame((seconds) => {
+  const ratio = aq.canvasRatio;
+  const width = Math.round(aq.view.width * ratio);
+  const height = Math.round(aq.view.height * ratio);
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+  pen.clearRect(0, 0, aq.view.width, aq.view.height);
+  // draw the whole frame, in units of the page
+});
+```
+
+- Outside of a callback it reads as `pixelRatio`: a canvas that is drawn once is drawn for the export.
+- `shadowBlur`, `shadowOffsetX`, `shadowOffsetY` and lengths in `filter` are in pixels of the canvas, whatever `setTransform` says: multiply them by `ratio`. A canvas drawn ahead and copied into each frame is drawn by `ratio` too, and again when that changes.
+- Grain or paper from a fine pattern needs `imageSmoothingQuality = "medium"`, which averages it when it gets smaller. Without that it is stronger in a small preview than in the export.
+- Some code does not fit it: what adds to the canvas frame after frame and never clears it (a new size clears it), what works over pixels with `getImageData`, and what decides how much to draw by how many pixels there are. Those use `aq.view.pixelRatio`: they draw what the export has at any size of the preview, and do not get faster there.
+- A scene that never reads it is left alone: another quality or size of the preview only changes the pixels it is captured with, and no code runs.
+- Older versions of the editor do not have it. For a scene that has to work there: `aq.canvasRatio ?? aq.view.pixelRatio`.
 
 ```js
 // Fades out in the last half second, however long the clip is.

@@ -53,6 +53,11 @@ declare const aq: {
   readonly view: AqView;
   /** Where the clip ends, in seconds of the time of frame. It changes with the clip: read it in there. */
   readonly duration: number;
+  /**
+   * How many pixels a unit takes on a canvas right now: fewer in a small preview, view.pixelRatio in
+   * the export. It changes, and frame calls back again then: read it in there.
+   */
+  readonly canvasRatio: number;
   /** The address of an asset. Write the id as a literal, or the editor cannot find it. */
   asset(id: string): string;
   /** Called with the time in seconds. Returns how to stop that. */

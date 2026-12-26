@@ -7,6 +7,7 @@ import {
   glow,
   H,
   inkLine,
+  onCanvas,
   oval,
   paint,
   rr,
@@ -160,7 +161,7 @@ function faceDown(c) {
   c.save();
   c.globalCompositeOperation = "lighter";
   c.shadowColor = "rgba(150,183,255,0.6)";
-  c.shadowBlur = 18;
+  c.shadowBlur = onCanvas(18);
   c.strokeStyle = "rgba(160,190,245,0.32)";
   c.lineWidth = 7;
   rr(c, -WIDE / 2 - 3, -HIGH / 2 - 3, WIDE + 6, HIGH + 6, 58);
@@ -179,9 +180,9 @@ function phoneShadow(c, width, edge, strength) {
   c.scale(Math.max(0.1, width), 1);
   c.globalAlpha = strength;
   c.shadowColor = "rgba(3,3,12,0.58)";
-  c.shadowBlur = 22 + 12 * edge;
-  c.shadowOffsetX = 9 + 8 * edge;
-  c.shadowOffsetY = 14 + 14 * edge;
+  c.shadowBlur = onCanvas(22 + 12 * edge);
+  c.shadowOffsetX = onCanvas(9 + 8 * edge);
+  c.shadowOffsetY = onCanvas(14 + 14 * edge);
   c.fillStyle = "rgba(4,4,14,0.38)";
   rr(c, -WIDE / 2 + 7, -HIGH / 2 + 10, WIDE, HIGH, 55);
   c.fill();

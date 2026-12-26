@@ -39,6 +39,8 @@ let middle = [W / 2, H / 2];
  * 演的都是全片从 from 开始的那一段。画面按 1080 × 1920 画，左上角是 0, 0。
  */
 export function stage(from, draw) {
+  const { width, height } = aq.view;
+  middle = [W / 2, ((height / width) * W) / 2];
   show(from, draw, (canvas) => [canvas.width / W, 0, 0]);
 }
 
@@ -47,25 +49,29 @@ export function stage(from, draw) {
  * 放在画面哪里、多大，在时间轴上改：片段不铺满画面，在编辑器里点别的地方，还点得到下面的人。
  */
 export function piece(from, draw) {
-  show(from, draw, (canvas) => [aq.view.pixelRatio, canvas.width / 2, canvas.height / 2]);
+  middle = [aq.view.width / 2, aq.view.height / 2];
+  show(from, draw, (canvas) => [aq.canvasRatio, canvas.width / 2, canvas.height / 2]);
 }
 
 /** place 说画东西的一个单位是几个像素，0, 0 在画布的哪里 */
 function show(from, draw, place) {
-  const { width, height, pixelRatio } = aq.view;
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(width * pixelRatio);
-  canvas.height = Math.round(height * pixelRatio);
   document.body.append(canvas);
   const ctx = canvas.getContext("2d");
-  const [scale, left, top] = place(canvas);
-  middle = [canvas.width / 2 / scale, canvas.height / 2 / scale];
   // 多出来的一丁点（百万分之一秒）让正好落在整帧上的时间不会算少一帧：抖动、老胶片的划痕按帧号取随机数，
   // 片段挪到哪里，同一帧都是同一张画面。
   begun = frameAt(from);
   const start = begun + 1e-6;
   aq.frame((seconds) => {
     const abs = start + seconds;
+    // 预览小，画布就小，画得快；导出时是成片的大小。大小变了，这一帧会再画一次。
+    const width = Math.round(aq.view.width * aq.canvasRatio);
+    const height = Math.round(aq.view.height * aq.canvasRatio);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const [scale, left, top] = place(canvas);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(scale, 0, 0, scale, left, top);

@@ -321,6 +321,22 @@ function sendHandles(): void {
 /** Where the clip ends on the clock of the scene, in seconds, for `aq.duration`. */
 let { duration } = scene;
 
+/** How many pixels of its picture a unit takes right now, for `aq.canvasRatio`. */
+let captureRatio = scene.capture;
+/** A frame drew something by `aq.canvasRatio`, and has to draw it again when that changes. */
+let drewByRatio = false;
+let inFrameCallback = false;
+
+/**
+ * Outside of a frame callback it is the one of the export: what is drawn only once has to do for
+ * every size. So it is on a page that nothing is captured from.
+ */
+function canvasRatio(): number {
+  if (!inFrameCallback || !capture) return scene.view.pixelRatio;
+  drewByRatio = true;
+  return captureRatio;
+}
+
 const frameCallbacks = new Set<(seconds: number) => void>();
 
 /**
@@ -330,10 +346,13 @@ const frameCallbacks = new Set<(seconds: number) => void>();
 function runFrameCallbacks(): void {
   for (const callback of frameCallbacks) {
     random.forFrame(clock.frame, () => {
+      inFrameCallback = true;
       try {
         callback(clock.now / 1000);
       } catch (error) {
         reportError(error);
+      } finally {
+        inFrameCallback = false;
       }
     });
   }
@@ -502,7 +521,12 @@ function onMessage(event: MessageEvent<ToScene>): void {
       break;
     case "resolution":
       capture?.resize(pixelSizeOf(scene.view, data.capture));
-      if (ready) transport.retake();
+      captureRatio = data.capture;
+      if (!ready) break;
+      // Code that never asked for the ratio does not run for this. While it plays, the next frame
+      // is drawn with it anyway.
+      if (drewByRatio && !playing) transport.refresh();
+      else transport.retake();
       break;
     case "leave":
       // Also while the project loads, or after it failed: whoever asks waits for the answer.
@@ -559,6 +583,9 @@ function installApi(project: LoadedProject): void {
       asset,
       get duration() {
         return duration;
+      },
+      get canvasRatio() {
+        return canvasRatio();
       },
       frame,
       object: (id: unknown, options: unknown) => {

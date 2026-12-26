@@ -6,6 +6,7 @@ import {
   hash,
   inkLine,
   lerp2,
+  onCanvas,
   oval,
   paint,
   poly,
@@ -780,7 +781,7 @@ export function dadLockText(c, o) {
   c.save();
   c.translate(SW / 2, 140);
   c.shadowColor = "rgba(0,0,0,0.35)";
-  c.shadowBlur = 8;
+  c.shadowBlur = onCanvas(8);
   c.fillStyle = "#fff";
   rr(c, -15, -4, 30, 24, 6);
   c.fill();

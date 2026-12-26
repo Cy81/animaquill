@@ -10,6 +10,7 @@ import {
   inkLine,
   lightShaft,
   litFigure,
+  onCanvas,
   onScreen,
   oval,
   paint,
@@ -423,7 +424,7 @@ export function selfiePhoto(
       // 店名的霓虹灯，右边不碰到右上角的“2/4”。字多了往左占到墙边，再折行，下面不碰到架子上的杯子
       b.save();
       b.shadowColor = "rgba(255,110,160,0.9)";
-      b.shadowBlur = 24;
+      b.shadowBlur = onCanvas(24);
       const font = penFont(sign);
       const long = fit(b, sign, 54, 330, font) < 40;
       const middle = long ? 245 : 300;

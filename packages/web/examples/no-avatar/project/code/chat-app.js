@@ -1,5 +1,5 @@
 // 聊天软件的界面（浅色）：联系人的名片、朋友圈、谁能看朋友圈的开关、聊天、顶上落下来的消息。
-import { fitLines, measure, ROW, rr, text } from "./draw.js";
+import { fitLines, measure, onCanvas, ROW, rr, text } from "./draw.js";
 import { FONT } from "./look.js";
 import { clamp } from "./math.js";
 import { WORDS_ROOM } from "./message.js";
@@ -283,7 +283,7 @@ function toggle(c, x, y, on) {
   c.fill();
   c.fillStyle = "#fff";
   c.shadowColor = "rgba(0,0,0,0.25)";
-  c.shadowBlur = 6;
+  c.shadowBlur = onCanvas(6);
   c.beginPath();
   c.arc(x - 20 + 40 * k, y, 26, 0, Math.PI * 2);
   c.fill();
@@ -406,7 +406,7 @@ export function chatBanner(c, k, title, body, big = false) {
   const y = -h + (70 + h) * down;
   c.save();
   c.shadowColor = "rgba(0,0,0,0.35)";
-  c.shadowBlur = 24;
+  c.shadowBlur = onCanvas(24);
   c.fillStyle = "rgba(246,246,248,0.97)";
   rr(c, 18, y, SW - 36, h, 32);
   c.fill();

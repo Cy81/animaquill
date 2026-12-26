@@ -126,6 +126,13 @@ declare namespace AnimaQuill {
      * clip is cut or stretched, and the callbacks run again then, so it belongs in them.
      */
     readonly duration: number;
+    /**
+     * How many pixels a unit takes on a canvas right now: fewer in a small preview, as many as
+     * `view.pixelRatio` in the export. It changes while the scene runs, and the callbacks of `frame`
+     * run again then, so read it in there, size the canvas by it and draw the frame from scratch.
+     * Outside of them it is `view.pixelRatio`.
+     */
+    readonly canvasRatio: number;
     /** Where the file of an asset is, by its id written as it is in the code; "data:," for none. */
     asset(id: string): string;
     /** Calls back for each frame with the time on the clock of the clip. Returns how to stop. */

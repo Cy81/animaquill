@@ -264,8 +264,8 @@ export function text(ctx, s, x, y, st) {
   if (st.alpha !== undefined) ctx.globalAlpha *= st.alpha;
   if (st.shadow) {
     ctx.shadowColor = "rgba(0,0,0,0.55)";
-    ctx.shadowBlur = st.shadow;
-    ctx.shadowOffsetY = st.shadow * 0.25;
+    ctx.shadowBlur = onCanvas(st.shadow);
+    ctx.shadowOffsetY = onCanvas(st.shadow * 0.25);
   }
   if (st.stroke && (st.lw ?? 0) > 0) {
     ctx.lineWidth = st.lw;
@@ -345,6 +345,12 @@ export let ROOT = 1;
 
 /** 读 ROOT 的当前值。 */
 export const rootScale = () => ROOT;
+
+/**
+ * 投影的模糊和偏移按画布上的像素算，不跟着缩放走。预览小，画布也小，它们要按同样的比例变小；导出时就是原来的数。
+ * 只能在画一帧的时候用。
+ */
+export const onCanvas = (pixels) => (pixels * aq.canvasRatio) / aq.view.pixelRatio;
 
 // ---------------------------------------------------------------- 镜头
 /** 0 到 1 的进度，两头慢中间快，镜头推拉用它起步和停下才柔和。 */
@@ -810,6 +816,8 @@ export function oldFilm(ctx, abs, draw, _key = "film", amount = 1) {
   ctx.globalAlpha = 0.34 * amount;
   ctx.translate(-((f * 97) % 256), -((f * 61) % 256));
   ctx.scale(1.5, 1.5);
+  // 预览小的时候，这些细点要取平均，不然比成片里重。
+  ctx.imageSmoothingQuality = "medium";
   ctx.fillStyle = ctx.createPattern(grainTiles()[f % 4], "repeat");
   ctx.fillRect(0, 0, W + 400, H + 400);
   ctx.restore();

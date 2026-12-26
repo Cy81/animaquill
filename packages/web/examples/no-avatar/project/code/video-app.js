@@ -1,7 +1,7 @@
 // 短视频软件的界面（深色）：动态和评论、弹下来的提醒、那个号的主页、关注列表、消息列表、拉黑、手写键盘，还有拿着它的手机。
 // 界面都按 600 × 1280 画，左上角是 0, 0。通用的字在 app-words.js，评论在 story.js。
 import { ACCENT, PROFILE_STATS, WORDS } from "./app-words.js";
-import { fit, measure, ROW, rr, text } from "./draw.js";
+import { fit, measure, onCanvas, ROW, rr, text } from "./draw.js";
 import { drawPhone, halo, overScreen, touchDots } from "./lens.js";
 import { FONT, penFont } from "./look.js";
 import { clamp } from "./math.js";
@@ -216,8 +216,8 @@ export function commentBanner(c, shown, note, banner = inPlace, over) {
   banner(c, [x + w / 2, y + h / 2], [w, h], (k) => {
     k.save();
     k.shadowColor = "rgba(0,0,0,0.5)";
-    k.shadowBlur = 24;
-    k.shadowOffsetY = note.details ? 8 : 0;
+    k.shadowBlur = onCanvas(24);
+    k.shadowOffsetY = onCanvas(note.details ? 8 : 0);
     k.fillStyle = "rgba(44,45,54,0.97)";
     rr(k, x, y, w, h, 30);
     k.fill();

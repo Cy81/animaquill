@@ -355,7 +355,7 @@ describe("the types of the scene runtime", () => {
 
   /** The names of `aq` that a table of the scene runtime lists, from the line of each. */
   const namesIn = (table: string) =>
-    [...table.matchAll(/^\| `aq\.([a-z]+)/gm)].map(([, name]) => name as string);
+    [...table.matchAll(/^\| `aq\.([a-zA-Z]+)/gm)].map(([, name]) => name as string);
   it.each([
     ["scene-runtime.md", /^## 声音$/m],
     ["scene-runtime.en.md", /^## Sound$/m],
@@ -366,7 +366,7 @@ describe("the types of the scene runtime", () => {
     const scene = read(OSS, "packages/local/types/scene.d.ts");
     const sound = read(OSS, "packages/local/types/sound.d.ts");
     const declared = (types: string) =>
-      new Set([...types.matchAll(/^\s+(?:readonly )?([a-z]+)[(:]/gm)].map(([, name]) => name));
+      new Set([...types.matchAll(/^\s+(?:readonly )?([a-zA-Z]+)[(:]/gm)].map(([, name]) => name));
     expect(namesIn(scenes).length).toBeGreaterThanOrEqual(6);
     for (const name of namesIn(scenes)) expect(declared(scene), name).toContain(name);
     expect(namesIn(sounds)).toEqual(["runtime", "sound"]);

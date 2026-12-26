@@ -16,6 +16,13 @@ test.describe("without capture", () => {
     await scene.seek(30);
     expect((await scene.info()).pictures).toEqual([]);
   });
+
+  test("aq.canvasRatio is the one of the export", async ({ page }) => {
+    const code = "<script>aq.frame(() => { window.ratio = aq.canvasRatio })</script>";
+    const scene = await pageScene(page, code, { stage: "plain", pixelRatio: 1.5, capture: 0.5 });
+    await scene.seek(1);
+    expect(await scene.read(() => (window as unknown as { ratio: number }).ratio)).toBe(1.5);
+  });
 });
 
 test.describe("capture", () => {
@@ -144,6 +151,92 @@ test.describe("capture", () => {
       expect(off).toHaveLength(full?.small?.length ?? -1);
       expect(off.reduce((sum, part) => sum + part, 0) / off.length).toBeLessThan(4);
     }
+  });
+
+  /** Draws its own canvas by `aq.canvasRatio`, and notes what it was told each time. */
+  const BY_RATIO = `<!doctype html><style>
+    body { margin: 0; background: #234 }
+    canvas { width: 100vw; height: 100vh }
+  </style><canvas></canvas><script>
+    window.outside = aq.canvasRatio;
+    window.calls = [];
+    const canvas = document.querySelector("canvas");
+    const pen = canvas.getContext("2d");
+    aq.frame((seconds) => {
+      const ratio = aq.canvasRatio;
+      const spot = Math.random();
+      calls.push([Math.round(seconds * 60), ratio, spot]);
+      canvas.width = Math.round(aq.view.width * ratio);
+      canvas.height = Math.round(aq.view.height * ratio);
+      pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+      pen.fillStyle = "#0fc";
+      pen.arc(300 + spot * 600, 360, 100 + seconds * 60, 0, 7);
+      pen.fill();
+    });
+  </script>`;
+  type Call = readonly [frame: number, ratio: number, spot: number];
+  const callsIn = (scene: Awaited<ReturnType<typeof pageScene>>) =>
+    scene.read(() => {
+      const { calls, outside } = window as unknown as { calls: Call[]; outside: number };
+      const { width, height } = document.querySelector("canvas") as HTMLCanvasElement;
+      return { calls, outside, size: [width, height] };
+    });
+
+  test("code that draws by aq.canvasRatio draws the same frame again with other pixels", async ({
+    page,
+  }) => {
+    test.slow();
+    const scene = await pageScene(page, BY_RATIO, { comparePictures: true });
+    await scene.seek(40);
+    const [before] = (await callsIn(scene)).calls.slice(-1);
+    expect(before?.slice(0, 2)).toEqual([40, 1]);
+    const first = (await scene.info()).pictures.at(-1);
+    for (const capture of [0.5, 2, 0.25]) {
+      const { calls: had } = await callsIn(scene);
+      await scene.call("resolution", capture);
+      // The picture may be one of the old drawing made larger, until the new one is there.
+      await expect
+        .poll(async () => (await callsIn(scene)).size, { intervals: [20] })
+        .toEqual([1280 * capture, 720 * capture]);
+      const { calls, outside } = await callsIn(scene);
+      // Once more, for the same frame, with the same random numbers.
+      expect(calls.slice(had.length)).toEqual([[40, capture, before?.[2]]]);
+      expect(outside).toBe(1);
+      const fresh = await pageScene(page, BY_RATIO, { capture, comparePictures: true });
+      await fresh.seek(40);
+      const { hash } = (await fresh.info()).pictures.at(-1) ?? {};
+      expect(hash).toBeDefined();
+      await expect
+        .poll(async () => (await scene.info()).pictures.at(-1)?.hash, { intervals: [20] })
+        .toBe(hash);
+      await fresh.call("close");
+    }
+    await scene.call("resolution", 1);
+    await expect
+      .poll(async () => (await scene.info()).pictures.at(-1)?.hash, { intervals: [20] })
+      .toBe(first?.hash);
+    const { failures, problems } = await scene.info();
+    expect(failures).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+
+  test("aq.canvasRatio changes while it plays, and time only goes on", async ({ page }) => {
+    const scene = await pageScene(page, BY_RATIO);
+    await scene.seek(0);
+    await scene.call("play", 0);
+    await page.waitForTimeout(300);
+    await scene.call("resolution", 0.5);
+    await newest(scene, 640);
+    await page.waitForTimeout(300);
+    await scene.call("pause");
+    const { calls } = await callsIn(scene);
+    expect(calls.at(-1)?.[1]).toBe(0.5);
+    const frames = calls.map(([frame]) => frame);
+    expect(frames).toEqual(frames.toSorted((a, b) => a - b));
+    // Stopped, it is drawn sharp on the frame where it stopped.
+    await scene.call("resolution", 2);
+    await expect.poll(async () => (await callsIn(scene)).calls.at(-1)?.[1]).toBe(2);
+    expect((await callsIn(scene)).calls.at(-1)?.[0]).toBe(frames.at(-1));
   });
 
   test("asked for many sizes at once, ends up with the last, and is not taken away", async ({
