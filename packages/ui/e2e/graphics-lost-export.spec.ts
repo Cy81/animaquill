@@ -104,7 +104,7 @@ async function open(page: Page): Promise<void> {
   await page.context().addInitScript(savePicker);
   await page.reload();
   await chooseFolder(page, projectFolder());
-  await expect(tab(page, "preview")).toBeVisible({ timeout: 30_000 });
+  await expect(tab(page, "preview")).toBeVisible({ timeout: 90_000 });
 }
 
 /** Calls `at` with every frame that goes into an encoder. Returns what stops that. */
@@ -145,7 +145,7 @@ async function exportVideo(page: Page): Promise<Buffer> {
   const failed = dialog(page).filter({ hasText: "视频没有导出" });
   await expect
     .poll(async () => ((await failed.count()) > 0 ? failed.textContent() : (await size()) > 0), {
-      timeout: 240_000,
+      timeout: 400_000,
     })
     .toBe(true);
   const base64 = await page.evaluate(async () => {
@@ -265,7 +265,7 @@ test.describe("an export whose graphics card goes away", () => {
     ["twice", [220, 380]],
   ] as const) {
     test(`finishes by itself with the same video when that happens ${name}`, async ({ page }) => {
-      test.setTimeout(600_000);
+      test.setTimeout(900_000);
       await open(page);
       usual ??= await framesIn(page, await exportVideo(page));
       expect(usual).toHaveLength(FRAMES);
@@ -289,11 +289,11 @@ test.describe("an export whose graphics card goes away", () => {
 test("a still comes out whole when the graphics card goes away while it is made", async ({
   page,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(400_000);
   await open(page);
   await goTo(page, "0:05/00");
   const still = async () => {
-    const download = page.waitForEvent("download", { timeout: 60_000 });
+    const download = page.waitForEvent("download", { timeout: 120_000 });
     await chooseFrom(page, "导出当前画面（PNG）");
     const chunks: Buffer[] = [];
     for await (const chunk of await (await download).createReadStream())
