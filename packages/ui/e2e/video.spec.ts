@@ -1012,6 +1012,21 @@ function tones(parts: readonly { readonly hz: number; readonly seconds: number }
     }
     at += count;
   }
+  return waveFile(data, rate);
+}
+
+/** Clicks of only four samples each, at these seconds; the rest is silence. */
+function clicks(seconds: number, places: readonly number[], rate = 48_000): Buffer {
+  const data = Buffer.alloc(Math.round(seconds * rate) * 2);
+  for (const place of places) {
+    [0.45, 0.9, 0.9, 0.45].forEach((value, index) =>
+      data.writeInt16LE(Math.round(value * 32767), (Math.round(place * rate) + index) * 2),
+    );
+  }
+  return waveFile(data, rate);
+}
+
+function waveFile(data: Buffer, rate: number): Buffer {
   const header = Buffer.alloc(44);
   header.write("RIFF", 0);
   header.writeUInt32LE(36 + data.length, 4);
@@ -1082,7 +1097,9 @@ async function soundOf(page: Page, file: Buffer, channel = 0) {
       );
       const joined = new Float32Array(end);
       for (const { timestamp, samples } of pieces) {
-        joined.set(samples, Math.max(Math.round((timestamp * sampleRate) / 1e6), 0));
+        // What has a negative time is extra from the encoder: a player does not play it.
+        const at = Math.round((timestamp * sampleRate) / 1e6);
+        joined.set(samples.subarray(Math.min(Math.max(-at, 0), samples.length)), Math.max(at, 0));
       }
       let text = "";
       const raw = new Uint8Array(joined.buffer);
@@ -1212,6 +1229,54 @@ test.describe("the sound of a video", () => {
     // Nothing of the muted track, which is louder and higher.
     expect(decibels(before.rms)).toBeLessThan(-60);
     expect(decibels(after.rms)).toBeLessThan(-60);
+  });
+});
+
+test.describe("the time of the sound of a video", () => {
+  test("is that of the project, to a millisecond, from the first sound to the last", async ({
+    page,
+  }) => {
+    // Were what the encoder adds at the start not cut, every click would be late: 44 ms with the AAC
+    // of a Mac, 6.5 ms with Opus.
+    const places = [0.1, 1, 3.95];
+    const clip = {
+      id: "clicks",
+      start: "0",
+      duration: "4",
+      source: { kind: "audio", media: { asset: "clicks" } },
+    };
+    await open(
+      page,
+      projectFolder(
+        4,
+        [movingSquare(4)],
+        { "assets/clicks.wav": clicks(4, places) },
+        { clicks: { name: "脆响", kind: "audio", path: "assets/clicks.wav" } },
+        [{ clips: [clip] }],
+      ),
+    );
+    await startExport(page);
+    await exported(page);
+    const file = (await savedFile(page)) as Buffer;
+    const video = await factsOf(file);
+    const sound = await soundOf(page, file);
+    if (!sound) throw new Error("No sound");
+    const { rate, samples } = sound;
+    const heard = places.map((place) => {
+      // Within 90 ms on either side, the loudest sample is the click.
+      const from = Math.round((place - 0.09) * rate);
+      const part = samples.subarray(from, from + Math.round(0.18 * rate));
+      const loudest = part.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+      expect(loudest).toBeGreaterThan(0.2);
+      return (from + part.findIndex((value) => Math.abs(value) === loudest)) / rate;
+    });
+    console.log(`clicks ${sound.codec}: ${heard.map((each) => each.toFixed(5)).join(", ")} s`);
+    heard.forEach((each, index) => {
+      expect(Math.abs(each - (places[index] as number))).toBeLessThan(0.001);
+    });
+    // With its start cut, the sound still covers the whole picture.
+    expect(sound.duration).toBeGreaterThan(video.duration - 0.001);
+    expect(sound.duration - video.duration).toBeLessThan(0.045);
   });
 });
 

@@ -83,6 +83,13 @@ export async function* packetsOf(
   }
 }
 
+async function* earlier(
+  packets: AsyncIterable<EncodedFrame>,
+  seconds: number,
+): AsyncGenerator<EncodedFrame> {
+  for await (const packet of packets) yield { ...packet, timestamp: packet.timestamp - seconds };
+}
+
 /** Where both tracks go, in the order of their time. */
 export interface TrackSink {
   add(frame: EncodedFrame): Promise<void>;
@@ -92,10 +99,19 @@ export interface TrackSink {
 /**
  * Puts what was kept into a file: picture and sound in turns, by time, which is what lets a player
  * read the file front to back.
+ *
+ * `soundDelay` moves the whole sound this many seconds earlier, see `sound-delay.ts`. They are put in
+ * order after that. The first packets get negative times, which the file turns into a note of where
+ * to start playing: not one packet is left out.
  */
-export async function writeTracks(store: ExportStore, id: string, sink: TrackSink): Promise<void> {
+export async function writeTracks(
+  store: ExportStore,
+  id: string,
+  sink: TrackSink,
+  soundDelay = 0,
+): Promise<void> {
   const video = packetsOf(store, id, "video");
-  const sound = packetsOf(store, id, "sound");
+  const sound = earlier(packetsOf(store, id, "sound"), soundDelay);
   let picture = await video.next();
   let heard = await sound.next();
   while (!picture.done || !heard.done) {

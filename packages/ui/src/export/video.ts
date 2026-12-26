@@ -97,12 +97,13 @@ import {
   type SoundEncoding,
   type SoundSupportCheck,
 } from "./sound.ts";
+import { soundDelay } from "./sound-delay.ts";
 import { captionFileOf, captionedPlan, hasCaptions } from "./captions.ts";
 import { coverPicture } from "./cover-picture.ts";
 import { exportedMix, fitLoudness, measureMix, TARGET_LOUDNESS } from "./loudness.ts";
 import { FRAME_TOLERANCE, framesOf } from "./frames.ts";
 import { missingIn } from "./issues.ts";
-import { PieceWriter, writeTracks } from "./pieces.ts";
+import { PieceWriter, writeTracks, type TrackSink } from "./pieces.ts";
 import {
   ExportQueue,
   Pace,
@@ -180,6 +181,8 @@ export interface VideoExportOptions extends ExportSite {
   readonly writer?: (sink: ByteSink, options: VideoFileOptions) => Promise<VideoWriter>;
   readonly soundSupport?: SoundSupportCheck;
   readonly soundEncoder?: MakeAudioEncoder;
+  /** How many samples late the encoder has the sound. Only tests replace it. */
+  readonly soundDelay?: typeof soundDelay;
   /** Where sounds made by code come from. */
   readonly sounds: Pick<MadeSounds, "whenMade" | "retryFailed">;
   readonly mixer?: (plan: MixPlan, source: SoundSource) => PieceMixer;
@@ -2651,7 +2654,12 @@ export class VideoExport {
     let written = 0;
     let shown = 0;
     try {
-      await writeTracks(this.#options.exports, id, {
+      // The stored packets keep the times the encoder gave them; they move only on the way into the
+      // file. So neither going on with an export nor writing it again moves them twice.
+      const measure = this.#options.soundDelay ?? soundDelay;
+      const late = sound ? (await measure(sound, signal)) / sound.config.sampleRate : 0;
+      signal.throwIfAborted();
+      const tracks: TrackSink = {
         add: (frame) => {
           const config = firstPicture ? decoding : undefined;
           firstPicture = false;
@@ -2671,7 +2679,8 @@ export class VideoExport {
           signal.throwIfAborted();
           return writer.addSound(frame, config);
         },
-      });
+      };
+      await writeTracks(this.#options.exports, id, tracks, late);
       await writer.finish();
       await toDisk(() => file.finish());
       return bytes;

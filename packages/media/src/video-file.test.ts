@@ -103,6 +103,60 @@ describe("a video file", () => {
     expect([...(tags.images?.[0]?.data ?? [])]).toEqual([...cover.data]);
   });
 
+  it("cuts the start of sound that comes before zero, and keeps all of the rest", async () => {
+    const file = new MemoryFile();
+    // Two seconds of AAC with 2112 samples extra before them: 96 packets cover both ends exactly.
+    const packets = Math.ceil((2 * 48_000 + 2112) / 1024);
+    const writer = await VideoFileWriter.start(file, {
+      codec: "avc",
+      frameRate: 30,
+      sound: "aac",
+      // The room kept for the index has to hold the edit list too, so the count is not one too high.
+      most: { frames: 1, sounds: packets },
+    });
+    const data = new Uint8Array(1000);
+    new DataView(data.buffer).setUint32(0, 996);
+    data[4] = 0x65;
+    await writer.add(
+      { data, key: true, timestamp: 0, duration: 2 },
+      {
+        codec: "avc1.64001e",
+        codedWidth: 64,
+        codedHeight: 36,
+        description: new Uint8Array([1, 100, 0, 30, 255, 225, 0, 0, 1, 0, 0]),
+      },
+    );
+    const aac = {
+      codec: "mp4a.40.2",
+      sampleRate: 48_000,
+      numberOfChannels: 2,
+      description: new Uint8Array([0x11, 0x90]),
+    };
+    for (let index = 0; index < packets; index += 1) {
+      // An encoder gives its times in whole microseconds.
+      const timestamp = Math.round((index * 1024e6) / 48_000) / 1e6 - 2112 / 48_000;
+      const sound = { data: new Uint8Array(100), key: true, timestamp, duration: 0.021333 };
+      await writer.addSound(sound, aac);
+    }
+    await writer.finish();
+
+    const box = new TextDecoder("latin1").decode(file.bytes).indexOf("elst");
+    const view = new DataView(file.bytes.buffer, box + 4);
+    // Version and flags, how many there are, how long it plays, the sample the sound starts at.
+    expect(view.getUint32(4)).toBe(1);
+    expect(view.getInt32(12)).toBe(2112);
+
+    const input = new Input({ source: new BufferSource(file.bytes), formats: ALL_FORMATS });
+    const track = await input.getPrimaryAudioTrack();
+    if (!track) throw new Error("No sound");
+    const times = [];
+    for await (const packet of new EncodedPacketSink(track).packets()) times.push(packet.timestamp);
+    expect(times).toHaveLength(packets);
+    expect(times[0]).toBeCloseTo(-0.044, 6);
+    expect(await track.computeDuration()).toBeGreaterThanOrEqual(2);
+    expect(await input.computeDuration()).toBeGreaterThanOrEqual(2);
+  });
+
   it("writes nothing more once it is cancelled", async () => {
     const file = new MemoryFile();
     const writer = await VideoFileWriter.start(file, { codec: "vp9", frameRate: 30 });

@@ -922,6 +922,71 @@ describe("the sound of a video", () => {
     expect(order.slice(0, second).filter((kind) => kind === "v")).toHaveLength(301);
   });
 
+  /** How late the AAC encoder of a Mac is at 48 kHz, in seconds. */
+  const LATE = 2112 / 48_000;
+
+  it("goes earlier by what the encoder has it late, before it is put between the frames", async () => {
+    const soundDelay = vi.fn(async () => 2112);
+    const context = setup({ soundDelay }, 25, true);
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    expect(soundDelay).toHaveBeenCalledOnce();
+    // Not a packet less, all of them moved by the same, the first one to before zero.
+    const times = context.writer.sounds.map(({ timestamp }) => timestamp);
+    expect(times).toEqual([-LATE, 10 - LATE, 20 - LATE]);
+    const { order } = context.writer;
+    expect(order[0]).toBe("s");
+    // In the order of the moved times: the second packet is at 9.956 s, after the 299 frames from
+    // 0 to 9.933 s.
+    const second = order.indexOf("s", 1);
+    expect(order.slice(0, second).filter((kind) => kind === "v")).toHaveLength(299);
+    expect(order.filter((kind) => kind === "v")).toHaveLength(750);
+  });
+
+  it("goes earlier by as much where only a part of the timeline is exported", async () => {
+    const context = setup({ soundDelay: async () => 2112 }, 20, true);
+    context.timeline.hasMarks = true;
+    context.timeline.markedRange = { from: parseTime("5"), to: parseTime("17") };
+    const running = context.videos.start();
+    await answer(context, { range: "marks" });
+    await running;
+    expect(context.mixed[0]?.from).toBe(5);
+    expect(context.writer.sounds.map(({ timestamp }) => timestamp)).toEqual([-LATE, 10 - LATE]);
+  });
+
+  it("is not measured where there is none", async () => {
+    const soundDelay = vi.fn(async () => 2112);
+    const context = setup({ soundDelay });
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    expect(soundDelay).not.toHaveBeenCalled();
+    expect(context.writer.finished).toBe(true);
+  });
+
+  it("stops while the delay is measured, when people say so", async () => {
+    const measuring = Promise.withResolvers<AbortSignal>();
+    const context = setup(
+      {
+        soundDelay: (_, signal) =>
+          new Promise((resolve) => {
+            signal.addEventListener("abort", () => resolve(0));
+            measuring.resolve(signal);
+          }),
+      },
+      2,
+      true,
+    );
+    const running = context.videos.start();
+    await answer(context);
+    await measuring.promise;
+    context.videos.cancel();
+    await running;
+    expect(context.writer.cancelled).toBe(true);
+    expect(context.writer.sounds).toEqual([]);
+  });
+
   it("gets to −14 LUFS from a mix that the limiter of the project holds", async () => {
     const context = setup({ mixer: songMixer(2), meter: localMeter }, SOUND_SECONDS, true);
     const passes = new Set<number | undefined>();
@@ -1605,6 +1670,13 @@ describe("an export that stopped halfway", () => {
     await offering;
     expect(next.mixed[0]).toEqual({ from: 0, frames: 480_000 });
     expect(next.writer.sounds.map(({ timestamp }) => timestamp)).toEqual([0, 10]);
+  });
+
+  it("has the sound earlier once, not twice, after it went on", async () => {
+    const { next } = await crashed(true, { soundDelay: async () => 2400 });
+    const { offering } = await offered(next, "continue");
+    await offering;
+    expect(next.writer.sounds.map(({ timestamp }) => timestamp)).toEqual([-0.05, 9.95]);
   });
 
   it("has the sound as loud as it was found to have to be, without measuring it again", async () => {
