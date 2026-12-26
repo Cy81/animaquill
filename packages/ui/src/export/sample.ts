@@ -1,6 +1,6 @@
 import type { EncodedChunk, FrameToEncode } from "@animaquill/render";
 import type { EncodedSamples } from "./choice.ts";
-import type { ExportCompositor } from "./compositor.ts";
+import { withoutBlame, type ExportCompositor } from "./compositor.ts";
 
 /** So many places of a video are tried, and so many frames at each. */
 const PLACES = 4;
@@ -45,7 +45,8 @@ export async function sampleEncoding(
       signal.throwIfAborted();
       const frame = frames.at(index);
       // Times go up by one frame, as an encoder that is told a rate counts on.
-      await compositor.encodeFrame({ ...frame, timestamp: clock, keyFrame: index === from });
+      const asked = { ...frame, timestamp: clock, keyFrame: index === from };
+      await withoutBlame(compositor.encodeFrame(asked));
       clock += frame.duration;
     }
   }

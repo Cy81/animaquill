@@ -1,6 +1,7 @@
 import type { LocalFolder, SettingsStore } from "@animaquill/host";
 import { StillFailed } from "@animaquill/render";
 import { describe, expect, it, vi } from "vitest";
+import { pageGraphics } from "../graphics/page-graphics.ts";
 import { project } from "./checkup-support.ts";
 import { bitrateOf, firstChoice, shapeOf, type ExportChoice } from "./choice.ts";
 import { chooseEncoding } from "./codecs.ts";
@@ -187,6 +188,35 @@ describe("the setup of an export", () => {
     expect(setup.getSnapshot().issue?.text).toBe("export.setup.noSound");
     expect(drawn.pages).toHaveLength(2);
     setup.dispose();
+  });
+
+  it("does not say that graphics are turned off while the browser holds them back", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const unsure = vi.spyOn(pageGraphics, "isUnsure", "get").mockReturnValue(true);
+    try {
+      const { setup, compositor } = await setUp();
+      const encodeFrame = vi.fn(async () => {
+        throw new StillFailed({ reason: "graphics" });
+      });
+      compositor.encodeFrame = encodeFrame;
+      setup.show();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(encodeFrame.mock.calls.length).toBeGreaterThan(1);
+      expect(setup.getSnapshot().issue?.text).toBe("export.setup.noSound");
+      setup.dispose();
+      // Where nothing went away, it is what people have to know.
+      unsure.mockReturnValue(false);
+      const usual = await setUp();
+      usual.compositor.encodeFrame = encodeFrame;
+      usual.setup.show();
+      await vi.advanceTimersByTimeAsync(1000);
+      const { issue } = usual.setup.getSnapshot();
+      expect(issue?.text).toBe("export.setup.broken export.failure.graphics");
+      usual.setup.dispose();
+    } finally {
+      unsure.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it("says what a scene ran into while it was drawn, where the preview did not see it", async () => {

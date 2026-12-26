@@ -10,6 +10,7 @@ import {
 import { SoundFailed, type Measured } from "@animaquill/audio";
 import { createProject, parseTime, type Rational } from "@animaquill/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { pageGraphics } from "../graphics/page-graphics.ts";
 import { PreviewStatus } from "../preview/status.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
 import { Dialogs, type DialogRequest } from "../workbench/dialogs.ts";
@@ -1687,26 +1688,207 @@ describe("an export whose graphics card goes away", () => {
     expect(wholeOf(context)).toEqual(inOrder(600));
   });
 
-  it("tries five times, longer apart each time, and then says so and keeps what is done", async () => {
-    const context = losing((index) => (index === 360 ? lost() : undefined));
+  /** What the processor says of its stream differs from the card, as OpenH264 does next to a driver. */
+  const encodesOtherwise = ({ compositor }: Context) => {
+    const start = compositor.startEncoding.bind(compositor);
+    compositor.startEncoding = async (config, ...rest) => {
+      compositor.description =
+        config.hardwareAcceleration === "prefer-software" ? [9, 9, 9] : [1, 2, 3];
+      return start(config, ...rest);
+    };
+  };
+  const onCard = ({ compositor }: Context) =>
+    compositor.config?.hardwareAcceleration === "prefer-hardware";
+  const cardFailed = ({ values }: Context) =>
+    (values.get("export.hardwareFailed") as { failed?: object } | undefined)?.failed;
+  const ALL_WAITS = [1000, 5000, 30_000, 90_000];
+
+  it("has the processor go on after five tries on a card that dies of encoding, and remembers", async () => {
+    const context: Context = losing((index) =>
+      index === 360 && onCard(context) ? lost() : undefined,
+    );
     const waiting = new Set<number>();
+    const kept: unknown[] = [];
     context.videos.subscribe(() => {
-      if (context.videos.getSnapshot()?.waitingForCard) waiting.add(waits.length);
+      const job = context.videos.getSnapshot();
+      if (job?.waitingForCard) waiting.add(waits.length);
+      // Until the processor is past that frame, nobody knows whose fault it was.
+      if (job && job.done < 360) kept.push(cardFailed(context));
+    });
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    expect(waits).toEqual(ALL_WAITS);
+    expect(waiting.size).toBe(4);
+    expect(context.opened).toHaveLength(7);
+    // From the last place kept: nothing of what was done goes where both encode the same way.
+    expect(context.compositor.frames.at(-300)).toMatchObject({ index: 300, keyFrame: true });
+    expect(onCard(context)).toBe(false);
+    expect(wholeOf(context)).toEqual(inOrder(600));
+    expect(context.file.finished).toBe(true);
+    expect(kept.filter(Boolean)).toEqual([]);
+    expect(cardFailed(context)).toEqual({ avc: expect.any(Number) });
+  });
+
+  it("starts over where the processor encodes otherwise, with every frame once", async () => {
+    const context: Context = losing((index) =>
+      index === 360 && onCard(context) ? lost() : undefined,
+    );
+    encodesOtherwise(context);
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    expect(context.said()).toContain("export.resume.encoderChanged");
+    expect(context.compositor.frames.at(-600)).toMatchObject({ index: 0, keyFrame: true });
+    expect(wholeOf(context)).toEqual(inOrder(600));
+    expect(context.writer.frames[330]?.data[0]).toBe(330 % 256);
+    const description = context.writer.configs[0]?.description as Uint8Array | undefined;
+    expect(description && [...description]).toEqual([9, 9, 9]);
+    expect(cardFailed(context)).toEqual({ avc: expect.any(Number) });
+  });
+
+  it("says so when the processor does not get past it either, and goes on from there later", async () => {
+    let isBroken = true;
+    const context = losing((index) => (index === 360 && isBroken ? lost() : undefined));
+    const running = context.videos.start();
+    await answer(context);
+    const shown = await notice(context);
+    await running;
+    expect(waits).toEqual(ALL_WAITS);
+    expect(context.opened).toHaveLength(7);
+    expect(onCard(context)).toBe(false);
+    expect(shown.message).toContain("export.failure.graphicsLost");
+    // Nothing is wrong with that frame.
+    expect(shown.message).not.toContain("export.video.failedAt");
+    expect(shown.message).toContain("export.video.kept");
+    expect(cardFailed(context)).toBeUndefined();
+    const [saved] = await context.exports.all();
+    expect(stateOf(saved)?.progress.frame).toBe(300);
+    isBroken = false;
+    const frames = context.compositor.frames.length;
+    context.videos.retry(saved?.id ?? "");
+    await vi.waitFor(() => expect(context.file.finished).toBe(true));
+    expect(context.compositor.frames[frames]).toMatchObject({ index: 300, keyFrame: true });
+    expect(wholeOf(context)).toEqual(inOrder(600));
+  });
+
+  it("does not blame the card where the processor started over and only got back to there", async () => {
+    const context = losing((index) => (index === 360 ? lost() : undefined));
+    encodesOtherwise(context);
+    const running = context.videos.start();
+    await answer(context);
+    await notice(context);
+    await running;
+    // The processor got to a place of its own, from which it had its tries as well.
+    expect(waits).toEqual([...ALL_WAITS, ...ALL_WAITS]);
+    expect(cardFailed(context)).toBeUndefined();
+    const [saved] = await context.exports.all();
+    expect(stateOf(saved)?.progress).toMatchObject({ frame: 300, acceleration: "software" });
+  });
+
+  it("stays with the processor once that got further, and tries anew when the card goes again", async () => {
+    const processor = new Set<number>();
+    const context: Context = losing((index, time) => {
+      if (index === 360 && onCard(context)) return lost();
+      if (index === 700) processor.add(time);
+      return index === 700 && time <= 3 ? lost() : undefined;
+    }, 30);
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    expect(waits).toEqual([...ALL_WAITS, 1000, 5000]);
+    expect(processor.size).toBe(4);
+    expect(onCard(context)).toBe(false);
+    expect(wholeOf(context)).toEqual(inOrder(900));
+  });
+
+  it("waits once more where the browser only holds WebGL back from the processor", async () => {
+    let held = 0;
+    const context: Context = losing((index) => {
+      if (index !== 360) return undefined;
+      if (onCard(context)) return lost();
+      held += 1;
+      return held === 1 ? new StillFailed({ reason: "graphics" }) : undefined;
+    });
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    expect(waits).toEqual([...ALL_WAITS, 90_000]);
+    expect(wholeOf(context)).toEqual(inOrder(600));
+  });
+
+  it("says so after five tries where the processor encodes no such video", async () => {
+    const context = losing((index) => (index === 360 ? lost() : undefined), 20, {
+      support: async ({ hardwareAcceleration }) => hardwareAcceleration !== "prefer-software",
     });
     const running = context.videos.start();
     await answer(context);
     const shown = await notice(context);
     await running;
-    expect(waits).toEqual([1000, 5000, 30_000, 90_000]);
-    expect(waiting.size).toBe(4);
     expect(context.opened).toHaveLength(6);
     expect(shown.message).toContain("export.failure.graphicsLost");
-    // Nothing is wrong with that frame.
-    expect(shown.message).not.toContain("export.video.failedAt");
-    expect(shown.message).toContain("export.video.kept");
-    expect(context.values.get("export.hardwareFailed")).toBeUndefined();
-    const [saved] = await context.exports.all();
-    expect(stateOf(saved)?.progress.frame).toBe(300);
+  });
+
+  it("remembers a card that the browser gave up on after it went three times, and not after two", async () => {
+    const encoderFailed = () => new StillFailed({ reason: "encoder", message: "Encoder failure." });
+    for (const where of ["start", "frame"] as const) {
+      for (const losses of [2, 3]) {
+        const context: Context = losing((index, time) => {
+          if (index !== 360 || !onCard(context)) return undefined;
+          if (time <= losses) return lost();
+          return where === "frame" ? encoderFailed() : undefined;
+        });
+        const start = context.compositor.startEncoding.bind(context.compositor);
+        let starts = 0;
+        context.compositor.startEncoding = async (...how) => {
+          starts += 1;
+          if (starts === losses + 1 && where === "start") throw encoderFailed();
+          return start(...how);
+        };
+        const running = context.videos.start();
+        await answer(context);
+        await running;
+        expect(onCard(context)).toBe(false);
+        expect(wholeOf(context)).toEqual(inOrder(600));
+        const expected = losses === 3 ? { avc: expect.any(Number) } : undefined;
+        expect(cardFailed(context), `${losses}, ${where}`).toEqual(expected);
+      }
+    }
+  });
+
+  it("does not count WebGL that is held back against the encoder of the card", async () => {
+    const context: Context = losing((index, time) => {
+      if (index !== 360 || !onCard(context)) return undefined;
+      return time === 1 ? lost() : new StillFailed({ reason: "graphics" });
+    });
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    expect(onCard(context)).toBe(false);
+    expect(wholeOf(context)).toEqual(inOrder(600));
+    expect(cardFailed(context)).toBeUndefined();
+  });
+
+  it("waits where the card went away before it started, and blames neither WebGL nor the encoder", async () => {
+    vi.spyOn(pageGraphics, "isUnsure", "get").mockReturnValue(true);
+    const context = losing((index, time) => {
+      if (index === 0 && time <= 3) return new StillFailed({ reason: "graphics" });
+      if (index !== 360 || time > 1) return undefined;
+      return new StillFailed({ reason: "encoder", message: "Encoder failure." });
+    });
+    let isSaid = false;
+    context.videos.subscribe(() => {
+      isSaid ||= context.videos.getSnapshot()?.waitingForCard === true;
+    });
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    expect(waits).toEqual([1000, 5000]);
+    expect(isSaid).toBe(true);
+    expect(context.dialogs.getSnapshot()).toBeUndefined();
+    expect(wholeOf(context)).toEqual(inOrder(600));
+    expect(onCard(context)).toBe(false);
+    expect(cardFailed(context)).toBeUndefined();
   });
 
   it("counts anew once it got to another place to go on from", async () => {
@@ -1718,6 +1900,9 @@ describe("an export whose graphics card goes away", () => {
     await running;
     expect(waits).toEqual([1000, 5000, 30_000, 1000, 5000, 30_000]);
     expect(wholeOf(context)).toEqual(inOrder(600));
+    // It got past each of them itself.
+    expect(onCard(context)).toBe(true);
+    expect(cardFailed(context)).toBeUndefined();
   });
 
   it("waits for WebGL and for pages that the card holds up for a while after that", async () => {

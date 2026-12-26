@@ -118,7 +118,7 @@ const graphicsLost = () => new StillFailed({ reason: "graphics-lost" });
  * compositor cannot tell that from a browser that has it turned off, and says so. This page knows:
  * people should try again then, and not go looking through their settings.
  */
-async function withoutBlame<Answer>(asked: Promise<Answer>): Promise<Answer> {
+export async function withoutBlame<Answer>(asked: Promise<Answer>): Promise<Answer> {
   try {
     return await asked;
   } catch (error) {
@@ -375,7 +375,8 @@ export class ExportCompositor {
 
   /**
    * Over once the frame is in the encoder, with what it looks like where that was asked for.
-   * Rejects like `still` when there is no picture.
+   * Rejects like `still` when there is no picture, only that WebGL which is held back is "graphics"
+   * here, see `withoutBlame`: an export has to tell that from a graphics card that went away.
    */
   async encodeFrame(frame: FrameToEncode): Promise<GlimpseAnswer | undefined | void> {
     return this.#ask<GlimpseAnswer | undefined>({ type: "encode-frame", ...frame });

@@ -49,6 +49,7 @@ import { workerMeter, type MeterPort } from "../look/listens.ts";
 import type { OutputCheck } from "../problems/output.ts";
 import { formatTimecode, frameSeconds } from "../timeline/frames.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
+import { pageGraphics } from "../graphics/page-graphics.ts";
 import type { Dialogs } from "../workbench/dialogs.ts";
 import { Emitter } from "../workbench/emitter.ts";
 import type { Notifications } from "../workbench/notifications.ts";
@@ -158,6 +159,12 @@ const HARDWARE_MEMORY_MS = 30 * 24 * 60 * 60 * 1000;
  * gives no WebGL to a page whose graphics card went away twice.
  */
 const CARD_WAITS_MS = [0, 1000, 5000, 30_000, 90_000];
+/**
+ * A graphics card that goes away this often in a row while it encodes the same place, which the
+ * processor then gets past, is one that cannot encode. A new driver, or a computer that wakes up,
+ * takes it away once or twice.
+ */
+const CANNOT_ENCODE_AFTER = 3;
 /**
  * How long an export waits each time before it makes the sound again, where an encoder of sound broke
  * no further than the one before it did.
@@ -2071,7 +2078,16 @@ export class VideoExport {
       // Only what is on the disk counts as kept: a place that did not get there is not one.
       keptProgress = progress;
       held.target = target;
-      if (frame > kept.frame) cardTries = 0;
+      if (frame > kept.frame) {
+        cardTries = 0;
+        isLastGo = false;
+      }
+      if (frame >= cardLosses.past) {
+        const isCardAtFault =
+          used.acceleration === "software" && cardLosses.times >= CANNOT_ENCODE_AFTER;
+        if (isCardAtFault) void this.#noteHardwareFailed(used.codec);
+        cardLosses = { times: 0, past: 0 };
+      }
       kept = { frame, videoPieces: video.nextSeq, videoBytes, decoding };
       this.#queue.update(id, { done: frame, total });
     };
@@ -2079,8 +2095,15 @@ export class VideoExport {
     let encoderStart = index;
     let next: "compositor" | "encoder" | undefined = "compositor";
     let triedSoftware = used.acceleration === "software";
-    /** When the graphics card last went away. */
+    /** When the graphics card last went away, as far as this export saw. */
     let cardLostAt: number | undefined;
+    /**
+     * How often it went away while it encoded, since the export last got past that, and how many
+     * frames there are once it does.
+     */
+    let cardLosses = { times: 0, past: 0 };
+    /** All tries on the graphics card are over, and the processor gets one. */
+    let isLastGo = false;
     /** So often it went back to the last place kept for that. */
     let cardTries = 0;
     /** How long to wait before the next compositor, after that. */
@@ -2093,8 +2116,10 @@ export class VideoExport {
       const isPart = reason === "graphics" || reason === "compositor";
       return reason === "graphics-lost" || (isPart && wasCardJustLost());
     };
+    // Also before the export started, or while nothing of it was drawn: the page knows of that.
     const wasCardJustLost = () =>
-      cardLostAt !== undefined && performance.now() - cardLostAt < WEBGL_AWAY_MS;
+      pageGraphics.isUnsure ||
+      (cardLostAt !== undefined && performance.now() - cardLostAt < WEBGL_AWAY_MS);
     /**
      * After it went away a few times a browser leaves the graphics card alone until it is opened
      * again: its encoder fails then, on a card that encodes well, so that is not kept for later.
@@ -2409,13 +2434,36 @@ export class VideoExport {
           // An encoder that says something else halfway is one whose graphics card was reset, too.
           if (cardAway || (error instanceof ResumeFailed && videoChunks !== encoderStart)) {
             compositor?.dispose();
-            cardWait = nextCardWait();
-            // Not about the frame it was at, which has nothing wrong with it.
-            if (cardWait === undefined) {
-              throw cardAway ? new StillFailed({ reason: "graphics-lost" }) : error;
+            // Not there yet, which is no loss: neither the encoder nor the processor is to blame.
+            const isHeldBack = cardAway && reasonIn(error) !== "graphics-lost";
+            if (used.acceleration === "hardware" && !isHeldBack) {
+              // Emptying the encoder has nothing to do with the frame that comes next.
+              const isAtFrame = error instanceof FrameFailed || index === encoderStart;
+              const past = Math.max(cardLosses.past, isAtFrame ? index + 1 : index);
+              cardLosses = { times: cardLosses.times + 1, past };
             }
-            // It encodes the way it did: this says nothing about what the graphics card can do.
-            console.warn("The graphics card went away, the export goes back a little", error);
+            cardWait = isLastGo && !isHeldBack ? undefined : nextCardWait();
+            if (cardWait === undefined) {
+              const software = inSoftware(used);
+              const canGoOn =
+                used.acceleration === "hardware" &&
+                (await untilAborted(
+                  (this.#options.support ?? browserSupport)(software.config),
+                  signal,
+                ));
+              // Not about the frame it was at, which has nothing wrong with it.
+              if (!canGoOn) throw cardAway ? new StillFailed({ reason: "graphics-lost" }) : error;
+              // Only now: it often encodes otherwise, and then what is done has to be done again.
+              console.warn("The graphics card keeps going away, the processor encodes", error);
+              used = software;
+              triedSoftware = true;
+              isLastGo = true;
+              // One wait is left, for a browser that holds back WebGL.
+              cardTries = CARD_WAITS_MS.length - 1;
+            } else {
+              // It encodes the way it did: a card that goes away once may well encode.
+              console.warn("The graphics card went away, the export goes back a little", error);
+            }
             await backToKept();
             next = "compositor";
             continue;
@@ -2424,7 +2472,8 @@ export class VideoExport {
             // A graphics card that said it encodes and then does not: the processor does.
             console.warn("The graphics card does not encode, the processor does", error);
             triedSoftware = true;
-            noteHardwareFailed(used.codec);
+            // Or it was the processor already, see `#startEncoder`.
+            if (used.acceleration === "hardware") noteHardwareFailed(used.codec);
             used = inSoftware(used);
             await backToKept();
             next = "encoder";
