@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { Emitter } from "../workbench/emitter.ts";
-import type { FrameRateReading, FrameRateSnapshot, PreviewFrameRate } from "./frame-rate.ts";
-import { AUTO_RULES, AutoQuality, PreviewQuality } from "./quality.ts";
+import type { FrameRateReading, PreviewFrameRate } from "./frame-rate.ts";
+import { AUTO_RULES, type AutoHints, AutoQuality, PreviewQuality } from "./quality.ts";
 
 const at = (painted: number, fps = 60): FrameRateReading => ({
   painted,
@@ -14,41 +13,52 @@ const smooth = at(60);
 const almost = at(56);
 
 /** What the scale was after each of these readings. */
-function scales(auto: AutoQuality, readings: readonly (FrameRateReading | undefined)[]) {
+function scales(
+  auto: AutoQuality,
+  readings: readonly (FrameRateReading | undefined)[],
+  hints?: AutoHints,
+) {
   return readings.map((reading) => {
-    auto.note(reading);
+    auto.note(reading, hints);
     return auto.scale;
   });
 }
 
 const times = <T>(count: number, value: T): T[] => Array.from({ length: count }, () => value);
 
+/** Past the first moment of playing, which does not count. */
+function started(): AutoQuality {
+  const auto = new AutoQuality();
+  scales(auto, times(AUTO_RULES.start, smooth));
+  return auto;
+}
+
 describe("the automatic quality", () => {
   it("starts sharp and goes down a step once it falls behind for more than a moment", () => {
-    const auto = new AutoQuality();
+    const auto = started();
     expect(auto.scale).toBe(1);
     expect(scales(auto, [slow])).toEqual([1]);
     expect(scales(auto, [slow])).toEqual([0.5]);
   });
 
   it("takes one bad second for a hiccup", () => {
-    const auto = new AutoQuality();
+    const auto = started();
     expect(scales(auto, [slow, smooth, slow, smooth, slow])).toEqual(times(5, 1));
   });
 
   it("gives a change time to show what it does, before the next", () => {
-    const auto = new AutoQuality();
+    const auto = started();
     const steps = scales(auto, [slow, slow, ...times(AUTO_RULES.settle, slow), slow, slow]);
     expect(steps).toEqual([1, 0.5, 0.5, 0.5, 0.5, 0.25]);
   });
 
   it("goes no lower than a quarter", () => {
-    const auto = new AutoQuality();
+    const auto = started();
     expect(scales(auto, times(30, slow)).at(-1)).toBe(0.25);
   });
 
   it("goes back up only after keeping up for a while, and only with room to spare", () => {
-    const auto = new AutoQuality();
+    const auto = started();
     scales(auto, [slow, slow, ...times(AUTO_RULES.settle, smooth)]);
     expect(auto.scale).toBe(0.5);
     // Just about keeping up says there is no room for more.
@@ -59,7 +69,7 @@ describe("the automatic quality", () => {
   });
 
   it("waits longer each time a step up fails, so it does not go back and forth", () => {
-    const auto = new AutoQuality();
+    const auto = started();
     const down = [slow, slow, ...times(AUTO_RULES.settle, smooth)];
     scales(auto, down);
     let wait: number = AUTO_RULES.upAfter;
@@ -83,7 +93,7 @@ describe("the automatic quality", () => {
   });
 
   it("forgets about failed tries once a step up lasted", () => {
-    const auto = new AutoQuality();
+    const auto = started();
     const down = [slow, slow, ...times(AUTO_RULES.settle, smooth)];
     scales(auto, down);
     scales(auto, times(AUTO_RULES.upAfter, smooth));
@@ -99,21 +109,50 @@ describe("the automatic quality", () => {
   });
 
   it("starts the streaks over when playing starts again", () => {
-    const auto = new AutoQuality();
+    const auto = started();
     expect(scales(auto, [slow, undefined, slow])).toEqual([1, 1, 1]);
+  });
+
+  it("does not count the first moment of playing", () => {
+    const auto = new AutoQuality();
+    expect(scales(auto, [undefined, ...times(AUTO_RULES.start, slow), smooth, smooth])).toEqual(
+      times(AUTO_RULES.start + 3, 1),
+    );
+  });
+
+  it("goes back up in a film with a hiccup every few seconds", () => {
+    const auto = started();
+    scales(auto, [slow, slow, ...times(AUTO_RULES.settle, smooth)]);
+    expect(auto.scale).toBe(0.5);
+    const film = Array.from({ length: 40 }, (_, second) => (second % 4 === 0 ? slow : smooth));
+    const steps = scales(auto, film);
+    expect(steps.indexOf(1)).toBeGreaterThan(5);
+    expect(steps.indexOf(1)).toBeLessThan(12);
+    // And stays there: a hiccup on its own is no reason to go down.
+    expect(steps.lastIndexOf(0.5)).toBeLessThan(steps.indexOf(1));
+  });
+
+  it("leaves out what would draw as much as now, where the picture is small on the screen", () => {
+    const half = started();
+    expect(scales(half, [slow, slow], { room: 0.4 })).toEqual([1, 0.25]);
+    const small = started();
+    expect(scales(small, times(20, slow), { room: 0.27 }).at(-1)).toBe(1);
+  });
+
+  it("stays sharp where reading a video is what takes long", () => {
+    const auto = started();
+    expect(scales(auto, times(20, slow), { decoding: true }).at(-1)).toBe(1);
+    expect(scales(auto, [slow, slow]).at(-1)).toBe(0.5);
   });
 });
 
 function setup(saved?: unknown) {
-  const emitter = new Emitter();
-  let snapshot: FrameRateSnapshot = { state: "paused" };
+  const readers: ((reading: FrameRateReading | undefined) => void)[] = [];
   const meter = {
-    subscribe: emitter.subscribe,
-    getSnapshot: () => snapshot,
+    onReading: (reader: (reading: FrameRateReading | undefined) => void) => readers.push(reader),
   } as unknown as PreviewFrameRate;
-  const read = (reading: FrameRateReading) => {
-    snapshot = { state: "playing", reading };
-    emitter.emit();
+  const read = (reading: FrameRateReading | undefined) => {
+    for (const reader of readers) reader(reading);
   };
   const values = new Map<string, unknown>(saved ? [["previewQuality", saved]] : []);
   let elsewhere: (value: unknown) => void = () => {};
@@ -138,9 +177,31 @@ describe("the quality people chose", () => {
     const { quality, read } = setup();
     await quality.load();
     expect(quality.getSnapshot()).toMatchObject({ choice: "auto", scale: 1 });
-    read(slow);
-    read(slow);
+    for (const reading of [undefined, ...times(AUTO_RULES.start, smooth), slow, slow])
+      read(reading);
     expect(quality.getSnapshot().scale).toBe(0.5);
+  });
+
+  it("goes by the room on the screen, and by what held frames back", () => {
+    const { quality, read } = setup();
+    const second = (kind: "decode" | "draw") => ({
+      from: 0,
+      to: 1,
+      judged: 1,
+      due: 30,
+      asked: 30,
+      drawn: 8,
+      slow: [{ kind, ms: 500 }],
+      scenes: [],
+    });
+    quality.noteRoom(0.4);
+    read(undefined);
+    quality.notePlayed(second("decode"));
+    for (const reading of times(10, slow)) read(reading);
+    expect(quality.getSnapshot().scale).toBe(1);
+    quality.notePlayed(second("draw"));
+    for (const reading of times(2, slow)) read(reading);
+    expect(quality.getSnapshot().scale).toBe(0.25);
   });
 
   it("stays where it was put, whatever the frame rate", async () => {

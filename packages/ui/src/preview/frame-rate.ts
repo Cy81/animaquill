@@ -99,6 +99,7 @@ export class PreviewFrameRate {
   #since: number | undefined;
   #timer: ReturnType<typeof setInterval> | undefined;
   #snapshot: FrameRateSnapshot = { state: "none" };
+  readonly #readers = new Set<(reading: FrameRateReading | undefined) => void>();
 
   constructor(playback: PlaybackSource, now: () => number = () => performance.now()) {
     this.#playback = playback;
@@ -108,6 +109,15 @@ export class PreviewFrameRate {
 
   subscribe = this.#emitter.subscribe;
   getSnapshot = (): FrameRateSnapshot => this.#snapshot;
+
+  /**
+   * Every reading, once a second while it plays, also one like the one before: whoever counts them
+   * needs each. Undefined when playing starts, before the first one.
+   */
+  onReading(read: (reading: FrameRateReading | undefined) => void): () => void {
+    this.#readers.add(read);
+    return () => void this.#readers.delete(read);
+  }
 
   /** A preview that came up. What it says counts until it goes. */
   attach(): FrameRateFeed {
@@ -135,6 +145,7 @@ export class PreviewFrameRate {
     if (this.#since !== undefined) return;
     this.#since = this.#now();
     this.#set({ state: "playing", reading: undefined });
+    for (const read of this.#readers) read(undefined);
     this.#timer = setInterval(this.#read, FRAME_RATE_EVERY_MS);
   };
 
@@ -144,8 +155,9 @@ export class PreviewFrameRate {
     if (!feed || this.#since === undefined || fps === undefined) return;
     const reading = feed.window.read(this.#now(), this.#since, fps);
     const current = this.#snapshot;
-    if (current.state === "playing" && sameReading(current.reading, reading)) return;
-    this.#set({ state: "playing", reading });
+    if (current.state !== "playing" || !sameReading(current.reading, reading))
+      this.#set({ state: "playing", reading });
+    if (reading) for (const read of this.#readers) read(reading);
   };
 
   #set(snapshot: FrameRateSnapshot): void {

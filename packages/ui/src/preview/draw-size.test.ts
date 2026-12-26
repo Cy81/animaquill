@@ -8,14 +8,11 @@ const size = (width: number, height: number) => ({ width, height });
 
 describe("how many pixels the preview draws", () => {
   it.each([
-    // The panel is about 830 wide: at 100% of the system half is enough, at 125% it is not.
-    { on: 830, quality: 1, draws: size(960, 540) },
-    { on: 830 * 1.25, quality: 1, draws: size(1440, 810) },
+    { on: 830, quality: 1, draws: size(830, 467) },
     { on: 480, quality: 1, draws: size(480, 270) },
-    { on: 481, quality: 1, draws: size(480, 270) },
-    { on: 490, quality: 1, draws: size(960, 540) },
-    { on: 1500, quality: 1, draws: size(1920, 1080) },
+    { on: 1500, quality: 1, draws: size(1500, 844) },
     // The quality is the most it gets.
+    { on: 830, quality: 0.5, draws: size(830, 467) },
     { on: 1500, quality: 0.5, draws: size(960, 540) },
     { on: 830, quality: 0.25, draws: size(480, 270) },
     // Never more than the export, however large it is on the screen.
@@ -37,6 +34,21 @@ describe("how many pixels the preview draws", () => {
     }
   });
 
+  it("is the same playing and standing still, where the quality is enough for the screen", () => {
+    for (const on of [306, 830, 960]) {
+      const input = { full: HD, quality: 0.5, screen: wide(on) };
+      expect(drawSize({ ...input, moving: true })).toEqual(drawSize({ ...input, moving: false }));
+    }
+  });
+
+  it("is just the pixels it covers, where its shape does not come out even", () => {
+    const tall = size(1080, 1920);
+    const screen = size(400, 712);
+    for (const moving of [true, false]) {
+      expect(drawSize({ full: tall, quality: 1, screen, moving })).toEqual(screen);
+    }
+  });
+
   it("is what the quality says as long as nobody knows the room on the screen", () => {
     for (const screen of [undefined, size(0, 0)]) {
       expect(drawSize({ full: HD, quality: 0.5, screen, moving: false })).toEqual(size(960, 540));
@@ -46,7 +58,7 @@ describe("how many pixels the preview draws", () => {
   it("is never nothing", () => {
     expect(
       drawSize({ full: size(1920, 2), quality: 0.25, screen: size(1, 1), moving: false }),
-    ).toEqual(size(960, 1));
+    ).toEqual(size(1, 1));
     expect(drawSize({ full: size(1, 1), quality: 0.25, moving: true })).toEqual(size(1, 1));
   });
 });

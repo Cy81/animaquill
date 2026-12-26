@@ -147,6 +147,24 @@ describe("the meter in the status bar", () => {
     expect(heard).not.toHaveBeenCalled();
   });
 
+  it("gives each reading to whoever counts them, also when nothing changed", () => {
+    const meter = new PreviewFrameRate(playback, () => now);
+    const feed = meter.attach();
+    const read = vi.fn();
+    const stop = meter.onReading(read);
+    play(true);
+    expect(read.mock.calls).toEqual([[undefined]]);
+    read.mockClear();
+    run(feed, 3000, 8);
+    expect(read.mock.calls.map(([reading]) => reading?.painted)).toEqual([8, 8, 8]);
+    play(false);
+    run(feed, 2000, 8);
+    expect(read).toHaveBeenCalledTimes(3);
+    stop();
+    play(true);
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
   it("counts the newest preview", () => {
     const meter = new PreviewFrameRate(playback, () => now);
     const old = meter.attach();

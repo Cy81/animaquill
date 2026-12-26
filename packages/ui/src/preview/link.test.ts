@@ -417,11 +417,8 @@ describe("the quality of the preview", () => {
     expect(ofType("view")).toHaveLength(1);
     const { picture, outside } = ofType("view")[0] ?? {};
     expect(outside).toBe("#000");
-    // From the middle of the frame.
-    expect(picture?.x).toBeCloseTo(-500);
-    expect(picture?.y).toBeCloseTo(-281.25);
-    expect(picture?.width).toBeCloseTo(1000);
-    expect(picture?.height).toBeCloseTo(562.5);
+    // From the middle of the frame, on whole pixels of the screen.
+    expect(picture).toEqual({ x: -500, y: -281, width: 1000, height: 563 });
     quality.choose("half");
     // A tab behind another one has no size, and comes back with the one it had.
     link.setViewport(0, 0);
