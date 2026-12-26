@@ -1,0 +1,103 @@
+/** Sees how much of a pixel is there: of one that is gone nothing is, and of one that is here, all. */
+const HALF = 127;
+
+/** Reads the probe, as how opaque a pixel of it is. Undefined where the browser does not let it. */
+type Look = () => number | undefined;
+
+/**
+ * Says when the graphics card, or the connection to it, went away since this was made, and with it
+ * whatever canvases and the pictures made from them held. The browser gives canvases back empty and
+ * goes on as if nothing had been, so without this what comes next has holes in it.
+ *
+ * Two things tell. A canvas on a page hears `contextlost` the moment it happens. A small canvas that
+ * was painted once and never again is empty from then on, which is there to be read right before
+ * something goes out: also while the page is too busy to hear anything. Where canvases are in
+ * memory, neither ever happens.
+ */
+export class GraphicsWatch {
+  readonly #onLost: () => void;
+  /** Out of the page, and only for what it hears. */
+  readonly #canvas: HTMLCanvasElement | undefined;
+  readonly #look: Look | undefined;
+  #lost = false;
+  #isOver = false;
+
+  constructor(onLost: () => void) {
+    this.#onLost = onLost;
+    this.#canvas = listeningCanvas();
+    this.#canvas?.addEventListener("contextlost", this.#gone);
+    this.#look = lookAtProbe();
+  }
+
+  /** Looks, which takes about a millisecond. Once it is lost it stays lost: another watch starts over. */
+  isLost(): boolean {
+    if (this.#lost || this.#isOver) return this.#lost;
+    const seen = this.#look?.();
+    if (seen !== undefined && seen <= HALF) this.#gone();
+    return this.#lost;
+  }
+
+  dispose(): void {
+    this.#isOver = true;
+    this.#canvas?.removeEventListener("contextlost", this.#gone);
+  }
+
+  // Nothing prevents the default of the event: that would tell the browser not to restore the canvas.
+  #gone = (): void => {
+    if (this.#lost || this.#isOver) return;
+    this.#lost = true;
+    this.#onLost();
+  };
+}
+
+function listeningCanvas(): HTMLCanvasElement | undefined {
+  if (typeof document === "undefined") return undefined;
+  const canvas = document.createElement("canvas");
+  canvas.width = 16;
+  canvas.height = 16;
+  // One that nothing was drawn on has nothing to lose, and hears nothing.
+  const context = canvas.getContext("2d");
+  if (!context) return undefined;
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, 16, 16);
+  return canvas;
+}
+
+/**
+ * Paints the probe and returns what reads it, once that was seen to work. Some browsers and
+ * extensions change what is read, against telling people apart, or do not let anything be read: what
+ * a probe says there means nothing, and there is none.
+ */
+function lookAtProbe(): Look | undefined {
+  try {
+    if (typeof OffscreenCanvas !== "function") return undefined;
+    const probe = new OffscreenCanvas(16, 16);
+    const painter = probe.getContext("2d");
+    // In memory, so that reading it does not wait for more than the pixel, and it stays.
+    const reader = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+    if (!painter || !reader) return undefined;
+    painter.fillStyle = "#fff";
+    painter.fillRect(0, 0, 16, 16);
+    const read = () => reader.getImageData(0, 0, 1, 1).data[3];
+    const look = () => {
+      try {
+        reader.clearRect(0, 0, 1, 1);
+        reader.drawImage(probe, 0, 0);
+        return read();
+      } catch {
+        return undefined;
+      }
+    };
+    // More than once: what is made up can be right by chance.
+    for (let time = 0; time < 3; time += 1) {
+      reader.clearRect(0, 0, 1, 1);
+      const nothing = read();
+      const something = look();
+      if (nothing === undefined || nothing > HALF) return undefined;
+      if (something === undefined || something <= HALF) return undefined;
+    }
+    return look;
+  } catch {
+    return undefined;
+  }
+}

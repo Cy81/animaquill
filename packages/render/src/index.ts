@@ -23,6 +23,7 @@ import type { PlayedSecond } from "./health.ts";
 import type { StillFailure } from "./still.ts";
 
 export { scenesNear, showsAt } from "./cursor.ts";
+export { GraphicsWatch } from "./graphics-watch.ts";
 export type { PlayedSecond, ScenePace, SlowLayer } from "./health.ts";
 export { layerWith, withText, type LayerChanges, type ShownText } from "./plan.ts";
 export { failureOf, StillFailed, type StillFailure } from "./still.ts";
@@ -515,6 +516,13 @@ export type FromCompositor =
   /** Scenes must stay away from there, also in the next compositor. */
   | { readonly type: "origin-retired"; readonly origin: string }
   | { readonly type: "pong"; readonly nonce: number }
+  /**
+   * What it held on the graphics card is gone, see `GraphicsWatch`, and it cannot draw a whole
+   * picture any more: another compositor has to take its place. Said once. After that it only
+   * answers pings and goes on with sounds, which no graphics card has a part in; whatever else was
+   * asked of it gets no answer.
+   */
+  | { readonly type: "graphics-lost" }
   /** Something went wrong in the compositor itself, with where in its code. */
   | {
       readonly type: "failed";

@@ -276,6 +276,7 @@ const maybeCrowded = (ran: RanObject | undefined): boolean => {
   const { failure } = ran.why;
   return (
     failure.reason === "compositor" ||
+    failure.reason === "graphics-lost" ||
     failure.reason === "scene-frame" ||
     (failure.reason === "scene" && (failure.why === "silent" || failure.why === "stuck"))
   );

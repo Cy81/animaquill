@@ -33,6 +33,11 @@ export type StillFailure =
    * acceleration is off. The preview goes on without it.
    */
   | { readonly reason: "graphics" }
+  /**
+   * The graphics card, or the connection to it, went away while it was made, and took what was drawn
+   * along. The next time it is there.
+   */
+  | { readonly reason: "graphics-lost" }
   /** The compositor stopped answering. */
   | { readonly reason: "compositor" }
   /** Drawing or reading back went wrong, which says something about the browser. */

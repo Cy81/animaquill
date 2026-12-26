@@ -20,6 +20,9 @@ import { smallPlan } from "./preview-plan.ts";
 import { SceneTroubles, type SceneTrouble } from "./scene-troubles.ts";
 import type { PieceMixer } from "./sound.ts";
 
+/** Failures of the browser, which say nothing about the video that is to be. */
+const NOT_THE_PROJECT: ReadonlySet<string> = new Set(["compositor", "graphics-lost"]);
+
 /** A stretch of a timeline to look over, as it would be exported. */
 export interface CheckupRequest {
   readonly state: ProjectState;
@@ -287,7 +290,9 @@ export class Checkup {
           if (seen) glimpses.push({ seconds, ...seen });
         } catch (error) {
           signal.throwIfAborted();
-          if (!(error instanceof StillFailed) || error.failure.reason === "compositor") throw error;
+          if (!(error instanceof StillFailed) || NOT_THE_PROJECT.has(error.failure.reason)) {
+            throw error;
+          }
           const { failure } = error;
           const layer = "layer" in failure ? failure.layer : undefined;
           const text = this.#options.words(error, state);

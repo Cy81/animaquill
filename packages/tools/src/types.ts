@@ -384,6 +384,8 @@ export type LookFailure =
   | { readonly reason: "library"; readonly layer: string; readonly libraries: readonly string[] }
   | { readonly reason: "encoder" | "failed"; readonly message: string }
   | { readonly reason: "graphics" }
+  /** The graphics card went away while it was drawn, more than once. */
+  | { readonly reason: "graphics-lost" }
   | { readonly reason: "compositor" }
   /** The task stopped while it waited or rendered. */
   | { readonly reason: "stopped" };

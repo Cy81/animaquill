@@ -401,6 +401,10 @@ function failureWords(
       return {
         text: "an effect or a transition of this frame needs graphics acceleration (WebGL 2), which is off in this browser; the user can turn it on in the settings of the browser",
       };
+    case "graphics-lost":
+      return {
+        text: "the graphics card of this computer was reset while this was drawn; ask for it again",
+      };
     case "compositor":
       return { text: "the renderer of the editor stopped answering" };
     case "stopped":

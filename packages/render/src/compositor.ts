@@ -51,7 +51,14 @@ import { placeholderPicture } from "./placeholder.ts";
 import { SceneLayers } from "./scenes.ts";
 import { SlowVideos } from "./slow-videos.ts";
 import { SoundJobs } from "./sounds.ts";
-import { failureOf, FileArrivals, stillPictures, StillFailed, stillEffectFiles } from "./still.ts";
+import {
+  failureOf,
+  FileArrivals,
+  stillPictures,
+  StillFailed,
+  stillEffectFiles,
+  type StillFailure,
+} from "./still.ts";
 import { SHEET_GAP, diffPicture, diffPixels, markRect, sheetSize, SHEET_BAR } from "./look.ts";
 import type {
   ColdClip,
@@ -84,6 +91,8 @@ import { Shaders } from "./shaders.ts";
 import { parseCube, type Cube } from "@animaquill/core/cube";
 import { putOnFrame } from "./frame.ts";
 import { grayOf, placeText } from "./glimpse.ts";
+import { GraphicsWatch } from "./graphics-watch.ts";
+import { isCardToBlame, whileItMoves } from "./encoding.ts";
 import { outputSize } from "@animaquill/core/output";
 import { NO_ROOM, type Room } from "./effects/code.ts";
 import { TextFonts } from "./text/fonts.ts";
@@ -97,13 +106,49 @@ import { FramesFromStart, startOf } from "@animaquill/media/from-start";
  */
 
 /**
+ * Whether it said that the graphics card went away. What it has from before is empty by then, so
+ * nothing goes out any more but what sounds say, which have nothing to do with that.
+ */
+let isLost = false;
+const STILL_SAID = /^(pong$|sound-)/u;
+
+function send(message: FromCompositor, transfer: Transferable[] = []): void {
+  if (isLost && !STILL_SAID.test(message.type)) return;
+  parent.postMessage(message, "*", transfer);
+}
+
+/** Whatever goes out as done, or as failed, only goes after a look at this. */
+const graphics = new GraphicsWatch(() => {
+  send({ type: "graphics-lost" });
+  isLost = true;
+  playing = false;
+  watchHealth(false);
+  scenes.handle({ type: "pause" });
+  if (encoding?.encoder.state !== "closed") encoding?.encoder.close();
+});
+
+/** Says something that would be wrong if the graphics card went away meanwhile. */
+function sendIfWhole(message: FromCompositor, transfer: Transferable[] = []): void {
+  if (!graphics.isLost()) send(message, transfer);
+}
+
+/** Says why something failed, unless that is because the graphics card went away. */
+async function sendFailure(
+  error: unknown,
+  message: (failure: StillFailure) => FromCompositor,
+): Promise<void> {
+  const failure = failureOf(error);
+  if (!(await isCardToBlame(failure, () => graphics.isLost()))) send(message(failure));
+}
+
+/**
  * Errors of the compositor itself go to the editor, which asks people whether to report them. The
  * code of projects runs on pages of its own, so nothing of it is in here. A few say it all.
  */
 const MAX_FAILURES = 20;
 let failures = 0;
 function sayFailed(error: unknown): void {
-  if (failures >= MAX_FAILURES) return;
+  if (failures >= MAX_FAILURES || graphics.isLost()) return;
   failures += 1;
   const text = (value: unknown, limit: number) =>
     typeof value === "string" ? value.slice(0, limit) : undefined;
@@ -115,7 +160,7 @@ function sayFailed(error: unknown): void {
     message: text(message, 1000),
     stack: text(stack, 8000),
   };
-  parent.postMessage(failed, "*");
+  send(failed);
 }
 addEventListener("error", (event) => sayFailed(event.error ?? event.message));
 addEventListener("unhandledrejection", (event) => sayFailed(event.reason));
@@ -185,9 +230,6 @@ function placeCanvas({ picture, outside }: Extract<ToCompositor, { type: "view" 
 }
 document.body.append(canvas);
 
-const send = (message: FromCompositor, transfer: Transferable[] = []) =>
-  parent.postMessage(message, "*", transfer);
-
 let plan: RenderPlan | undefined;
 /** The plan without what somebody is only trying out. A scene does not start over for that. */
 let settledPlan: RenderPlan | undefined;
@@ -240,7 +282,7 @@ function imageOf(id: string, file: Blob): Promise<OpenedImage | undefined> {
   let image = images.get(id);
   if (!image) {
     image = openImage(file).catch(() => {
-      send({ type: "cannot-decode", id });
+      sendIfWhole({ type: "cannot-decode", id });
       return undefined;
     });
     images.set(id, image);
@@ -266,7 +308,7 @@ async function imagePictureOf(
     // Once: from here on it is an image that cannot be read.
     images.set(id, Promise.resolve(undefined));
     image?.close();
-    send({ type: "cannot-decode", id });
+    sendIfWhole({ type: "cannot-decode", id });
     return undefined;
   }
 }
@@ -312,13 +354,13 @@ function cannotDecode(
   error?: unknown,
 ): void {
   if (!standsFor) {
-    send({ type: "cannot-decode", id });
+    sendIfWhole({ type: "cannot-decode", id });
     return;
   }
   if (files.get(id) !== file || isLetGo(error) || failedStandIns.has(file)) return;
   failedStandIns.add(file);
   // Of the file the id reads, which is the one the editor sent last.
-  send({ type: "stand-in-failed", id, serial: standIns.get(id)?.serial ?? -1 });
+  sendIfWhole({ type: "stand-in-failed", id, serial: standIns.get(id)?.serial ?? -1 });
 }
 
 async function openVideo(
@@ -1060,10 +1102,10 @@ async function glimpseNow(shown: RenderPlan, seconds: number): Promise<GlimpseAn
 async function answerStill(request: number, seconds: number): Promise<void> {
   try {
     const image = await makeStill(seconds);
-    send({ type: "still", request, image }, [image]);
+    sendIfWhole({ type: "still", request, image }, [image]);
   } catch (error) {
     console.warn("No still", error);
-    send({ type: "still", request, failure: failureOf(error) });
+    await sendFailure(error, (failure) => ({ type: "still", request, failure }));
   }
 }
 
@@ -1501,7 +1543,7 @@ async function answerLook(data: Extract<ToCompositor, { type: "look" }>): Promis
       }
     }
     const image = await encodeLook(out);
-    send({
+    sendIfWhole({
       type: "look",
       request,
       image,
@@ -1514,7 +1556,7 @@ async function answerLook(data: Extract<ToCompositor, { type: "look" }>): Promis
     });
   } catch (error) {
     console.warn("No look", error);
-    send({ type: "look", request, cell, failure: failureOf(error) });
+    await sendFailure(error, (failure) => ({ type: "look", request, cell, failure }));
   }
 }
 
@@ -1529,6 +1571,8 @@ interface Encoding {
   readonly encoder: VideoEncoder;
   /** What the encoder said went wrong. It says so once, and nothing after that works. */
   failed: unknown;
+  /** How many frames came out of it. */
+  given: number;
 }
 
 let encoding: Encoding | undefined;
@@ -1565,8 +1609,10 @@ function startEncoding(config: VideoEncoderConfig): void {
   if (encoding?.encoder.state !== "closed") encoding?.encoder.close();
   const current: Encoding = {
     failed: undefined,
+    given: 0,
     encoder: new VideoEncoder({
       output(chunk, meta) {
+        current.given += 1;
         const data = new ArrayBuffer(chunk.byteLength);
         chunk.copyTo(data);
         const decoderConfig = decoderConfigOf(meta);
@@ -1608,6 +1654,15 @@ const encoderOf = (): Encoding => {
   return encoding;
 };
 
+/** Waits for something of the encoder, which fails when it is stuck. */
+async function untilEncoder(current: Encoding, work: Promise<void>): Promise<void> {
+  const progress = () => ({ given: current.given, queued: current.encoder.encodeQueueSize });
+  await whileItMoves(work, progress).catch((error: unknown) => {
+    current.failed ??= encoderFailed(error);
+  });
+  if (current.failed !== undefined) throw current.failed;
+}
+
 /** Until the encoder has room. It says so with an event, which it may not send while it fails. */
 async function roomInEncoder(current: Encoding): Promise<void> {
   const { encoder } = current;
@@ -1624,7 +1679,6 @@ async function roomInEncoder(current: Encoding): Promise<void> {
       );
     });
   }
-  if (current.failed !== undefined) throw current.failed;
 }
 
 async function encodeFrame({
@@ -1645,39 +1699,41 @@ async function encodeFrame({
     frame.close();
   }
   const seen = glimpse && plan ? await glimpseNow(plan, seconds) : undefined;
-  await roomInEncoder(current);
+  await untilEncoder(current, roomInEncoder(current));
   return seen;
 }
 
 async function flushEncoding(): Promise<void> {
   const current = encoderOf();
-  await current.encoder.flush().catch((error: unknown) => {
-    throw current.failed ?? encoderFailed(error);
-  });
-  if (current.failed !== undefined) throw current.failed;
+  await untilEncoder(current, current.encoder.flush());
 }
 
 async function finishEncoding(): Promise<void> {
   const current = encoderOf();
   encoding = undefined;
   // Everything it has comes out before this is over, so the answer comes after all of it.
-  await current.encoder.flush().catch((error: unknown) => {
-    throw current.failed ?? encoderFailed(error);
-  });
-  current.encoder.close();
-  if (current.failed !== undefined) throw current.failed;
+  try {
+    await untilEncoder(current, current.encoder.flush());
+  } finally {
+    // One that failed closed itself already.
+    if (current.encoder.state !== "closed") current.encoder.close();
+  }
 }
 
 async function answerEncoding(
   request: number,
   work: () => Promise<GlimpseAnswer | undefined | void> | void,
+  /** A frame on its way is not looked at: what comes after it, before anything is kept, is. */
+  isFrame: boolean,
 ): Promise<void> {
   try {
     const glimpse = await work();
-    send({ type: "encode-answer", request, ...(glimpse && { glimpse }) });
+    const answer = { type: "encode-answer", request, ...(glimpse && { glimpse }) } as const;
+    if (isFrame) send(answer);
+    else sendIfWhole(answer);
   } catch (error) {
     console.warn("Not encoded", error);
-    send({ type: "encode-answer", request, failure: failureOf(error) });
+    await sendFailure(error, (failure) => ({ type: "encode-answer", request, failure }));
   }
 }
 
@@ -1750,7 +1806,7 @@ async function answerStrip(request: number, file: Blob, count: number, height: n
     console.warn("No frames for this video", error);
     return undefined;
   });
-  send({ type: "strip", request, image }, image ? [image] : []);
+  sendIfWhole({ type: "strip", request, image }, image ? [image] : []);
 }
 
 let sceneRuntime: Blob | undefined;
@@ -1790,6 +1846,10 @@ line.port1.start();
 function handle(data: ToCompositor): void {
   if (data.type === "ping") {
     send({ type: "pong", nonce: data.nonce });
+    return;
+  }
+  if (isLost) {
+    sounds.handle(data);
     return;
   }
   if (data.type === "focus-taken") {
@@ -1856,7 +1916,10 @@ function handle(data: ToCompositor): void {
             : data.type === "encode-flush"
               ? flushEncoding
               : finishEncoding;
-    stills = stills.then(() => answerEncoding(request, loop.exporting ? work : notExporting));
+    const isFrame = data.type === "encode-frame";
+    stills = stills.then(() =>
+      answerEncoding(request, loop.exporting ? work : notExporting, isFrame),
+    );
     return;
   }
   if (data.type === "no-file") {

@@ -61,6 +61,7 @@ export function describeFailure(
   const plain = { interpolation: { escapeValue: false } };
   if (failure.reason === "compositor") return t("export.failure.compositor");
   if (failure.reason === "graphics") return t("export.failure.graphics");
+  if (failure.reason === "graphics-lost") return t("export.failure.graphicsLost");
   if (failure.reason === "encoder") {
     return t("export.failure.encoder", { message: failure.message, ...plain });
   }
