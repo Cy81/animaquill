@@ -148,18 +148,37 @@ describe("drawing them", () => {
       now: () => where,
       views,
     });
-    pictures.watch({ isConnected: true } as Element);
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(views).toHaveBeenCalledTimes(2);
+    const element = { isConnected: true } as Element;
+    const stop = pictures.watch(element);
+    const pass = async (ms: number) => {
+      await vi.advanceTimersByTimeAsync(ms);
+      return views.mock.calls.length;
+    };
+    expect(await pass(400)).toBe(1);
+    changed();
+    expect(await pass(4900)).toBe(1);
+    expect(await pass(100)).toBe(2);
     expect(pictures.getSnapshot().clip).toBeDefined();
-    // One that takes the card down each time.
+    // One that takes the card down each time, or a browser that holds WebGL back for two minutes.
     losses = Number.POSITIVE_INFINITY;
     where = at(4.5, "green");
     changed();
-    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await pass(400)).toBe(3);
+    expect(await pass(5000)).toBe(4);
+    expect(await pass(120_000)).toBe(4);
+    // Another clip does not wait for that.
+    where = at(9, "blue");
     changed();
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(views).toHaveBeenCalledTimes(2 + 3);
+    expect(await pass(400)).toBe(5);
+    expect(await pass(5000)).toBe(6);
+    // Nothing is left to run once no tab shows them, and coming back goes on with the same wait.
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(await pass(60_000)).toBe(6);
+    pictures.watch(element);
+    expect(await pass(69_900)).toBe(6);
+    expect(await pass(100)).toBe(7);
+    expect(await pass(600_000)).toBe(7);
     expect(pictures.getSnapshot()).toEqual({});
   });
 

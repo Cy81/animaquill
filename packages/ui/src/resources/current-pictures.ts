@@ -18,8 +18,13 @@ import { PREVIEW_HEIGHT, PREVIEW_WIDTH, type PreviewSides } from "./transition-p
 
 /** Before it looks again what people are at, in milliseconds, so that clicking around costs nothing. */
 const SETTLE_MS = 400;
-/** How often the same is drawn in all, when the graphics card goes away each time. */
-const MOST_TRIES = 3;
+/**
+ * How long it waits before it draws the same again where the graphics card went away, in
+ * milliseconds. After the last of these it is over. A card that went is back within seconds. After
+ * the second time within two minutes, though, a browser holds WebGL back until they are over, and
+ * nothing that needs it comes out until then: the last wait is a little longer than that.
+ */
+const TRY_AGAIN_MS = [5000, 130_000] as const;
 /** Two clips on a track that are no further apart than this follow each other. */
 const TOUCHING = 0.001;
 
@@ -143,7 +148,8 @@ export class CurrentPictures {
   #pictures: CurrentSides = NONE;
   #key: string | undefined;
   /** How often the graphics card went away over the same pictures. */
-  #lost: { readonly key: string; readonly times: number } | undefined;
+  #lost: { readonly key: string; readonly times: number; readonly at: number } | undefined;
+  #again: ReturnType<typeof setTimeout> | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #drawing = false;
   #stop: (() => void) | undefined;
@@ -161,7 +167,10 @@ export class CurrentPictures {
   /** Keeps the pictures up to date as long as this element of a tab is on the page. */
   watch(element: Element): () => void {
     this.#watching.add(element);
-    this.#stop ??= this.#options.subscribe(this.#look);
+    if (!this.#stop) {
+      this.#stop = this.#options.subscribe(this.#look);
+      this.#waitToTryAgain();
+    }
     if (typeof IntersectionObserver === "function") {
       this.#shown ??= new IntersectionObserver(this.#look);
       this.#shown.observe(element);
@@ -175,6 +184,7 @@ export class CurrentPictures {
       this.#stop = undefined;
       clearTimeout(this.#timer);
       this.#timer = undefined;
+      clearTimeout(this.#again);
     };
   }
 
@@ -198,6 +208,7 @@ export class CurrentPictures {
     const wanted = picturesPlan(where);
     if (wanted?.key === this.#key) return;
     this.#key = wanted?.key;
+    clearTimeout(this.#again);
     if (!wanted) {
       // The clip they were of is gone, or its project is closed: the samples again.
       this.#show(NONE);
@@ -209,6 +220,7 @@ export class CurrentPictures {
       const moments = to === undefined ? [from] : [from, to];
       const views = await this.#options.views(where.state, wanted.plan, moments, wanted.full);
       const [first, second] = await Promise.all(views.map((view) => view && smallOf(view)));
+      this.#lost = undefined;
       const main = clip === "from" ? first : second;
       this.#show({
         ...(main && { clip: main }),
@@ -230,7 +242,20 @@ export class CurrentPictures {
   /** What was lost says nothing of the clip. One that takes the card down each time ends, though. */
   #tryAgain(key: string): void {
     const times = this.#lost?.key === key ? this.#lost.times + 1 : 1;
-    this.#lost = { key, times };
-    if (times < MOST_TRIES) this.#key = undefined;
+    this.#lost = { key, times, at: Date.now() };
+    this.#waitToTryAgain();
+  }
+
+  /** As long as a tab shows them, and people are at the same: anything else is drawn right away. */
+  #waitToTryAgain(): void {
+    const lost = this.#lost;
+    if (!this.#stop || !lost || lost.key !== this.#key) return;
+    const wait = TRY_AGAIN_MS[lost.times - 1];
+    if (wait === undefined) return;
+    const run = () => {
+      this.#key = undefined;
+      void this.#draw();
+    };
+    this.#again = setTimeout(run, Math.max(lost.at + wait - Date.now(), 0));
   }
 }
