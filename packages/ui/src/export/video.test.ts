@@ -17,7 +17,7 @@ import { Dialogs, type DialogRequest } from "../workbench/dialogs.ts";
 import { Notifications } from "../workbench/notifications.ts";
 import { MemoryExports } from "../workbench/memory-library.ts";
 import type { ProjectSession } from "../workbench/session.ts";
-import { WindowClosed, type ExportCompositorOptions } from "./compositor.ts";
+import { ExportCompositor, WindowClosed, type ExportCompositorOptions } from "./compositor.ts";
 import type { ExportWindow, ExportWindows } from "./window.ts";
 import { bitrateFor } from "./codecs.ts";
 import type { MakeAudioEncoder } from "./sound.ts";
@@ -72,6 +72,9 @@ class FakeCompositor {
   config: VideoEncoderConfig | undefined;
   onChunk: ((chunk: EncodedChunk) => void) | undefined;
   disposed = false;
+  /** Its page is out of the document. */
+  readonly out = Promise.withResolvers<void>();
+  readonly gone = this.out.promise;
   finished = false;
   failAt: { index: number; failure: StillFailure } | undefined;
   hold: Promise<void> | undefined;
@@ -242,8 +245,11 @@ class FakeWindow implements ExportWindow {
   closedNow = Promise.withResolvers<void>();
   readonly closed = this.closedNow.promise;
   closes = 0;
-  close() {
+  /** What it waited for when it was closed last. */
+  left: Promise<unknown> | undefined;
+  close(left?: Promise<unknown>) {
     this.closes += 1;
+    this.left = left;
   }
 }
 
@@ -468,7 +474,8 @@ async function answer(context: Pick<Context, "dialogs">, changes: Choices | null
 }
 
 const notice = async ({ dialogs }: Context) => {
-  await vi.waitFor(() => expect(dialogs.getSnapshot()?.kind).toBe("confirm"));
+  // Hundreds of frames go before it, which takes a busy machine longer than the usual second.
+  await vi.waitFor(() => expect(dialogs.getSnapshot()?.kind).toBe("confirm"), { timeout: 10_000 });
   const shown = dialogs.getSnapshot() as Extract<
     ReturnType<Dialogs["getSnapshot"]>,
     { kind: "confirm" }
@@ -1491,6 +1498,28 @@ describe("the window of an export", () => {
     expect(opened?.closes).toBeGreaterThan(0);
   });
 
+  it("closes once the compositors that were in it left it, done or cancelled", async () => {
+    for (const isCancelled of [false, true]) {
+      const context = withWindows();
+      if (isCancelled) context.compositor.crashAt = 30;
+      const running = context.videos.start();
+      await answer(context);
+      if (isCancelled) {
+        await vi.waitFor(() => expect(context.compositor.frames).toHaveLength(30));
+        context.videos.cancel();
+      }
+      await running;
+      const [opened] = context.windows.opened;
+      expect(opened?.closes).toBe(1);
+      const left = vi.fn();
+      void opened?.left?.then(left);
+      await new Promise((done) => setTimeout(done, 0));
+      expect(left).not.toHaveBeenCalled();
+      context.compositor.out.resolve();
+      await vi.waitFor(() => expect(left).toHaveBeenCalled());
+    }
+  });
+
   // It used to ask once more. The dialog has the choice by now, and two presses are enough.
   it("stays on this page where the browser opens none, without another question", async () => {
     for (const how of ["no-press", "refused"] as const) {
@@ -1670,6 +1699,39 @@ describe("an export whose graphics card goes away", () => {
     // The first time it does not wait, and there is nothing to say.
     expect(waits).toEqual([]);
     expect(context.said().join()).not.toContain("encoderChanged");
+  });
+
+  it("pauses where its window was closed by the time it opens another compositor", async () => {
+    let isClosed = false;
+    const context: Context = losing(
+      (index, time) => {
+        if (index !== 360 || time > 1) return undefined;
+        isClosed = true;
+        return lost();
+      },
+      20,
+      {
+        compositor: (options) => {
+          context.opened.push(options);
+          const isInClosed = isClosed && options.document === context.windows.opened[0]?.document;
+          // As it is with a document whose window is gone.
+          if (isInClosed) return new ExportCompositor({ ...options, document: noWindow });
+          return context.compositor;
+        },
+      },
+    );
+    const noWindow = { defaultView: null } as unknown as Document;
+    context.windows.supported = true;
+    const running = context.videos.start();
+    await answer(context);
+    await vi.waitFor(() => expect(context.videos.getSnapshot()?.paused).toBe(true));
+    expect(context.said()).toContain("export.window.paused");
+    expect(context.videos.getSnapshot()?.done).toBe(300);
+    context.videos.resume();
+    await running;
+    expect(context.windows.opened).toHaveLength(2);
+    expect(wholeOf(context)).toEqual(inOrder(600));
+    expect(context.file.finished).toBe(true);
   });
 
   it("does the same when that is found out as it empties the encoder, and keeps none of it", async () => {

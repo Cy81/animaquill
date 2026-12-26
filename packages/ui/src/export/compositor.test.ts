@@ -334,10 +334,10 @@ describe("an export compositor", () => {
     try {
       const stopped = expect(still).rejects.toThrow("Export stopped");
       compositor.dispose();
-      // Its scenes have to go before all of it does, however long the slowest takes.
+      // Its scenes have to go before all of it does.
       expect(sent().at(-1)?.type).toBe("leave");
       expect(frame.dataset).toEqual({ leaving: "" });
-      vi.advanceTimersByTime(20_000);
+      vi.advanceTimersByTime(COMPOSITOR_PATIENCE_MS - 1000);
       expect(frame.remove).not.toHaveBeenCalled();
       sayLeft();
       expect(frame.remove).toHaveBeenCalled();
@@ -346,6 +346,43 @@ describe("an export compositor", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("says when the last page of it is out of the document, and not before", async () => {
+    vi.useFakeTimers();
+    try {
+      const { document, pages } = fakeDocument((message, page) => {
+        page.lingers = true;
+        if (isQuestion(message) && pages.length === 1) page.say({ type: "graphics-lost" });
+      });
+      const compositor = open({ document });
+      const gone = vi.fn();
+      void compositor.gone.then(gone);
+      const still = compositor.still(1).catch(() => {});
+      await vi.advanceTimersByTimeAsync(0);
+      // The first page lost the graphics card, and waits for its scenes to go.
+      expect(pages).toHaveLength(2);
+      compositor.dispose();
+      await still;
+      const leave = async (page: FakePage | undefined) => {
+        const told = page?.sent.findLast((message) => message.type === "leave");
+        page?.say({ type: "left", nonce: (told as { nonce: number }).nonce });
+        await vi.advanceTimersByTimeAsync(0);
+      };
+      await leave(pages[1]);
+      expect(gone).not.toHaveBeenCalled();
+      await leave(pages[0]);
+      expect(gone).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("has nowhere to go in a window that was closed, and says that", () => {
+    const closed = { ...mount, defaultView: null } as unknown as Document;
+    expect(() => open({ document: closed })).toThrow(WindowClosed);
+    const closing = { ...mount, defaultView: { ...view, closed: true } } as unknown as Document;
+    expect(() => open({ document: closing })).toThrow(WindowClosed);
   });
 
   it("goes at once when it never said hello, and there is nobody to say that it left", () => {

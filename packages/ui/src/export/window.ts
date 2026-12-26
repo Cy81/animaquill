@@ -7,8 +7,15 @@ export interface ExportWindow {
   readonly document: Document;
   /** Resolves when people closed it. This page never closes under an export. */
   readonly closed: Promise<void>;
-  close(): void;
+  /**
+   * Nothing in it does anything from now on, and it closes once `left` is over: until then
+   * compositors in it may still send pictures. It waits for `CLOSES_AFTER_MS` at most.
+   */
+  close(left?: Promise<unknown>): void;
 }
+
+/** Compositors leave in a moment. Nobody should look at a window for longer that is of no use. */
+export const CLOSES_AFTER_MS = 2000;
 
 /** How windows for exports come about. */
 export interface ExportWindows {
@@ -65,7 +72,12 @@ export function pictureInPictureWindows(fill: FillWindow): ExportWindows {
         page.head.append(sheet.cloneNode(true));
       }
       page.documentElement.lang = document.documentElement.lang;
-      const stop = fill(page);
+      const end = fill(page);
+      let isOver = false;
+      const stop = () => {
+        if (!isOver) end();
+        isOver = true;
+      };
       const closed = new Promise<void>((resolve) => {
         opened.addEventListener(
           "pagehide",
@@ -76,7 +88,21 @@ export function pictureInPictureWindows(fill: FillWindow): ExportWindows {
           { once: true },
         );
       });
-      return { kind: "window", document: page, closed, close: () => opened.close() };
+      const close = async (left?: Promise<unknown>) => {
+        stop();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const limit = new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, CLOSES_AFTER_MS);
+        });
+        // Another window for an export takes its place at once, as the browser has only one.
+        const isHere = await Promise.race([
+          closed.then(() => false),
+          Promise.race([left, limit]).then(() => true),
+        ]);
+        clearTimeout(timer);
+        if (isHere) opened.close();
+      };
+      return { kind: "window", document: page, closed, close: (left) => void close(left) };
     },
   };
 }
@@ -213,5 +239,10 @@ export function fillExportWindow(
     after.hidden = !job.after;
   };
   show();
-  return watch.subscribe(show);
+  const stopWatching = watch.subscribe(show);
+  return () => {
+    stopWatching();
+    // It can stay for a moment, and the next export is not what they are about.
+    for (const button of [stop, hold]) button.disabled = true;
+  };
 }

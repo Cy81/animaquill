@@ -247,16 +247,29 @@ export class ExportCompositor {
   /** What came back is not even a chunk. */
   #onWrong: ((what: string) => void) | undefined;
   readonly #stopProcess: (() => void) | undefined;
+  /** Pages of it in the document, also those on their way out. */
+  #pages = 0;
+  readonly #out = Promise.withResolvers<void>();
 
   constructor(options: ExportCompositorOptions) {
     this.#options = options;
     const view = options.document.defaultView;
-    if (!view) throw new Error("A compositor needs a document in a window");
+    // People closed it before this, which its event no longer tells.
+    if (!view || view.closed) throw new WindowClosed();
     this.#window = view;
     this.#stopProcess = options.process?.onHang(() => this.#page?.watch.othersHang());
     // A window of its own goes away with everything in it when people close it.
     view.addEventListener("pagehide", this.#onGone);
     this.#open();
+  }
+
+  /**
+   * Over once it ended and its last page is out of the document. Before that, a window it is in must
+   * not close: with a page that still sends pictures the preview loses the graphics card, see
+   * `Farewell`.
+   */
+  get gone(): Promise<void> {
+    return this.#out.promise;
   }
 
   /** Puts a page of it there. Each one starts with the same, and knows nothing of the one before. */
@@ -314,6 +327,7 @@ export class ExportCompositor {
     );
     const page: OpenPage = { frame, foreign, keyboard, watch, saidHello: false, port: undefined };
     this.#page = page;
+    this.#pages += 1;
     const begin = () => {
       if (this.#page !== page) return;
       // It says hello once it has loaded, so this has to listen first.
@@ -452,6 +466,7 @@ export class ExportCompositor {
     this.#onWrong = undefined;
     this.#stopProcess?.();
     this.#closePage(isFine);
+    this.#noteOut();
     for (const { failed } of this.#pending.values()) failed(reason);
     this.#pending.clear();
   }
@@ -471,10 +486,18 @@ export class ExportCompositor {
       farewell,
       send: isFine && page.saidHello ? (message) => sendTo(page, message) : undefined,
       process: this.#options.process,
-      gone: () => page.keyboard.dispose(),
+      gone: () => {
+        page.keyboard.dispose();
+        this.#pages -= 1;
+        this.#noteOut();
+      },
     });
     // What it was told is on its way, and it has nothing to say on this line.
     page.port?.close();
+  }
+
+  #noteOut(): void {
+    if (this.#stopped !== undefined && this.#pages === 0) this.#out.resolve();
   }
 
   #send(message: ToCompositor): void {

@@ -177,7 +177,13 @@ const READING_SAID_AFTER_MS = 400;
 
 export type VideoCompositor = Pick<
   ExportCompositor,
-  "startEncoding" | "encodeFrame" | "flushEncoding" | "finishEncoding" | "still" | "dispose"
+  | "startEncoding"
+  | "encodeFrame"
+  | "flushEncoding"
+  | "finishEncoding"
+  | "still"
+  | "dispose"
+  | "gone"
 >;
 
 export interface VideoWriter {
@@ -512,6 +518,8 @@ export class VideoExport {
   /** Where the exports in line go, one after the other: a window takes a press to open. */
   #place: ExportWindow | undefined;
   #placeGone = false;
+  /** When the compositors that were opened in each place are gone from there. */
+  readonly #leaving = new WeakMap<ExportWindow, Promise<void>[]>();
   /** People asked the export that runs to pause. */
   #pauseAsked = false;
   /** Tells the export that waits for its window that people paused it. */
@@ -1566,7 +1574,7 @@ export class VideoExport {
 
   #usePlace(place: ExportWindow): void {
     if (this.#place === place) return;
-    if (this.#place && this.#place !== place) this.#place.close();
+    this.#letGo(this.#place);
     this.#place = place;
     this.#placeGone = false;
     void place.closed.then(() => {
@@ -1575,8 +1583,13 @@ export class VideoExport {
   }
 
   #closePlace(): void {
-    this.#place?.close();
+    this.#letGo(this.#place);
     this.#place = undefined;
+  }
+
+  /** Closes a place once the compositors in it left. Nobody waits for that. */
+  #letGo(place: ExportWindow | undefined): void {
+    place?.close(Promise.all(this.#leaving.get(place) ?? []));
   }
 
   /** What the dialog of an export of the open timeline starts from, or why there is none. */
@@ -1950,7 +1963,9 @@ export class VideoExport {
           });
         },
       };
-      return this.#options.compositor?.(options) ?? new ExportCompositor(options);
+      const opened = this.#options.compositor?.(options) ?? new ExportCompositor(options);
+      this.#leaving.set(where, [...(this.#leaving.get(where) ?? []), opened.gone]);
+      return opened;
     };
     /** A page that is not on the screen may not get drawn, and then the export waits for it. */
     const watchHidden = (where: ExportWindow) => {
