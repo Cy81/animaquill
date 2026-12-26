@@ -10,7 +10,7 @@ import type { LayerRead } from "./slow-videos.ts";
  * somebody moved the playhead, says how things start and not how they go on. Time that went by while
  * the editor stood still, as behind another tab, did not play, and the rest of the second after it
  * says nothing. Neither does one in which what plays changed, nor scenes of a page that gets no
- * frames of the screen.
+ * frames of the screen, nor anything before a new page showed a first whole picture.
  */
 
 /** What held frames back: waiting for the picture of a video, or drawing them. */
@@ -203,6 +203,7 @@ export class PlaybackHealth {
   readonly #tell: (second: PlayedSecond) => void;
   readonly #now: () => number;
   readonly #screen = new ScreenRate();
+  #isOpen = false;
   /** When playing started, or the playhead was moved last. Undefined while nothing plays. */
   #since: number | undefined;
   #last: { readonly seconds: number; readonly scenes: ReadonlyMap<string, SceneNow> } | undefined;
@@ -215,6 +216,21 @@ export class PlaybackHealth {
   constructor(tell: (second: PlayedSecond) => void, now: () => number = () => performance.now()) {
     this.#tell = tell;
     this.#now = now;
+  }
+
+  /** Whether this page showed a first whole picture. */
+  get isOpen(): boolean {
+    return this.#isOpen;
+  }
+
+  /**
+   * The first picture with everything on it is there. Before that, all that plays is only opening,
+   * which can take seconds: as in a page that takes the place of one while it plays. What comes to
+   * the rest of this second is still part of that.
+   */
+  opened(): void {
+    this.#isOpen = true;
+    this.spoil();
   }
 
   /** Playing starts, or the playhead was moved while playing. */
@@ -269,7 +285,7 @@ export class PlaybackHealth {
     if (this.#cell && this.#cell.index !== Math.floor(last.seconds + TINY)) this.#close();
     const cell = (this.#cell ??= cellAt(last.seconds));
     cell.to = seconds;
-    if (this.#now() - since < HEALTH_RULES.warmMs) return;
+    if (!this.#isOpen || this.#now() - since < HEALTH_RULES.warmMs) return;
     cell.judged += passed;
     cell.asked += 1;
     const most = (this.#screen.perSecond ?? Number.POSITIVE_INFINITY) * passed;

@@ -10,13 +10,14 @@ import {
 const FRAME_MS = 1000 / 30;
 
 /** A player whose clock goes along with the timeline, 30 frames a second. */
-function player() {
+function player({ isOpen = true } = {}) {
   let now = 0;
   const said: PlayedSecond[] = [];
   const health = new PlaybackHealth(
     (second) => said.push(second),
     () => now,
   );
+  if (isOpen) health.opened();
   const run = {};
   return {
     health,
@@ -93,6 +94,25 @@ describe("how the preview keeps up while it plays", () => {
     ]);
   });
 
+  it("says nothing until the page showed a first whole picture, however long that takes", () => {
+    // As with a compositor that takes the place of one that lost the graphics card while it played.
+    const { health, said, play } = player({ isOpen: false });
+    health.startOver();
+    play(0, 100, { drew: () => undefined });
+    health.opened();
+    play(101, 101, { drew: () => ({ ms: 3000, decodeMs: 2990 }) });
+    play(102, 185);
+    expect(said.map(({ from, judged }) => [Math.floor(from), judged > 0])).toEqual([
+      [0, false],
+      [1, false],
+      [2, false],
+      [3, false],
+      [4, true],
+      [5, true],
+    ]);
+    expect(said[4]).toMatchObject({ asked: 30, drawn: 30, slow: [] });
+  });
+
   it("says how many frames were due where the page itself got to ask for fewer", () => {
     const said: PlayedSecond[] = [];
     const long = new PlaybackHealth(
@@ -102,6 +122,7 @@ describe("how the preview keeps up while it plays", () => {
         return () => (now += 1000);
       })(),
     );
+    long.opened();
     long.startOver();
     for (let at = 0; at <= 11; at += 1) long.asked(at / 5, FRAME_MS, []);
     long.stop();

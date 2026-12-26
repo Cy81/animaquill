@@ -99,6 +99,8 @@ function setup(store: ProjectStore, files = new Map<string, Blob>()) {
   const state = {
     busy: false,
     fail: new Set<string>(),
+    /** The graphics card goes away each time. */
+    lose: new Set<string>(),
     hang: new Set<string>(),
     noOrigin: false,
     skip: [] as readonly string[],
@@ -124,6 +126,7 @@ function setup(store: ProjectStore, files = new Map<string, Blob>()) {
           const at = spec.cells[0]?.seconds ?? 0;
           const layer = plan.layers.find(({ start, end }) => start <= at && at < end);
           if (layer && state.fail.has(layer.id)) throw new Error("broken");
+          if (layer && state.lose.has(layer.id)) throw new StillFailed({ reason: "graphics-lost" });
           if (layer && state.hang.has(layer.id)) {
             hung();
             throw new StillFailed({
@@ -350,6 +353,22 @@ describe("the pictures of scenes", () => {
     ask();
     for (let round = 0; round < 4; round++) await wait();
     expect(ask().filter(Boolean)).toHaveLength(12);
+  });
+
+  it("come the next time it shows, where the graphics card went away, and not by themselves", async () => {
+    const store = projectWithScenes(2);
+    const { pictures, state, looks } = setup(store);
+    state.lose.add("c0");
+    const ask = () => ["c0", "c1"].map((id) => pictures.stripOf(clipOf(store, id)) !== undefined);
+    ask();
+    for (let round = 0; round < 5; round++) await wait();
+    // Nothing tries again right away, time after time.
+    expect(looks).toHaveLength(2);
+    state.lose.clear();
+    expect(ask()).toEqual([false, true]);
+    await wait();
+    expect(looks).toHaveLength(3);
+    expect(ask()).toEqual([true, true]);
   });
 
   it("stop for good once a scene hung, but for what this browser kept", async () => {

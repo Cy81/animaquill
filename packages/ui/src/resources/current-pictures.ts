@@ -4,7 +4,7 @@ import {
   type RenderLayer,
   type RenderPlan,
 } from "@animaquill/core";
-import type { FullPicture } from "@animaquill/render";
+import { failureOf, type FullPicture } from "@animaquill/render";
 import { memoryCanvas } from "../graphics/memory.ts";
 import { Emitter } from "../workbench/emitter.ts";
 import { PREVIEW_HEIGHT, PREVIEW_WIDTH, type PreviewSides } from "./transition-preview.ts";
@@ -18,6 +18,8 @@ import { PREVIEW_HEIGHT, PREVIEW_WIDTH, type PreviewSides } from "./transition-p
 
 /** Before it looks again what people are at, in milliseconds, so that clicking around costs nothing. */
 const SETTLE_MS = 400;
+/** How often the same is drawn in all, when the graphics card goes away each time. */
+const MOST_TRIES = 3;
 /** Two clips on a track that are no further apart than this follow each other. */
 const TOUCHING = 0.001;
 
@@ -25,6 +27,10 @@ export interface CurrentPicturesOptions {
   readonly subscribe: (changed: () => void) => () => void;
   /** What people are at now, or nothing while they do something that this must not slow down. */
   readonly now: () => WhereNow | undefined;
+  /**
+   * The pictures at some moments, undefined for one that cannot be had. Rejects as a still does that
+   * was lost where the graphics card went away.
+   */
   readonly views: (
     state: ProjectState,
     plan: RenderPlan,
@@ -136,6 +142,8 @@ export class CurrentPictures {
   readonly #watching = new Set<Element>();
   #pictures: CurrentSides = NONE;
   #key: string | undefined;
+  /** How often the graphics card went away over the same pictures. */
+  #lost: { readonly key: string; readonly times: number } | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #drawing = false;
   #stop: (() => void) | undefined;
@@ -210,11 +218,19 @@ export class CurrentPictures {
     } catch (error) {
       // The samples are good enough, and the pictures before were of something else.
       this.#show(NONE);
+      if (failureOf(error).reason === "graphics-lost") this.#tryAgain(wanted.key);
       console.warn("The small pictures of a clip could not be drawn", error);
     } finally {
       this.#drawing = false;
       // What people went to in the meantime.
       if (this.#stop) this.#look();
     }
+  }
+
+  /** What was lost says nothing of the clip. One that takes the card down each time ends, though. */
+  #tryAgain(key: string): void {
+    const times = this.#lost?.key === key ? this.#lost.times + 1 : 1;
+    this.#lost = { key, times };
+    if (times < MOST_TRIES) this.#key = undefined;
   }
 }

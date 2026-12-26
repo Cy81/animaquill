@@ -414,7 +414,13 @@ export class FrameLooks {
       try {
         for (const at of seconds) {
           const spec = { cells: [{ seconds: at, marks: [] }], columns: 1, texts: false } as const;
-          const view = await compositor.look(spec).catch(() => undefined);
+          const view = await compositor.look(spec).catch((error: unknown) => {
+            // Not about what it shows: whoever asked can do so again.
+            if (error instanceof StillFailed && error.failure.reason === "graphics-lost") {
+              throw error;
+            }
+            return undefined;
+          });
           views.push(view?.image);
         }
       } finally {

@@ -154,6 +154,41 @@ describe("a strip maker whose compositor lost the graphics card", () => {
   });
 });
 
+describe("a strip maker that runs out of tries", () => {
+  beforeEach(() => vi.useFakeTimers());
+
+  /** One compositor after the other goes, each once it was asked. */
+  const goes = async (hows: readonly ("lost" | "hangs")[]) => {
+    const process = new CompositorProcess();
+    const made = new StripMaker("/compositor.html", process)
+      .make(new Blob([]), 8)
+      .catch((error: unknown) => error);
+    for (const how of hows) {
+      answer({ type: "ready" });
+      // oxlint-disable-next-line no-await-in-loop -- one after the other
+      await vi.advanceTimersByTimeAsync(0);
+      if (how === "lost") answer({ type: "graphics-lost" });
+      else process.hangs();
+      // oxlint-disable-next-line no-await-in-loop -- see above
+      await vi.advanceTimersByTimeAsync(REST_AFTER_HANG_MS);
+    }
+    return made;
+  };
+
+  it("says so where the graphics card went away, which says nothing of the video", async () => {
+    const lost = { failure: { reason: "graphics-lost" } };
+    expect(await goes(["lost", "lost", "lost"])).toMatchObject(lost);
+    expect(frames).toHaveLength(3);
+    // Fewer hangs than it takes to blame the video.
+    expect(await goes(["hangs", "hangs", "lost"])).toMatchObject(lost);
+    expect(await goes(["lost", "hangs", "hangs"])).toMatchObject(lost);
+  });
+
+  it("gives up on the video where each of them hung", async () => {
+    expect(await goes(["hangs", "hangs", "hangs"])).toBeUndefined();
+  });
+});
+
 describe("a strip maker whose compositor hangs along with the preview", () => {
   beforeEach(() => vi.useFakeTimers());
 

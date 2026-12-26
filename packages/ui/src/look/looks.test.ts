@@ -72,6 +72,25 @@ function setUp(extra: Partial<FrameLooksOptions> = {}) {
   return { looks, look, asked, disposed, notify, change };
 }
 
+describe("the pictures of a clip for the small ones of the lists", () => {
+  const plan = { width: 160, height: 90 } as never;
+  const full = { width: 1920, height: 1080, camera: {} };
+
+  it("are there or not, but one that the graphics card took along is not just missing", async () => {
+    const { looks, look, disposed } = setUp();
+    const state = openStore().getState();
+    look.mockRejectedValueOnce(new StillFailed({ reason: "failed", message: "broken" }));
+    expect(await looks.views(state, plan, [1, 2], full)).toEqual([undefined, expect.any(Blob)]);
+    look.mockRejectedValueOnce(new StillFailed({ reason: "graphics-lost" }));
+    await expect(looks.views(state, plan, [1, 2], full)).rejects.toMatchObject({
+      failure: { reason: "graphics-lost" },
+    });
+    expect(disposed).toHaveBeenCalledTimes(2);
+    // What comes next is not held up.
+    expect(await looks.views(state, plan, [1], full)).toEqual([expect.any(Blob)]);
+  });
+});
+
 describe("frames for AI", () => {
   it("are as large as the setting says, and a part of the picture fills one", () => {
     const base = { width: 1920, height: 1080, stage: { width: 1920, height: 1080 } } as never;

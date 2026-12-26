@@ -1,4 +1,4 @@
-import type { FromCompositor, ToCompositor } from "@animaquill/render";
+import { StillFailed, type FromCompositor, type ToCompositor } from "@animaquill/render";
 import type { CompositorProcess } from "../preview/process.ts";
 import { sendAway, unseen } from "../preview/send-away.ts";
 import { COMPOSITOR_RULES } from "../preview/watch.ts";
@@ -17,7 +17,10 @@ export interface HiddenCompositorOptions {
   readonly draws?: boolean;
 }
 
-/** One that is there: where to ask, and what says that it went and nothing comes from it any more. */
+/**
+ * One that is there: where to ask, and what says that it went and nothing comes from it any more.
+ * Where the graphics card took it, the reason of that is a `StillFailed` which says so.
+ */
 export interface HiddenFrame {
   readonly frame: HTMLIFrameElement;
   readonly gone: AbortSignal;
@@ -63,12 +66,12 @@ export class HiddenCompositor {
   }
 
   /** Nobody wants it any more. Nothing happens when another one took its place already. */
-  drop({ frame }: Pick<HiddenFrame, "frame">): void {
-    if (this.#current?.frame === frame) this.#let(true);
+  drop({ frame }: Pick<HiddenFrame, "frame">, why?: StillFailed): void {
+    if (this.#current?.frame === frame) this.#let(true, why);
   }
 
   /** `isFine` is for one that may still answer, and send pictures until it is told not to. */
-  #let(isFine: boolean): void {
+  #let(isFine: boolean, why?: StillFailed): void {
     const current = this.#current;
     if (!current) return;
     this.#current = undefined;
@@ -80,7 +83,7 @@ export class HiddenCompositor {
       const { process } = this.#options;
       sendAway({ frame, farewell: unseen, send, process, gone: () => {} });
     } else frame?.remove();
-    going.abort();
+    going.abort(why);
   }
 
   #start(): Current {
@@ -125,7 +128,9 @@ export class HiddenCompositor {
         saidHello = true;
         if (!this.#options.draws) removeEventListener("message", onMessage);
         onHello();
-      } else if (type === "graphics-lost" && this.#options.draws) this.drop({ frame });
+      } else if (type === "graphics-lost" && this.#options.draws) {
+        this.drop({ frame }, new StillFailed({ reason: "graphics-lost" }));
+      }
     };
     addEventListener("message", onMessage);
     going.addEventListener("abort", () => removeEventListener("message", onMessage), {

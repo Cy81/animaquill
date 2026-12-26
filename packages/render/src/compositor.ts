@@ -88,6 +88,7 @@ import {
   anyInk,
 } from "@animaquill/core/look";
 import { Shaders } from "./shaders.ts";
+import { ReadFailures } from "./read-failures.ts";
 import { parseCube, type Cube } from "@animaquill/core/cube";
 import { putOnFrame } from "./frame.ts";
 import { grayOf, placeText } from "./glimpse.ts";
@@ -245,8 +246,16 @@ interface StandsFor {
 
 /** Files that stand in for a video, by id, with how large that video shows and which one each is. */
 const standIns = new Map<string, StandsFor & { readonly serial: number }>();
-/** Stand-ins that could not be read, which the editor heard of once. */
-const failedStandIns = new Set<Blob>();
+/** Files the editor was asked for and does not have. */
+const missingFiles = new Set<string>();
+/** When the last file came. */
+let fileCameAt = Number.NEGATIVE_INFINITY;
+const readFailures = new ReadFailures({
+  isLost: () => graphics.isLost(),
+  fileOf: (id) => files.get(id),
+  standInOf: (id) => standIns.get(id)?.serial,
+  send: sendIfWhole,
+});
 const arrivals = new FileArrivals();
 const images = new Map<string, Promise<OpenedImage | undefined>>();
 /** The color tables that effects take, by file: undefined for one that is none. */
@@ -283,7 +292,7 @@ function imageOf(id: string, file: Blob): Promise<OpenedImage | undefined> {
   let image = images.get(id);
   if (!image) {
     image = openImage(file).catch(() => {
-      sendIfWhole({ type: "cannot-decode", id });
+      readFailures.noImage(id, file);
       return undefined;
     });
     images.set(id, image);
@@ -309,7 +318,7 @@ async function imagePictureOf(
     // Once: from here on it is an image that cannot be read.
     images.set(id, Promise.resolve(undefined));
     image?.close();
-    sendIfWhole({ type: "cannot-decode", id });
+    readFailures.noImage(id, file);
     return undefined;
   }
 }
@@ -340,30 +349,6 @@ async function readCubesOf({ effects: used = [] }: RenderLayer): Promise<void> {
   );
 }
 
-/** What a read gets once what it reads was let go of, for another file: no failure of the file. */
-const isLetGo = (error: unknown) => error instanceof Error && error.name === "InputDisposedError";
-
-/**
- * The editor hears once that a stand-in cannot be read, and sends the video itself: that it cannot
- * be decoded is not something people need to hear about. A file that another one took the place of
- * meanwhile, as when people choose full quality, is none of that.
- */
-function cannotDecode(
-  id: string,
-  file: Blob,
-  standsFor: VideoFile["standsFor"],
-  error?: unknown,
-): void {
-  if (!standsFor) {
-    sendIfWhole({ type: "cannot-decode", id });
-    return;
-  }
-  if (files.get(id) !== file || isLetGo(error) || failedStandIns.has(file)) return;
-  failedStandIns.add(file);
-  // Of the file the id reads, which is the one the editor sent last.
-  sendIfWhole({ type: "stand-in-failed", id, serial: standIns.get(id)?.serial ?? -1 });
-}
-
 async function openVideo(
   id: string,
   file: Blob,
@@ -391,7 +376,7 @@ async function openVideo(
     return { source, input, width, height, standsFor };
   }
   input.dispose();
-  cannotDecode(id, file, standsFor);
+  readFailures.noVideo(id, file, standsFor !== undefined);
   return undefined;
 }
 
@@ -468,7 +453,7 @@ function videoOf(id: string, file: Blob): Promise<VideoFile | undefined> {
   const standIn = standIns.get(id);
   const standsFor = standIn && { width: standIn.width, height: standIn.height };
   const video = openVideo(id, file, standsFor).catch((error: unknown) => {
-    cannotDecode(id, file, standsFor, error);
+    readFailures.noVideo(id, file, standsFor !== undefined, error);
     return undefined;
   });
   videos.set(id, { file, video });
@@ -574,7 +559,7 @@ const videoParts: VideoLayerParts<VideoFile, VideoPictureFrame> = {
   frameAt: (layer, id, video, seconds) => reads.frameAt(layer, id, video.source, seconds),
   readFailed(id, file, video, error) {
     // A stand-in that cannot be read, such as one that went away, gives way to the video.
-    if (video.standsFor) cannotDecode(id, file, video.standsFor, error);
+    if (video.standsFor) readFailures.noVideo(id, file, true, error);
   },
 };
 
@@ -990,6 +975,15 @@ function frameMsOf(shown: RenderPlan | undefined): number {
   return fps && fps.num > 0 && fps.den > 0 ? (1000 * fps.den) / fps.num : 1000 / 30;
 }
 
+/** Whether a frame has all there is to it: no file and no first picture of a scene is on its way. */
+function isWhole({ seconds, ms }: FrameTiming): boolean {
+  // What came while it was drawn may not be on it.
+  if (!plan || fileCameAt > performance.now() - ms) return false;
+  const showing = loop.showing(seconds);
+  const isHere = (id: string) => files.has(id) || missingFiles.has(id);
+  return openingOf(showing).size === 0 && showing.flatMap(filesOfLayer).every(isHere);
+}
+
 /** Behind every message that is waiting already. A timer would wait longer, most of all hidden. */
 const queue = new MessageChannel();
 const waiting: (() => void)[] = [];
@@ -1011,6 +1005,7 @@ const loop = new FrameLoop({
   prepare: getReady,
   giveUpFor: (seconds) => reads.giveUpFor(plan?.layers ?? [], seconds),
   drew(timing, newPlace, frame) {
+    if (!health.isOpen && isWhole(timing)) health.opened();
     if (newPlace) paintedAt.push(performance.now());
     if (recording) timings.push(timing);
     if (!askedWhilePlaying.has(frame)) {
@@ -1806,14 +1801,6 @@ async function makeStrip(file: Blob, count: number, height: number) {
   }
 }
 
-async function answerStrip(request: number, file: Blob, count: number, height: number) {
-  const image = await makeStrip(file, count, height).catch((error: unknown) => {
-    console.warn("No frames for this video", error);
-    return undefined;
-  });
-  sendIfWhole({ type: "strip", request, image }, image ? [image] : []);
-}
-
 let sceneRuntime: Blob | undefined;
 
 const scenes = new SceneLayers({
@@ -1876,7 +1863,8 @@ function handle(data: ToCompositor): void {
   if (sounds.handle(data)) return;
   if (scenes.handle(data)) return;
   if (data.type === "strip") {
-    void answerStrip(data.request, data.file, data.count, data.height);
+    const { request, file, count, height } = data;
+    void readFailures.answerStrip(request, makeStrip(file, count, height));
     return;
   }
   if (data.type === "view") {
@@ -1931,6 +1919,7 @@ function handle(data: ToCompositor): void {
   if (data.type === "no-file") {
     // Somebody may bring it back, so that the next one gets to ask again.
     asked.delete(data.id);
+    missingFiles.add(data.id);
     // It went away after it came, as a file of a project folder can: what was read of it goes too.
     standIns.delete(data.id);
     if (files.delete(data.id)) void forgetRead(data.id);
@@ -1954,6 +1943,8 @@ function handle(data: ToCompositor): void {
       else health.asked(data.seconds, frameMsOf(plan), scenes.paces(data.seconds));
     }
   } else {
+    missingFiles.delete(data.id);
+    fileCameAt = performance.now();
     const before = files.get(data.id);
     const wasStandIn = standIns.get(data.id);
     const { standIn } = data;

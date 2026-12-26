@@ -688,9 +688,16 @@ export class ClipPictures {
       if (store !== this.#store) return true;
       if (running.stopped) return false;
       console.warn("No picture of this scene", error);
+      const { reason } = failureOf(error);
+      if (reason === "graphics-lost") {
+        // Nothing is wrong with the scene. It is asked for again when it shows the next time, and
+        // not right away: the compositor tried a few times by itself.
+        for (const id of ids) this.#checked.delete(id);
+        return true;
+      }
       this.#failed.add(sceneOf(layer));
       // All of the compositor went with it, which is no better.
-      if (failureOf(error).reason === "compositor") this.#hung = true;
+      if (reason === "compositor") this.#hung = true;
       return true;
     } finally {
       compositor.dispose();

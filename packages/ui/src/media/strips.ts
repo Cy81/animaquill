@@ -1,4 +1,4 @@
-import type { FromCompositor, ToCompositor } from "@animaquill/render";
+import { StillFailed, type FromCompositor, type ToCompositor } from "@animaquill/render";
 import { inMemory, memoryCanvas } from "../graphics/memory.ts";
 import { pageGraphics } from "../graphics/page-graphics.ts";
 import type { CompositorProcess } from "../preview/process.ts";
@@ -7,7 +7,7 @@ import { HiddenCompositor, type HiddenFrame } from "./hidden-compositor.ts";
 /** Long enough for a large file on a slow computer. Without it a stuck frame would block all others. */
 const TIMEOUT_MS = 60_000;
 
-/** How often a video is asked for again after the compositor went: it may be the one to blame. */
+/** How often a video is asked for after the compositor went: it may be the one to blame. */
 const MOST_ROUNDS = 3;
 
 export const STRIP_HEIGHT = 54;
@@ -43,11 +43,18 @@ export class StripMaker {
   }
 
   async #made(file: Blob, count: number): Promise<ImageBitmap | undefined> {
+    let lost: StillFailed | undefined;
     for (let round = 0; round < MOST_ROUNDS; round += 1) {
       // oxlint-disable-next-line no-await-in-loop -- once more, where the compositor had to go
-      const answer = await this.#ask(await this.#compositor.open(), file, count);
+      const there = await this.#compositor.open();
+      // oxlint-disable-next-line no-await-in-loop -- see above
+      const answer = await this.#ask(there, file, count);
       if (answer !== "gone") return answer;
+      const { reason } = there.gone as { readonly reason: unknown };
+      if (reason instanceof StillFailed) lost = reason;
     }
+    // Only one that was there for each hang is to blame, and the graphics card goes by itself.
+    if (lost) throw lost;
     return undefined;
   }
 

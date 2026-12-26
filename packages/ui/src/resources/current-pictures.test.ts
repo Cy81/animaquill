@@ -1,4 +1,5 @@
 import { ProjectStore, type CommandCall } from "@animaquill/core";
+import { StillFailed } from "@animaquill/render";
 import { createProject } from "@animaquill/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CurrentPictures, picturesPlan, type WhereNow } from "./current-pictures.ts";
@@ -117,6 +118,48 @@ describe("drawing them", () => {
     };
     changed();
     await vi.advanceTimersByTimeAsync(1000);
+    expect(pictures.getSnapshot()).toEqual({});
+  });
+
+  it("tries again where the graphics card went away, a few times and not for ever", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        getContext = () => ({ drawImage: () => {} });
+      },
+    );
+    vi.stubGlobal("createImageBitmap", async () => ({ width: 160, height: 90, close: () => {} }));
+    const { at } = project();
+    let where = at(1, "red");
+    let losses = 1;
+    const views = vi.fn(async (_state: unknown, _plan: unknown, seconds: readonly number[]) => {
+      losses -= 1;
+      if (losses >= 0) throw new StillFailed({ reason: "graphics-lost" });
+      return seconds.map(() => new Blob());
+    });
+    let changed = () => {};
+    const pictures = new CurrentPictures({
+      subscribe: (listener) => {
+        changed = listener;
+        return () => {};
+      },
+      now: () => where,
+      views,
+    });
+    pictures.watch({ isConnected: true } as Element);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(views).toHaveBeenCalledTimes(2);
+    expect(pictures.getSnapshot().clip).toBeDefined();
+    // One that takes the card down each time.
+    losses = Number.POSITIVE_INFINITY;
+    where = at(4.5, "green");
+    changed();
+    await vi.advanceTimersByTimeAsync(60_000);
+    changed();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(views).toHaveBeenCalledTimes(2 + 3);
     expect(pictures.getSnapshot()).toEqual({});
   });
 
