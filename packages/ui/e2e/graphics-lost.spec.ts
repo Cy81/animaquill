@@ -205,17 +205,41 @@ async function addVideo(page: Page): Promise<void> {
 
 test("the preview comes back by itself, where it was", async ({ page }) => {
   test.setTimeout(180_000);
+  // Each compositor says how its canvas is as soon as anything about that changes, before the
+  // browser paints again. The one that lost it is taken away right after.
+  const hidden: string[] = [];
+  await page.addInitScript(() => {
+    if (!location.pathname.endsWith("compositor.html")) return;
+    addEventListener("DOMContentLoaded", () => {
+      const canvas = document.querySelector("canvas");
+      if (!canvas) return;
+      let last = canvas.style.visibility;
+      new MutationObserver(() => {
+        const { visibility } = canvas.style;
+        if (visibility !== last) console.debug(`CANVAS ${visibility}`);
+        last = visibility;
+      }).observe(canvas, { attributeFilter: ["style"] });
+    });
+  });
+  page.on("console", (message) => {
+    const [what, how = ""] = message.text().split(" ");
+    if (what === "CANVAS") hidden.push(how);
+  });
+  await page.reload();
   await openProject(page);
   await goTo(page, "0:20/00");
   await expect.poll(async () => (await shown(page)).red, BACK).toBeGreaterThan(100);
   const before = await shown(page);
   const at = await time(page).textContent();
   await loseGraphics(page);
-  // Gone for a moment, or the test would see nothing.
-  await expect
-    .poll(async () => (await shown(page)).white, { ...BACK, intervals: [20] })
-    .toBeLessThan(1);
+  // Gone for a moment, or the test would see nothing. What the browser paints in place of a canvas
+  // that is gone, white with a broken picture on it, nobody gets to see: it is hidden right then.
+  await expect.poll(() => hidden, BACK).toEqual(["hidden"]);
   await expect.poll(() => shown(page), BACK).toEqual(before);
+  // And the one that took its place is there to see.
+  const now = await findCompositor(page);
+  const canvas = now?.locator("body > canvas");
+  await expect(canvas ?? page.locator("none")).toHaveCSS("visibility", "visible");
   expect(await time(page).textContent()).toBe(at);
   // Nothing to read about it: it only blinked.
   await expect(notices(page)).toHaveCount(0);

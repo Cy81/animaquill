@@ -11,10 +11,15 @@ import { chooseFolder, expect, goTo, tab, test } from "./scene-support.ts";
 
 test.use({ withProject: false, launchOptions: emulatedCard });
 
+/** Few and small: the processor stands in for the graphics card, and takes its time for each. */
+const FPS = 5;
 const SECONDS = 20;
-const FRAMES = SECONDS * 30;
-/** Small: the processor stands in for the graphics card, and takes its time for each frame. */
-const FORMAT = { id: "small", name: "小屏", width: 320, height: 180, fps: "30" };
+const FRAMES = SECONDS * FPS;
+/** An export keeps where it got every ten seconds, and goes on from there. */
+const KEPT = 10 * FPS;
+/** Longer than the export waits for a graphics card that went twice, and a slow machine for a frame. */
+const STOPPED_MS = 60_000;
+const FORMAT = { id: "small", name: "小屏", width: 320, height: 180, fps: String(FPS) };
 
 const dialog = (page: Page) => page.getByRole("dialog");
 
@@ -73,12 +78,11 @@ function projectFolder(): string {
 }
 
 /** Runs in every page: says which frames go into an encoder, and lets a still take its time. */
-const watch = () => {
+const watch = (fps: number) => {
   if (!location.pathname.endsWith("compositor.html")) return;
   const { encode } = VideoEncoder.prototype;
   VideoEncoder.prototype.encode = function (frame, options) {
-    const index = Math.round((frame.timestamp / 1e6) * 30);
-    if (index % 5 === 0) console.debug(`FRAME ${index}`);
+    console.debug(`FRAME ${Math.round((frame.timestamp / 1e6) * fps)}`);
     encode.call(this, frame, options);
   };
   const make = createImageBitmap.bind(window) as (...given: unknown[]) => Promise<ImageBitmap>;
@@ -100,7 +104,7 @@ const savePicker = () => {
 };
 
 async function open(page: Page): Promise<void> {
-  await page.context().addInitScript(watch);
+  await page.context().addInitScript(watch, FPS);
   await page.context().addInitScript(savePicker);
   await page.reload();
   await chooseFolder(page, projectFolder());
@@ -122,8 +126,8 @@ const chooseFrom = async (page: Page, item: string) => {
   await page.getByRole("menu").getByRole("menuitem", { name: item, exact: true }).click();
 };
 
-/** Exports the timeline, and gives the file. */
-async function exportVideo(page: Page): Promise<Buffer> {
+/** Exports the timeline, and gives the file. `what` says which one it is, where it does not end. */
+async function exportVideo(page: Page, what: string): Promise<Buffer> {
   await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     await root.removeEntry("chosen-video").catch(() => {});
@@ -141,13 +145,26 @@ async function exportVideo(page: Page): Promise<Buffer> {
       const handle = await root.getFileHandle("chosen-video").catch(() => undefined);
       return handle ? (await handle.getFile()).size : 0;
     });
-  // Something that failed says so in a dialog, which nobody has to wait for.
+  // Something that failed says so in a dialog, which nobody has to wait for. A busy machine takes
+  // its time for each frame, but one that stopped gives none at all.
   const failed = dialog(page).filter({ hasText: "视频没有导出" });
+  let last = { frame: -1, at: Date.now() };
+  const stop = onFrames(page, (frame) => (last = { frame, at: Date.now() }));
+  const isGoing = "still going";
+  let end: string | null = isGoing;
   await expect
-    .poll(async () => ((await failed.count()) > 0 ? failed.textContent() : (await size()) > 0), {
-      timeout: 400_000,
-    })
-    .toBe(true);
+    .poll(
+      async () => {
+        if ((await size()) > 0) end = "done";
+        else if ((await failed.count()) > 0) end = await failed.textContent();
+        else if (Date.now() - last.at > STOPPED_MS) end = `stopped after frame ${last.frame}`;
+        return end;
+      },
+      { message: what, timeout: 300_000 },
+    )
+    .not.toBe(isGoing);
+  stop();
+  expect(end, what).toBe("done");
   const base64 = await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     const file = await (await root.getFileHandle("chosen-video")).getFile();
@@ -236,23 +253,26 @@ const wrongOnes = (seen: readonly Seen[], usual: readonly Seen[]) =>
     return isSame ? [] : [index];
   });
 
-/** The graphics card goes away at these frames of an export, one after the other. */
+/**
+ * The graphics card goes away at these frames of an export, one after the other. Gives the file, and
+ * the frames that an encoder started with, each of which is where the export went on from.
+ */
 async function exportLosing(page: Page, at: readonly number[]) {
-  const left = [...at];
-  let lastLoss = 0;
+  const starts: number[] = [];
   let losses = 0;
+  let last = Infinity;
   const stop = onFrames(page, (frame) => {
-    const [next] = left;
-    // By then the browser has the one before behind it.
-    if (next === undefined || frame < next || Date.now() - lastLoss < 3000) return;
-    left.shift();
-    lastLoss = Date.now();
+    if (frame <= last) starts.push(frame);
+    last = frame;
+    // Once for each time it started: by the next one the browser has the loss behind it.
+    const next = at[starts.length - 1];
+    if (losses >= starts.length || next === undefined || frame < next) return;
     losses += 1;
     void loseGraphics(page);
   });
-  const file = await exportVideo(page);
+  const file = await exportVideo(page, "the export during which the graphics card goes away");
   stop();
-  return { file, losses };
+  return { file, starts };
 }
 
 test.describe("an export whose graphics card goes away", () => {
@@ -261,17 +281,18 @@ test.describe("an export whose graphics card goes away", () => {
   let usual: readonly Seen[] | undefined;
 
   for (const [name, at] of [
-    ["once", [220]],
-    ["twice", [220, 380]],
+    ["once", [KEPT + 5]],
+    ["twice", [KEPT + 5, KEPT + 15]],
   ] as const) {
     test(`finishes by itself with the same video when that happens ${name}`, async ({ page }) => {
-      test.setTimeout(900_000);
+      test.setTimeout(400_000);
       await open(page);
-      usual ??= await framesIn(page, await exportVideo(page));
+      usual ??= await framesIn(page, await exportVideo(page, "the export that nothing happens to"));
       expect(usual).toHaveLength(FRAMES);
       expect(Math.min(...usual.map(({ white }) => white))).toBeGreaterThan(50);
-      const { file, losses } = await exportLosing(page, at);
-      expect(losses).toBe(at.length);
+      const { file, starts } = await exportLosing(page, at);
+      // Each time it went on from the last place it kept, and not from the start.
+      expect(starts).toEqual([0, ...at.map(() => KEPT)]);
       const seen = await framesIn(page, file);
       expect(seen).toHaveLength(FRAMES);
       expect(wrongOnes(seen, usual)).toEqual([]);
@@ -293,7 +314,7 @@ test("a still comes out whole when the graphics card goes away while it is made"
   await open(page);
   await goTo(page, "0:05/00");
   const still = async () => {
-    const download = page.waitForEvent("download", { timeout: 120_000 });
+    const download = page.waitForEvent("download", { timeout: 90_000 });
     await chooseFrom(page, "导出当前画面（PNG）");
     const chunks: Buffer[] = [];
     for await (const chunk of await (await download).createReadStream())
