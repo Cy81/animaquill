@@ -130,6 +130,11 @@ const graphics = new GraphicsWatch(() => {
   if (encoding?.encoder.state !== "closed") encoding?.encoder.close();
 });
 
+/** For whoever looks into why something failed. What ends because nobody needs it did not fail. */
+function warn(what: string, error: unknown): void {
+  if (!ending.isLeaving) console.warn(what, error);
+}
+
 /** Says something that would be wrong if the graphics card went away meanwhile. */
 function sendIfWhole(message: FromCompositor, transfer: Transferable[] = []): void {
   if (!graphics.isLost()) send(message, transfer);
@@ -1104,7 +1109,7 @@ async function answerStill(request: number, seconds: number): Promise<void> {
     const image = await makeStill(seconds);
     sendIfWhole({ type: "still", request, image }, [image]);
   } catch (error) {
-    console.warn("No still", error);
+    warn("No still", error);
     await sendFailure(error, (failure) => ({ type: "still", request, failure }));
   }
 }
@@ -1555,7 +1560,7 @@ async function answerLook(data: Extract<ToCompositor, { type: "look" }>): Promis
       cells,
     });
   } catch (error) {
-    console.warn("No look", error);
+    warn("No look", error);
     await sendFailure(error, (failure) => ({ type: "look", request, cell, failure }));
   }
 }
@@ -1732,7 +1737,7 @@ async function answerEncoding(
     if (isFrame) send(answer);
     else sendIfWhole(answer);
   } catch (error) {
-    console.warn("Not encoded", error);
+    warn("Not encoded", error);
     await sendFailure(error, (failure) => ({ type: "encode-answer", request, failure }));
   }
 }

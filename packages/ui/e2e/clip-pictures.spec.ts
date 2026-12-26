@@ -5,6 +5,7 @@ import {
   goTo,
   importFolder,
   openForScenes,
+  previewButton,
   projectFolder,
 } from "./scene-support.ts";
 import { content, expect, test } from "./support.ts";
@@ -110,4 +111,32 @@ test("run a scene that hangs once, however it is cut, and leave the rest to the 
   expect(said).toHaveLength(1);
   // What the page says of the scene that hangs is what this is about.
   problems.splice(0);
+});
+
+test("give way in the middle of one without a word about it", async ({ page }) => {
+  test.setTimeout(120_000);
+  const said: string[] = [];
+  let drew = 0;
+  page.on("console", (message) => {
+    if (message.text() === "DREW") drew += 1;
+    if (/^(No look|No still|Not encoded)/.test(message.text())) said.push(message.text());
+  });
+  await openForScenes(page);
+  // Far from the playhead, so that only the small pictures run it, and slow, for there to be a middle.
+  const slow = `<!doctype html><p>a</p><script>
+    aq.frame(() => {
+      console.log("DREW");
+      let sum = 0;
+      for (let index = 0; index < 3e8; index += 1) sum += Math.sqrt(index);
+      document.body.dataset.sum = sum;
+    });
+  </script>`;
+  const clip = { scene: "a", start: "18", duration: "12" };
+  await importFolder(page, projectFolder({ a: { "index.html": slow } }, [clip]));
+  await expect.poll(() => drew, { timeout: 60_000 }).toBeGreaterThan(0);
+  const unseen = page.locator('iframe[data-compositor="clips"]');
+  await expect(unseen).toHaveCount(1);
+  await previewButton(page, "播放").click();
+  await expect(unseen).toHaveCount(0, { timeout: 20_000 });
+  expect(said).toEqual([]);
 });
