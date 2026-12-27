@@ -73,15 +73,25 @@ export function parseExamples(value: unknown, base: string): readonly Example[] 
 
 type Fetch = (url: string) => Promise<Response>;
 
+/** A file of an example did not come: there is no network, or the server does not have it. */
+export class ExampleUnreachable extends Error {}
+
 /**
  * The project folder of an example. All its files are asked for as the first one is read: a film has
  * a hundred small ones, and one after the other each would wait for its own way to the server.
  */
 export function folderOfExample(example: Example, get: Fetch = (url) => fetch(url)): SourceFolder {
   const fetched = async ({ path, url }: Example["files"][number]): Promise<File> => {
-    const response = await get(url);
-    if (!response.ok) throw new Error(`${path}: ${response.status}`);
-    return new File([await response.blob()], path.split("/").at(-1) as string);
+    let content: Blob;
+    try {
+      const response = await get(url);
+      if (!response.ok) throw new Error(String(response.status));
+      content = await response.blob();
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      throw new ExampleUnreachable(`${path}: ${why}`, { cause: error });
+    }
+    return new File([content], path.split("/").at(-1) as string);
   };
   let coming: ReadonlyMap<string, Promise<File>> | undefined;
   const all = () =>
@@ -114,6 +124,8 @@ export class StartExamples {
   readonly #emitter = new Emitter();
   #list: readonly Example[] = [];
   #loading: Promise<void> | undefined;
+  /** Whether an index was there to read: only then is an example that is not in it none at all. */
+  #hasIndex = false;
 
   constructor(
     get: Fetch = (url) => fetch(url),
@@ -134,6 +146,20 @@ export class StartExamples {
     return this.#loading;
   }
 
+  /**
+   * The example an address asks for, by its id. It is only looked for among those the index lists:
+   * what an address says is never part of where files are taken from.
+   */
+  async find(id: string): Promise<Example | "missing" | "unreachable"> {
+    await this.load();
+    const found = this.#list.find((example) => example.id === id);
+    if (found) return found;
+    if (this.#hasIndex) return "missing";
+    // Asked for by name, so trying again looks again, also where the server had no index.
+    this.#loading = undefined;
+    return "unreachable";
+  }
+
   async #read(): Promise<void> {
     const base = this.#base();
     const response = await this.#get(`${base}index.json`);
@@ -141,6 +167,7 @@ export class StartExamples {
     const isJson = response.headers.get("content-type")?.includes("json") === true;
     if (!response.ok || !isJson) return;
     this.#list = parseExamples(await response.json(), base);
+    this.#hasIndex = true;
     this.#emitter.emit();
   }
 }

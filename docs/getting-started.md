@@ -21,7 +21,7 @@
 
 两边的项目通用，但各自记着自己的项目列表和 AI 的 key。
 
-想先看看能做成什么样，点开始页的“从示例开始”，打开的是你自己的一份，随便改。
+想先看看能做成什么样，点开始页的“从示例开始”，打开的是你自己的一份，随便改。也可以用链接直接打开：网址后面加 `/?example=示例的名字`，比如 [app.animaquill.com/?example=two-dots](https://app.animaquill.com/?example=two-dots)，名字是 [examples](../packages/web/examples) 里文件夹的名字。
 
 ![开始页：写一句想做的视频，或者从空白项目、文件夹、示例开始](images/start.webp)
 

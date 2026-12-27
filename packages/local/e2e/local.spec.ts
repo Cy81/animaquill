@@ -122,6 +122,17 @@ test.describe("the editor on this computer", () => {
     await expect(page.getByRole("button", { name: "新建项目", exact: true })).toBeVisible();
   });
 
+  test("opens an example it comes with from a link", async ({ page }) => {
+    const folder = new URL("../../web/examples/two-dots/example.json", import.meta.url);
+    const { name } = JSON.parse(readFileSync(folder, "utf8")) as { name: string };
+    await page.goto("/?example=two-dots");
+    await expect(page).toHaveTitle(`${name} - AnimaQuill`, { timeout: 30_000 });
+    await expect(tab(page, "preview")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page).toHaveURL((url) => url.pathname.startsWith("/p/") && url.search === "");
+    await page.screenshot({ path: test.info().outputPath("example.png") });
+  });
+
   test("keeps a file dropped on it before the editor is there from taking the page away", async ({
     page,
   }) => {

@@ -172,7 +172,12 @@ import {
   type Script,
 } from "../start/ask.ts";
 import { coverOfExample } from "../start/example-cover.ts";
-import { folderOfExample, StartExamples, type Example } from "../start/examples.ts";
+import {
+  ExampleUnreachable,
+  folderOfExample,
+  StartExamples,
+  type Example,
+} from "../start/examples.ts";
 import { KeepReminders } from "../start/keep-reminders.ts";
 import { StartOrganizer } from "../start/organize.ts";
 import { renameUnopened, type RenameOutcome } from "../start/rename.ts";
@@ -2513,6 +2518,7 @@ export class Workbench {
     void this.examples.load();
     // An address of a project folder opens as one once the page is there, see `resume`.
     if (!(await this.projectFolders?.restore())) await this.session.restore();
+    this.#readExampleFromAddress();
     await this.#openForAiFromAddress();
   }
 
@@ -2606,11 +2612,14 @@ export class Workbench {
 
   /**
    * What starts once the page is there to ask people things: opening the project folder that the
-   * address asks for, which can need people to say something, see `ProjectFolders.resume`.
+   * address asks for, which can need people to say something, see `ProjectFolders.resume`; what AI
+   * tools ask for; and an example. Where the address asks for no project, the example shows that it
+   * is on its way before the page is painted at all.
    */
   async resume(): Promise<void> {
     await this.projectFolders?.resume();
     await this.#askToOpen();
+    await this.#openAskedExample();
   }
 
   /** Reads files in the folder of the open project for AI, while it has one on this computer. */
@@ -2802,14 +2811,103 @@ export class Workbench {
 
   /** A copy of an example or a template, as a project of its own, which opens. */
   async openExample(example: Example): Promise<void> {
-    const report = await this.transfer.importFrom(folderOfExample(example));
-    if (!report) return;
-    const cover = this.coverStore && (await coverOfExample(example));
+    const id = await this.#bringInExample(example);
+    if (id !== undefined) await this.openProject(id);
+  }
+
+  /** Resolves to the project made of an example, or undefined where people heard why there is none. */
+  async #bringInExample(example: Example): Promise<string | undefined> {
+    // Along with the project: nothing shows that people wait once its files are in.
+    const picture = this.coverStore && coverOfExample(example);
+    let report: ImportReport | undefined;
+    try {
+      report = await this.transfer.importFrom(folderOfExample(example));
+    } catch (error) {
+      if (!(error instanceof ExampleUnreachable)) throw error;
+      console.warn("The example could not be reached", error);
+      this.#sayExampleUnreachable(() => this.openExample(example));
+    }
+    if (!report) return undefined;
+    const cover = await picture;
     if (cover)
       await this.coverStore?.put(report.id, cover).catch((error: unknown) => {
         console.warn("The cover of the example could not be kept", error);
       });
-    await this.openProject(report.id);
+    return report.id;
+  }
+
+  #sayExampleUnreachable(again: () => Promise<void>): void {
+    this.notifications.push(this.t("start.example.unreachable"), {
+      // The address is gone by then, and without the list the start page has no example to click.
+      stays: true,
+      actions: [{ label: this.t("start.example.again"), run: () => void again() }],
+    });
+  }
+
+  /** The example the address asks for, by its id: see `resume`. */
+  #askedExample: string | undefined;
+
+  /** A link to an example, as the home page has them (`/?example=<id>`). What AI tools ask for goes first. */
+  #readExampleFromAddress(): void {
+    if (typeof location === "undefined") return;
+    const { searchParams } = new URL(location.href);
+    const id = searchParams.get("example");
+    if (id === null) return;
+    if (id !== "" && !searchParams.get("open")) this.#askedExample = id;
+    else this.#forgetExampleInAddress();
+  }
+
+  #forgetExampleInAddress(): void {
+    if (typeof location === "undefined") return;
+    const url = new URL(location.href);
+    if (!url.searchParams.has("example")) return;
+    url.searchParams.delete("example");
+    history.replaceState(history.state, "", url);
+  }
+
+  /**
+   * Opens the example of the address as a click on it does. The address keeps it while it is on its
+   * way, so that people who reload a slow page still get it, and forgets it once there is a project
+   * of it or there will be none: reloading never makes a second one.
+   */
+  async #openAskedExample(): Promise<void> {
+    const id = this.#askedExample;
+    this.#askedExample = undefined;
+    if (id === undefined) return;
+    let project: string | undefined;
+    try {
+      const example = await this.#findExample(id);
+      project = example && (await this.#bringInExample(example));
+    } finally {
+      this.#forgetExampleInAddress();
+    }
+    if (project !== undefined) await this.openProject(project);
+  }
+
+  /** An example by its id, with a dialog while the list of them comes, or why there is none. */
+  async #findExample(id: string): Promise<Example | undefined> {
+    const { t } = this;
+    const waiting = this.dialogs.progress({
+      title: t("start.example.opening"),
+      cancel: t("dialog.cancel"),
+      stopping: t("transfer.stopping"),
+    });
+    const { signal } = waiting;
+    const stopped = new Promise<"stopped">((resolve) => {
+      signal.addEventListener("abort", () => resolve("stopped"), { once: true });
+    });
+    const found = await Promise.race([this.examples.find(id), stopped]);
+    // The dialog of the import takes its place, with no gap in which the start page shows.
+    if (typeof found === "object") return found;
+    waiting.close();
+    if (found === "stopped") this.notifications.push(t("transfer.importCancelled"));
+    else if (found === "missing") this.notifications.push(t("start.example.missing"));
+    else
+      this.#sayExampleUnreachable(async () => {
+        const example = await this.#findExample(id);
+        if (example) await this.openExample(example);
+      });
+    return undefined;
   }
 
   /** The keyboard is on the timeline as a project opens: playing and editing keys work at once. */

@@ -5,6 +5,7 @@ import { memoryOrganizer } from "@animaquill/host";
 import type { FolderAccess, Host, TakeStore } from "@animaquill/host";
 import { createProject } from "@animaquill/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadFixture } from "../../../schema/scripts/fixture.ts";
 import { MemoryTarget, memorySource } from "../transfer/memory-folder.ts";
 import {
   MemoryExports,
@@ -1836,5 +1837,149 @@ describe("default keys of everything there is", () => {
     expect(action?.keys).toBeUndefined();
     action?.run();
     expect(workbench.properties.getRecording()).toBe(true);
+  });
+});
+
+describe("a link to an example", () => {
+  const files = new Map(loadFixture("v1"));
+  const NAME = (JSON.parse(String(files.get("animaquill.json"))) as { name: string }).name;
+  const example = {
+    id: "one",
+    kind: "example",
+    name: "示例",
+    seconds: 3,
+    ratio: 1,
+    cover: "https://editor.example/examples/one/cover.webp",
+    preview: undefined,
+    files: [...files.keys()].map((path) => ({
+      path,
+      url: `https://editor.example/examples/one/project/${path}`,
+    })),
+  } as const;
+
+  let address: string;
+  let isOnline: boolean;
+  beforeEach(() => {
+    isOnline = true;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("history", {
+      state: null,
+      replaceState: (_state: unknown, _title: string, url: URL) => void (address = url.href),
+    });
+    vi.stubGlobal("location", {
+      get href() {
+        return address;
+      },
+      origin: "https://editor.example",
+    });
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (!isOnline) throw new TypeError("Failed to fetch");
+      const content = files.get(url.split("/project/")[1] ?? "");
+      return new Response(content ?? "", { status: content === undefined ? 404 : 200 });
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** The editor on a page with this address, up to where it asks what the address says. */
+  async function opened(search: string) {
+    address = `https://editor.example/${search}`;
+    const { workbench, library } = setup();
+    const find = vi
+      .spyOn(workbench.examples, "find")
+      .mockImplementation(async (id) => (id === example.id ? example : "missing"));
+    await workbench.load();
+    return { workbench, library, find };
+  }
+  const titleOf = (workbench: Workbench) => {
+    const dialog = workbench.dialogs.getSnapshot();
+    return dialog && "title" in dialog ? dialog.title : undefined;
+  };
+
+  it("opens it as a project of one's own, and the address forgets it", async () => {
+    const { workbench, library } = await opened("?example=one&strict=off");
+    // On its way still: reloading now asks for it again.
+    expect(address).toContain("example=one");
+    await workbench.resume();
+    expect(nameOf(workbench)).toBe(NAME);
+    expect(address).toBe("https://editor.example/?strict=off");
+    expect(await library.list()).toHaveLength(1);
+    await workbench.resume();
+    expect(await library.list()).toHaveLength(1);
+  });
+
+  it("shows that it is on its way until the project opens, from the first moment", async () => {
+    const { workbench } = await opened("?example=one");
+    const shown: string[] = [];
+    workbench.dialogs.subscribe(() => {
+      const title = titleOf(workbench);
+      if (title !== undefined) shown.push(title);
+    });
+    const resumed = workbench.resume();
+    // Before anything else has its turn, so before the page is painted.
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(shown[0]).toBe("start.example.opening");
+    await resumed;
+    expect(shown).toContain("transfer.reading");
+    expect(workbench.dialogs.getSnapshot()).toBeUndefined();
+  });
+
+  it("says a word on the start page where there is none of that id", async () => {
+    const { workbench, library } = await opened("?example=..%2Fsecret");
+    await workbench.resume();
+    expect(notices(workbench)).toEqual(["start.example.missing"]);
+    expect(workbench.dialogs.getSnapshot()).toBeUndefined();
+    expect(address).toBe("https://editor.example/");
+    expect(await library.list()).toEqual([]);
+  });
+
+  it("says so without a dialog where it cannot be reached, and can be tried again", async () => {
+    const { workbench, library, find } = await opened("?example=one");
+    find.mockResolvedValueOnce("unreachable");
+    await workbench.resume();
+    const again = () => {
+      const [notice] = workbench.notifications.getSnapshot();
+      expect(notice?.message).toBe("start.example.unreachable");
+      workbench.notifications.dismiss(notice?.id as number);
+      notice?.actions?.[0]?.run();
+    };
+    // The list comes then, and the files do not.
+    isOnline = false;
+    again();
+    await vi.waitFor(() => expect(notices(workbench)).toHaveLength(1));
+    expect(workbench.dialogs.getSnapshot()).toBeUndefined();
+    expect(address).toBe("https://editor.example/");
+    expect(await library.list()).toEqual([]);
+    isOnline = true;
+    again();
+    await vi.waitFor(() => expect(nameOf(workbench)).toBe(NAME));
+    expect(await library.list()).toHaveLength(1);
+  });
+
+  it("can be stopped while the list of them is on its way", async () => {
+    const { workbench, library, find } = await opened("?example=one");
+    find.mockReturnValueOnce(new Promise(() => {}));
+    const resumed = workbench.resume();
+    await vi.waitFor(() => expect(workbench.dialogs.getSnapshot()?.kind).toBe("progress"));
+    const dialog = workbench.dialogs.getSnapshot();
+    if (dialog?.kind === "progress") dialog.stop();
+    await resumed;
+    expect(workbench.dialogs.getSnapshot()).toBeUndefined();
+    expect(notices(workbench)).toEqual(["transfer.importCancelled"]);
+    expect(await library.list()).toEqual([]);
+    expect(address).toBe("https://editor.example/");
+  });
+
+  it("gives way to what AI tools ask to open", async () => {
+    const { workbench, find } = await opened("?open=folder&example=one");
+    expect(address).toBe("https://editor.example/?open=folder");
+    const resumed = workbench.resume();
+    await vi.waitFor(() => expect(titleOf(workbench)).toBe("localAi.waiting.askTitleUnnamed"));
+    workbench.dialogs.answer(undefined);
+    await resumed;
+    expect(find).not.toHaveBeenCalled();
+    expect(workbench.session.store).toBeUndefined();
   });
 });

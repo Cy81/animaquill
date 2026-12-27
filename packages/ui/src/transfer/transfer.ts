@@ -8,6 +8,7 @@ import {
 } from "@animaquill/host";
 import type { Problem } from "@animaquill/schema";
 import type { TFunction } from "i18next";
+import { ExampleUnreachable } from "../start/examples.ts";
 import type { DialogDetail, Dialogs, ProgressDialog } from "../workbench/dialogs.ts";
 import type { Notifications } from "../workbench/notifications.ts";
 import { projectKeyOf, type ProjectSession } from "../workbench/session.ts";
@@ -267,7 +268,11 @@ export class ProjectTransfer {
     return this.importFrom(source);
   }
 
-  /** A project from a folder, such as an example. Resolves to what came in. */
+  /**
+   * A project from a folder, such as an example. Resolves to what came in. People hear here why
+   * nothing did, except for an example that cannot be reached: that rejects with
+   * `ExampleUnreachable`, for whoever opens it to offer another try.
+   */
   async importFrom(source: SourceFolder): Promise<ImportReport | undefined> {
     if (this.#running) return undefined;
     const t = this.#t;
@@ -376,6 +381,7 @@ export class ProjectTransfer {
       this.#notifications.push(t("transfer.importCancelled"));
       return;
     }
+    if (error instanceof ExampleUnreachable) throw error;
     if (error instanceof ImportRefused) {
       const { reason, problems } = error;
       const items = reason === "too-new" ? [] : problems.map(this.#describe);

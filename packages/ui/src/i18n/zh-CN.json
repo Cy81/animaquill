@@ -5716,7 +5716,13 @@
       "backup": "导入备份"
     },
     "examples": "从示例开始",
-    "templates": "模板"
+    "templates": "模板",
+    "example": {
+      "opening": "正在打开示例",
+      "missing": "没有找到这个示例，可以在开始页另选一个。",
+      "unreachable": "示例没有取下来，检查网络后再试一次。",
+      "again": "重试"
+    }
   },
   "newProject": {
     "title": "新建项目",

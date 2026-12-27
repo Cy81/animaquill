@@ -11,7 +11,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createI18n } from "../i18n/i18n.ts";
 import { readProjectFolder } from "../transfer/import.ts";
-import { folderOfExample, parseExamples, StartExamples } from "./examples.ts";
+import { ExampleUnreachable, folderOfExample, parseExamples, StartExamples } from "./examples.ts";
 
 const BASE = "https://editor.example/examples/";
 const right = {
@@ -78,6 +78,38 @@ describe("the examples", () => {
     expect(examples.getSnapshot()).toHaveLength(1);
     await examples.load();
     expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it("are found by id among those listed, and nothing is asked for by what an address says", async () => {
+    const get = vi.fn(async (_url: string) => Response.json(index(right)));
+    const examples = new StartExamples(get, () => BASE);
+    expect(await examples.find("sky")).toMatchObject({ id: "sky" });
+    for (const id of ["nothing", "../secret", "sky/project", "https://elsewhere.example/", ""])
+      expect(await examples.find(id), id).toBe("missing");
+    expect(get.mock.calls).toEqual([[`${BASE}index.json`]]);
+  });
+
+  it("cannot be reached without an index, and are looked for again the next time", async () => {
+    const get = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValueOnce(new Response("", { status: 502 }))
+      .mockResolvedValueOnce(new Response("{", { headers: { "content-type": "application/json" } }))
+      .mockResolvedValue(Response.json(index(right)));
+    const examples = new StartExamples(get, () => BASE);
+    for (let time = 0; time < 3; time += 1) expect(await examples.find("sky")).toBe("unreachable");
+    expect(await examples.find("sky")).toMatchObject({ id: "sky" });
+  });
+
+  it("say of a file that does not come that it could not be reached", async () => {
+    const [example] = parseExamples(index(right), BASE);
+    if (!example) throw new Error("No example");
+    for (const get of [
+      () => Promise.reject(new TypeError("offline")),
+      async () => new Response("", { status: 404 }),
+    ])
+      for await (const file of folderOfExample(example, get).files())
+        await expect(file.read()).rejects.toBeInstanceOf(ExampleUnreachable);
   });
 
   it("are project folders, whose files are all asked for as the first is read", async () => {
