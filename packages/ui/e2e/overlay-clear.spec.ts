@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expectColor, field, goTo, typeInto } from "./property-helpers.ts";
 import {
   canCapture,
+  holdScenes,
   importFolder,
   openForScenes,
   previewButton,
@@ -373,17 +374,6 @@ test("a scene whose page is hidden lets through everything, and nobody waits for
     .toBeLessThan(170);
   await expect(outlined(page)).toHaveAttribute("data-outlined", "crowd");
 });
-
-/** No scene opens from now on, until it is let. */
-async function holdScenes(page: Page): Promise<() => void> {
-  let open = () => {};
-  const opened = new Promise<void>((resolve) => (open = resolve));
-  await page.route("**/scene.html*", async (route) => {
-    await opened;
-    await route.continue();
-  });
-  return open;
-}
 
 // Nobody sees what is in it until then, and it would take all of the clip along.
 test("somebody in a scene that still opens is dragged once it is there", async ({ page }) => {

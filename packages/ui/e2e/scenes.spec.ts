@@ -13,6 +13,7 @@ import {
   expect,
   expectCovered,
   goTo,
+  holdScenes,
   importFolder,
   needsPlainStage,
   openAnyway,
@@ -393,14 +394,20 @@ test.describe("a scene from the start", () => {
       await showTab(page, "timeline");
       await clickFirstClip(page);
       await showTab(page, "properties");
+      // By itself it is there after a quarter of a second, before anybody could take it back.
+      const open = await holdScenes(page);
+      const isStarting = page.waitForRequest(
+        (request) =>
+          request.url().includes("/scene.html") &&
+          request.frame().parentFrame()?.name() !== "clips",
+      );
       await field(page, "大小 宽").click();
       await field(page, "大小 宽").fill("800");
       await field(page, "大小 宽").press("Enter");
-      await page.keyboard.press("Control+s");
-      await expect
-        .poll(async () => (await sceneFrames(page)).length, { intervals: [10], timeout: 5000 })
-        .toBe(2);
+      await isStarting;
       await page.keyboard.press("Control+z");
+      await expect(field(page, "大小 宽")).not.toHaveValue("800");
+      open();
       await page.waitForTimeout(3000);
       expect(await Promise.all((await sceneFrames(page)).map(width))).toEqual([1920]);
     });

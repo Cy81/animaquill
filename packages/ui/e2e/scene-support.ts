@@ -165,6 +165,17 @@ const isLeaving = (frame: Frame): Promise<boolean> =>
     new Promise<boolean>((done) => setTimeout(done, 5000, false)),
   ]);
 
+/** No scene opens from now on, until it is let. */
+export async function holdScenes(page: Page): Promise<() => void> {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  await page.route("**/scene.html*", async (route) => {
+    await opened;
+    await route.continue();
+  });
+  return open;
+}
+
 /** The frames scenes run in, right now, without those on their way out. */
 export async function sceneFrames(page: Page): Promise<readonly Frame[]> {
   const frames = page
