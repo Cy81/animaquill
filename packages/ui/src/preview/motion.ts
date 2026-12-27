@@ -3,9 +3,9 @@ export const STILL_AFTER_MS = 150;
 
 /**
  * Whether the picture moves, for how many pixels it is drawn with, see `drawSize`. It does while it
- * plays, and while somebody drags the playhead or holds an arrow key: that is when it moves again
- * before it stood still. A single step to another frame is looked at, and stays sharp. So do drags
- * of handles and sliders, which are no business of this.
+ * plays, and while somebody drags the playhead, a handle or a slider, or holds an arrow key: that is
+ * when it moves again before it stood still. A single step to another frame, or of a value, is looked
+ * at, and stays sharp.
  */
 export class PictureMotion {
   readonly #changed: () => void;
@@ -31,7 +31,7 @@ export class PictureMotion {
     else this.#wait();
   }
 
-  /** The playhead is somewhere else, and not because time went on. */
+  /** The playhead is somewhere else, and not because time went on, or a value is another one. */
   moved(): void {
     if (this.#playing) return;
     const again = this.#timer !== undefined;

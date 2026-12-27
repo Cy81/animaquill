@@ -1,0 +1,80 @@
+import type { RenderLayer, RenderPlan } from "@animaquill/core";
+import { describe, expect, it } from "vitest";
+import { keptCopyOf, sharpCopyOf } from "./copy-size.ts";
+import { PREVIEW_FRAMES_BYTES } from "./frame-budget.ts";
+
+const VIDEO = { width: 1920, height: 1080 };
+
+/** A video that plays backwards over the whole picture. */
+const layer = (id: string, more: Partial<RenderLayer> = {}): RenderLayer => ({
+  id,
+  start: 0,
+  end: 10,
+  offset: 0,
+  time: { zero: 10, direction: -1, speed: 1 },
+  source: { kind: "video", file: "film" },
+  fit: "contain",
+  channels: {},
+  ...more,
+});
+
+const planOf = (...layers: RenderLayer[]): RenderPlan => ({
+  width: 1600,
+  height: 900,
+  stage: { width: 1920, height: 1080 },
+  camera: {},
+  scenes: { format: "f", language: "zh-CN", fps: { num: 30, den: 1 } },
+  background: "#000000",
+  layers,
+  joins: [],
+});
+
+const still = { width: 1600, height: 900 };
+const quarter = { width: 480, height: 270 };
+const limit = PREVIEW_FRAMES_BYTES;
+const small = { width: 480, height: 270 };
+/** The next of the steps there are above 1600 by 900. */
+const whole = VIDEO;
+
+describe("the size of the frames that are kept", () => {
+  it("is the least of a few steps that is as sharp as the video itself", () => {
+    const [clip] = [layer("a")];
+    const plan = planOf(clip);
+    expect(sharpCopyOf(clip, VIDEO, plan, still)).toEqual(whole);
+    expect(sharpCopyOf(clip, VIDEO, plan, quarter)).toEqual(small);
+    expect(sharpCopyOf(clip, VIDEO, plan, { width: 500, height: 281 })).toEqual({
+      width: 960,
+      height: 540,
+    });
+    // A smaller file that stands in for it has fewer pixels to begin with.
+    const standIn = { width: 960, height: 540, standsFor: VIDEO };
+    expect(sharpCopyOf(clip, standIn, plan, quarter)).toEqual({ width: 480, height: 270 });
+  });
+
+  it("goes by the picture that stands still as long as all between two key frames fits", () => {
+    const clip = layer("a");
+    const sizes = { still, moving: quarter, limit };
+    // Of 1920 by 1080 there is room for 32, of which one shows, one comes next and two did.
+    expect(keptCopyOf(clip, { ...VIDEO, longest: 28 }, planOf(clip), sizes)).toEqual(whole);
+    expect(keptCopyOf(clip, { ...VIDEO, longest: 29 }, planOf(clip), sizes)).toEqual(small);
+    expect(keptCopyOf(clip, { ...VIDEO, longest: 250 }, planOf(clip), sizes)).toEqual(small);
+    // Where both are the same there is nothing to choose.
+    const same = { still, moving: still, limit };
+    expect(keptCopyOf(clip, { ...VIDEO, longest: 250 }, planOf(clip), same)).toEqual(whole);
+  });
+
+  it("shares the room with the clips that are read backwards along with it", () => {
+    const clip = layer("a");
+    const sizes = { still, moving: quarter, limit };
+    const keptWith = (...others: RenderLayer[]) =>
+      keptCopyOf(clip, { ...VIDEO, longest: 15 }, planOf(clip, ...others), sizes);
+    expect(keptWith()).toEqual(whole);
+    expect(keptWith(layer("b", { start: 8, end: 20 }))).toEqual(small);
+    // The next one gets ready before this one ends.
+    expect(keptWith(layer("b", { start: 10, end: 20 }))).toEqual(small);
+    expect(keptWith(layer("b", { start: 30, end: 40 }))).toEqual(whole);
+    const forwards = layer("b", { time: { zero: 0, direction: 1, speed: 2 } });
+    const frozen = layer("c", { time: { zero: 0, direction: -1, speed: 0 } });
+    expect(keptWith(forwards, frozen)).toEqual(whole);
+  });
+});

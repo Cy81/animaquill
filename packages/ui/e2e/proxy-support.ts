@@ -50,6 +50,8 @@ export interface Encoding {
    * all of it.
    */
   readonly look?: "bars" | "detail" | { readonly colour: string };
+  /** A key frame every so many frames, and without it every second. */
+  readonly keyEvery?: number;
 }
 
 /** What the page encoded so far, which goes to the test a second at a time to keep memory small. */
@@ -59,17 +61,17 @@ interface EncodedPart {
 }
 
 /**
- * A video encoded in the page, as a camera would: H.264, in MP4, a key frame every second. Nothing
+ * A video encoded in the page, as a camera would: H.264, in MP4, a key frame every second unless told. Nothing
  * of the editor makes it. A second at a time, so that a long 4K video does not fill the page.
  */
 export async function encodeIn(
   page: Page,
   shape: VideoShape,
   count: number,
-  { codec = "avc1.64001F", bitrate = 2_000_000, look = "bars" }: Encoding = {},
+  { codec = "avc1.64001F", bitrate = 2_000_000, look = "bars", keyEvery }: Encoding = {},
 ): Promise<Buffer> {
   const supported = await page.evaluate(
-    async ({ width, height, fps, frames, bits, codecName, rate, kind, colour }) => {
+    async ({ width, height, fps, frames, bits, codecName, rate, kind, colour, gop }) => {
       const base64 = (bytes: Uint8Array) => {
         let text = "";
         for (let at = 0; at < bytes.length; at += 0x8000) {
@@ -148,7 +150,7 @@ export async function encodeIn(
             timestamp: Math.round((index * 1e6) / fps),
             duration: Math.round(1e6 / fps),
           });
-          encoder.encode(frame, { keyFrame: index % fps === 0 });
+          encoder.encode(frame, { keyFrame: index % gop === 0 });
           frame.close();
           while (encoder.encodeQueueSize > 8) {
             await new Promise((resolve) => setTimeout(resolve, 5));
@@ -176,6 +178,7 @@ export async function encodeIn(
       rate: bitrate,
       kind: typeof look === "string" ? look : "colour",
       colour: typeof look === "string" ? "" : look.colour,
+      gop: keyEvery ?? shape.fps,
     },
   );
   if (!supported) throw new Error("This browser cannot encode H.264");

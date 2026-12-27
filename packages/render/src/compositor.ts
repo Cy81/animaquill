@@ -15,7 +15,6 @@ import {
   layerMatrix,
   mediaTimeOf,
   multiply,
-  rangeOf,
   transformPoint,
   viewMatrix,
   type Matrix,
@@ -27,14 +26,15 @@ import {
 import { Composer, type Context2D } from "./compose.ts";
 import { effectInputSize, fittingRoom } from "./effects/size.ts";
 import { EffectRunner, type EffectStep } from "./effects/run.ts";
-import { showsAt, type TimedFrame } from "./cursor.ts";
+import { keptCopyOf, sharpCopyOf } from "./copy-size.ts";
+import { fileTimeOf, showsAt, type TimedFrame } from "./cursor.ts";
 import { EXPORT_FRAMES_BYTES, FrameBudget, PREVIEW_FRAMES_BYTES } from "./frame-budget.ts";
 import {
   pictureBytesOf,
   previewCopyOf,
-  previewSizeOf,
   rawBytesOf,
   rawCopyOf,
+  type CopiedFrame,
 } from "./frame-copy.ts";
 import { ReverseReader, type ReverseSource } from "./reverse-reader.ts";
 import { reverseSourceOf } from "./reverse-source.ts";
@@ -47,9 +47,11 @@ import type { Corners } from "./transitions/code.ts";
 import { VideoReads, type SpecialReader } from "./reads.ts";
 import { withChannels } from "./plan.ts";
 import { videoPicture, type Picture, type VideoSampleLike } from "./picture.ts";
+import { passing } from "./shrink.ts";
 import { videoLayerFrame, type VideoLayerParts } from "./video-layer.ts";
 import { placeholderPicture } from "./placeholder.ts";
 import { SceneLayers } from "./scenes.ts";
+import { SharpenedReader } from "./sharpened-reader.ts";
 import { SlowVideos } from "./slow-videos.ts";
 import { SoundJobs } from "./sounds.ts";
 import {
@@ -180,9 +182,13 @@ const PAINTED_EVERY_MS = 250;
 /** A frame of a video, or a copy of one that waited to be shown. */
 type VideoPictureFrame = VideoSampleLike & TimedFrame;
 
+type Size = Pick<RenderPlan, "width" | "height">;
+
 /** The frames of a video, for reading both ways. */
 interface VideoFrames extends TwoWaySource<VideoSample> {
   readonly backwards: () => ReverseSource<VideoSample>;
+  /** The most frames that were seen from one key frame up to the next, so far. */
+  readonly longest: number;
   /** As they are in the file, which for a smaller copy that stands in is less than what shows. */
   readonly width: number;
   readonly height: number;
@@ -244,7 +250,9 @@ let settledPlan: RenderPlan | undefined;
 /** What the plan is a smaller picture or a part of, if it is, see "plan". */
 let full: FullPicture | undefined;
 /** How large the picture gets once it stands still, where that is another size, see "plan". */
-let stillSize: Pick<RenderPlan, "width" | "height"> | undefined;
+let stillSize: Size | undefined;
+/** How large it gets while it moves, where that is another size, see "plan". */
+let movingSize: Size | undefined;
 const files = new Map<string, Blob>();
 /** What a file that stands in for a video stands in for, see "file". */
 interface StandsFor {
@@ -370,11 +378,18 @@ async function openVideo(
     const sink = new FramesFromStart(track, start);
     const packets = new EncodedPacketSink(track);
     let backwards: ReverseSource<VideoSample> | undefined;
+    let longest = 0;
     const source: VideoFrames = {
       width,
       height,
       standsFor,
-      backwards: () => (backwards ??= reverseSourceOf(track, start)),
+      backwards: () =>
+        (backwards ??= reverseSourceOf(track, start, (frames) => {
+          longest = Math.max(longest, frames);
+        })),
+      get longest() {
+        return longest;
+      },
       samples: (seconds) => sink.samples(seconds),
       keyframeBefore: async (seconds) => {
         const key = await packets.getKeyPacket(seconds + start, { metadataOnly: true });
@@ -393,29 +408,41 @@ let frameBudget: FrameBudget | undefined;
 const budgetOf = () =>
   (frameBudget ??= new FrameBudget(loop.exporting ? EXPORT_FRAMES_BYTES : PREVIEW_FRAMES_BYTES));
 
-/** So much of the size of a video, and never less: another size starts the reading over. */
-const COPY_SIZES = [1 / 8, 1 / 4, 1 / 2, Math.SQRT1_2, 1];
-/** At so many moments over a clip, how large it shows gets looked at. */
-const SIZE_LOOKS = 8;
+/** How large the picture is once it stands still, and while it moves. */
+const sizesOf = (shown: RenderPlan) => ({
+  still: stillSize ?? shown,
+  moving: movingSize ?? shown,
+  limit: PREVIEW_FRAMES_BYTES,
+});
 
-/** How large copies of the frames of a clip have to be for its picture to be as sharp as ever. */
-function copySizeOf(layer: RenderLayer, { width, height, standsFor }: VideoFrames) {
-  const shown = plan && { ...plan, ...stillSize };
-  const asVideo = standsFor ?? { width, height };
-  let most = 0;
-  if (shown) {
-    const { start, end } = rangeOf(layer);
-    for (let index = 0; index <= SIZE_LOOKS; index += 1) {
-      const seconds = start + ((end - start) * index) / SIZE_LOOKS;
-      const box = boxOf(layer, seconds, asVideo, shown.stage);
-      const toPicture = multiply(viewMatrix(shown, seconds), layerMatrix(layer, seconds, box));
-      const [a, b, c, d] = multiply(toPicture, fitIn(layer.fit, asVideo, box).matrix);
-      const scale = Math.max(Math.hypot(a, b), Math.hypot(c, d)) * (asVideo.width / width);
-      if (Number.isFinite(scale)) most = Math.max(most, scale);
-    }
-  }
-  const scale = COPY_SIZES.find((size) => size >= most) ?? 1;
-  return previewSizeOf({ width, height }, { width: width * scale, height: height * scale });
+/** What a clip that plays backwards gets its frames from in the preview. */
+function previewReaderOf(layer: RenderLayer, source: VideoFrames, { width, height }: Size) {
+  // Copies that are too small for a picture that stands still only ever show while it moves.
+  const quick = plan && width < sharpCopyOf(layer, source, plan, stillSize ?? plan).width;
+  const reader = new ReverseReader(
+    source.backwards(),
+    (sample: VideoSample) => previewCopyOf(sample, width, height, quick),
+    budgetOf(),
+    Math.min(pictureBytesOf(width, height), rawBytesOf(source.width, source.height)),
+  );
+  /** How large the frame it stops at has to be, where that is larger than the ones it keeps. */
+  const sharp = (): Size | undefined => {
+    if (!plan || stillSize || !movingSize) return undefined;
+    const size = sharpCopyOf(layer, source, plan, plan);
+    return size.width > width ? size : undefined;
+  };
+  return new SharpenedReader<VideoSample, CopiedFrame>(reader, {
+    wanted() {
+      const size = sharp();
+      return size && `${size.width}x${size.height}`;
+    },
+    source: source.backwards(),
+    copy(sample) {
+      const size = sharp() ?? { width, height };
+      return previewCopyOf(sample, size.width, size.height);
+    },
+    ready: refresh,
+  });
 }
 
 /** What reads a clip that plays backwards, see `VideoReads`. */
@@ -426,24 +453,23 @@ function readerOf(
   if (!isTurned(layer)) return undefined;
   const still = standsStill(layer);
   // An export has the frames as the decoder gave them, a preview as large as they show.
-  const size = loop.exporting || still ? source : copySizeOf(layer, source);
+  const size =
+    loop.exporting || still || !plan ? source : keptCopyOf(layer, source, plan, sizesOf(plan));
   const { width, height } = size;
   return {
     key: still ? "still" : `back ${width}x${height}`,
     open: () =>
       new TurnedReader<VideoPictureFrame>(
         source,
-        () => {
-          const budget = budgetOf();
-          return loop.exporting
-            ? new ReverseReader(source.backwards(), rawCopyOf, budget, rawBytesOf(width, height))
-            : new ReverseReader(
+        () =>
+          loop.exporting
+            ? new ReverseReader(
                 source.backwards(),
-                (sample: VideoSample) => previewCopyOf(sample, width, height),
-                budget,
-                Math.min(pictureBytesOf(width, height), rawBytesOf(source.width, source.height)),
-              );
-        },
+                rawCopyOf,
+                budgetOf(),
+                rawBytesOf(width, height),
+              )
+            : previewReaderOf(layer, source, size),
         still,
       ),
   };
@@ -557,14 +583,43 @@ async function pictureOf(
   const ms = performance.now() - startedAt;
   frame.videos.push({ layer: layer.id, file: source.file, ms, standIn });
   if (read.cold) frame.cold.push(coldClipOf(layer, read.video));
-  return read.sample && videoPicture(read.sample, read.video.standsFor);
+  const quick = isQuick(source.file);
+  return read.sample && videoPicture(read.sample, { standsFor: read.video.standsFor, quick });
 }
+
+/**
+ * How far apart the key frames of a video are has to be known before the first of its frames is read
+ * backwards: how large those are kept goes by it, see `keptCopyOf`.
+ */
+async function measureKeyFrames(
+  layer: RenderLayer,
+  source: VideoFrames,
+  seconds: number,
+): Promise<void> {
+  if (source.longest > 0 || loop.exporting || !isTurned(layer) || standsStill(layer)) return;
+  // What is wrong with the file shows where the frame is read.
+  await source
+    .backwards()
+    .stretchBefore(fileTimeOf(layer, seconds))
+    .catch(() => {});
+}
+
+/**
+ * Whether being in time matters more for a video than how even it looks, see `VideoPictureOptions`:
+ * where the picture has fewer pixels than once it stands still, which is while it moves, and where
+ * decoding the video does not keep up while it plays, which only gets worse by halving its frames.
+ */
+const isQuick = (file: string): boolean =>
+  stillSize !== undefined || (playing && slowVideos.isSlow(file));
 
 /** What reading the frame of a video layer needs, see `videoLayerFrame`. */
 const videoParts: VideoLayerParts<VideoFile, VideoPictureFrame> = {
   fileOf: (id) => files.get(id),
   videoOf,
-  frameAt: (layer, id, video, seconds) => reads.frameAt(layer, id, video.source, seconds),
+  async frameAt(layer, id, video, seconds) {
+    await measureKeyFrames(layer, video.source, seconds);
+    return reads.frameAt(layer, id, video.source, seconds);
+  },
   readFailed(id, file, video, error) {
     // A stand-in that cannot be read, such as one that went away, gives way to the video.
     if (video.standsFor) readFailures.noVideo(id, file, true, error);
@@ -587,7 +642,9 @@ async function getReady(layer: RenderLayer, seconds: number): Promise<void> {
     return;
   }
   const video = await videoOf(source.file, file);
-  if (video) await reads.prepare(layer, source.file, video.source, seconds);
+  if (!video) return;
+  await measureKeyFrames(layer, video.source, seconds);
+  await reads.prepare(layer, source.file, video.source, seconds);
 }
 
 /** When each file was last needed, for letting go of the ones that have not been for longest. */
@@ -938,6 +995,7 @@ function paintAll(
   } finally {
     effects.end();
     shaders.end();
+    passing.end();
     textMs = textPainter.end();
     // For seeing how much is held, also from a test.
     document.documentElement.dataset["textBytes"] = String(textPainter.bytes);
@@ -1076,7 +1134,7 @@ async function paintStill(seconds: number): Promise<void> {
       const video = await videoOf(id, file);
       if (!video) return undefined;
       const read = await reads.frameAt(layer, id, video.source, seconds);
-      return read.frame && videoPicture(read.frame, video.standsFor);
+      return read.frame && videoPicture(read.frame, { standsFor: video.standsFor });
     },
     scene: async ({ id }) => {
       const held = await scenes.exactPicture(id);
@@ -1879,7 +1937,10 @@ function handle(data: ToCompositor): void {
     playing = true;
     watchHealth(data.rate === 1);
   } else if (data.type === "pause") {
+    const played = playing;
     playing = false;
+    // What stays there is not drawn quickly any more, see `isQuick`.
+    if (played && slowVideos.hasAny) void refresh();
     watchHealth(false);
   }
   if (sounds.handle(data)) return;
@@ -1954,6 +2015,7 @@ function handle(data: ToCompositor): void {
     plan = data.plan;
     full = data.full;
     stillSize = data.still;
+    movingSize = data.moving;
     settledPlan = data.settled ?? data.plan;
     health.spoil();
   } else if (data.type === "channels") {

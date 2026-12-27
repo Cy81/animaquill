@@ -46,7 +46,10 @@ const lowerThan = (now: number) => QUALITY_SCALES.find((scale) => scale < now * 
 export interface AutoHints {
   /** The share of the full resolution that there is room for on the screen: it never draws more. */
   readonly room?: number;
-  /** What held frames back was reading a video. Fewer pixels do not make that any faster. */
+  /**
+   * What held frames back was reading a video, and drawing alone kept up. Fewer pixels do not make
+   * that any faster. Where drawing is late as well they do: it leaves more time for reading.
+   */
   readonly decoding?: boolean;
 }
 
@@ -93,7 +96,8 @@ export class AutoQuality {
     else this.#short = 0;
     if (this.#short >= AUTO_RULES.downAfter) {
       this.#kept = [];
-      const lower = this.#lower(room);
+      // A try that failed goes back to what was fine before it. Otherwise to what clearly saves.
+      const lower = this.#sinceUp === undefined ? this.#lower(room) : this.#level + 1;
       if (lower === undefined) return false;
       if (this.#sinceUp !== undefined) {
         this.#upAfter = Math.min(this.#upAfter * 2, AUTO_RULES.upAfterAtMost);
@@ -210,8 +214,8 @@ export class PreviewQuality {
   }
 
   /** What a second of playing came to, which says what held frames back. */
-  notePlayed({ judged, slow }: PlayedSecond): void {
-    if (judged > 0) this.#decoding = slow[0]?.kind === "decode";
+  notePlayed({ judged, slow, drawsLate }: PlayedSecond): void {
+    if (judged > 0) this.#decoding = slow[0]?.kind === "decode" && !drawsLate;
   }
 
   subscribe = this.#emitter.subscribe;

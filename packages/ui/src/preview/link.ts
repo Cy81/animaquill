@@ -296,12 +296,14 @@ export class PreviewLink {
   /** Which clips were last asked to say where their objects are. */
   #handlesFor: readonly string[] = [];
   readonly #elements: ElementBoxes | undefined;
-  /** What the last plan was drawn at. */
-  #drawn: Size | undefined;
+  /** What the last plan was drawn at, and what it is while it moves. */
+  #sizes: { readonly drawn: Size; readonly moving: Size } | undefined;
   /** The frame of the compositor, once somebody measured it. */
   #viewport: Viewport | undefined;
   /** Whether its frame takes any room on the page. */
   #hasRoom = true;
+  /** Whether it shows what a drag holds, and not where the playhead is, see `#sendTime`. */
+  #isHeld = false;
   /** What the pixels go by: while somebody drags the edge, the browser stretches the picture. */
   readonly #settled = new Settled<Viewport>(
     () => this.#sendPlan(),
@@ -312,6 +314,8 @@ export class PreviewLink {
     // The first plan goes by it anyway, and has to come behind where the playhead is.
     if (this.#plan) this.#sendPlan();
   });
+  /** The values that a drag had last, for telling whether it goes on. */
+  #dragged: PreviewedValues | undefined;
   /** Where the compositor was last told to put the picture. */
   #placed: string | undefined;
   #ready = false;
@@ -388,8 +392,8 @@ export class PreviewLink {
     );
     const stopProcess = status.process.onHang(() => this.#watch.othersHang());
     this.#painted = frameRate.attach();
-    this.#noteSeen();
-    document.addEventListener("visibilitychange", this.#noteSeen);
+    this.#noteMoves();
+    document.addEventListener("visibilitychange", this.#noteMoves);
     this.#quality = quality;
     status.noteComing();
     this.#line.listen();
@@ -427,7 +431,7 @@ export class PreviewLink {
       this.#watch.dispose();
       this.#motion.dispose();
       this.#settled.dispose();
-      document.removeEventListener("visibilitychange", this.#noteSeen);
+      document.removeEventListener("visibilitychange", this.#noteMoves);
       this.#painted.dispose();
       stopQuality();
       quality.noteSize(undefined);
@@ -478,7 +482,7 @@ export class PreviewLink {
       this.#ready = true;
       this.#plan = undefined;
       this.#planned = undefined;
-      this.#drawn = undefined;
+      this.#sizes = undefined;
       this.#placed = undefined;
       this.#lastSeconds = undefined;
       this.#playingSince = undefined;
@@ -610,7 +614,7 @@ export class PreviewLink {
    */
   setViewport(width: number, height: number, ratio = 1): void {
     this.#hasRoom = width > 0 && height > 0;
-    this.#noteSeen();
+    this.#noteMoves();
     if (!this.#hasRoom) return;
     this.#viewport = { width, height, ratio };
     const { size } = this.#quality.getSnapshot();
@@ -622,9 +626,10 @@ export class PreviewLink {
     this.#settled.note(this.#viewport);
   }
 
-  /** Nothing is drawn of what nobody sees, and that is not for lack of time. */
-  #noteSeen = (): void => {
-    this.#painted.seen(this.#hasRoom && document.visibilityState === "visible");
+  /** Nothing new is drawn of what nobody sees or a drag holds, and that is not for lack of time. */
+  #noteMoves = (): void => {
+    const isSeen = this.#hasRoom && document.visibilityState === "visible";
+    this.#painted.moves(isSeen && !this.#isHeld);
   };
 
   /** Where the picture goes, for the compositor to put it there: see `placePicture`. */
@@ -708,14 +713,16 @@ export class PreviewLink {
     const plan = built && inColor(built, shownColor);
     if (!plan) return;
     const full = { width: plan.width, height: plan.height };
-    const { drawn, still, sizes } = this.#sizesOf(full);
-    if (this.#plan && samePlan(plan, this.#plan) && this.#drawn && isSameSize(drawn, this.#drawn)) {
+    const { drawn, still, moving, sizes } = this.#sizesOf(full);
+    const known = this.#sizes;
+    const isAsLarge = known && isSameSize(drawn, known.drawn) && isSameSize(moving, known.moving);
+    if (this.#plan && samePlan(plan, this.#plan) && isAsLarge) {
       // The room for it can be another all the same.
       this.#quality.noteSize(sizes);
       return;
     }
     this.#plan = plan;
-    this.#drawn = drawn;
+    this.#sizes = { drawn, moving };
     this.#layers = new Map(plan.layers.map((layer) => [layer.id, layer]));
     const shows = shownBy(plan);
     this.#scenes = plan.layers.flatMap((layer) => {
@@ -739,17 +746,19 @@ export class PreviewLink {
       ...(shown !== plan && { settled: scaled }),
       full,
       ...(!isSameSize(still, drawn) && { still }),
+      ...(!isSameSize(moving, drawn) && { moving }),
     });
     this.#quality.noteSize(sizes);
   };
 
-  /** How many pixels a picture gets now and once it stands still, and what others need of that. */
+  /** How many pixels a picture gets now, still and moving, and what others need of that. */
   #sizesOf(full: Size) {
     const at = this.#settled.value;
     const screen = at && pixelsOn(placePicture(at, { full, ratio: at.ratio }), at.ratio);
     const known = { full, quality: this.#quality.getSnapshot().scale, screen };
-    const drawn = drawSize({ ...known, moving: this.#motion.moving });
     const still = drawSize({ ...known, moving: false });
+    const moving = drawSize({ ...known, moving: true });
+    const drawn = this.#motion.moving ? moving : still;
     const sizes: PictureSizes = {
       shown: drawn,
       full,
@@ -757,7 +766,7 @@ export class PreviewLink {
       // Where the picture is goes by the frame as it is now, see `setViewport`.
       ...(this.#viewport && { ratio: this.#viewport.ratio }),
     };
-    return { drawn, still, sizes };
+    return { drawn, still, moving, sizes };
   }
 
   /** Only what changed crosses over, because this happens with every move of a drag. */
@@ -766,6 +775,11 @@ export class PreviewLink {
     // What ends a preview can be the project taking over its values. That comes first, whoever gets
     // to hear about it first, or the old values would show for a moment.
     if (this.#planned !== this.#store.getState()) this.#sendPlan();
+    const dragged = this.#properties.getPreviewed();
+    if (dragged !== this.#dragged) {
+      this.#dragged = dragged;
+      if (dragged.size > 0) this.#motion.moved();
+    }
     const typed = this.#typing?.getTyped() ?? NOTHING_TYPED;
     const previewed = withTypedValues(this.#properties.getPreviewed(), typed);
     if (!this.#plan || (previewed === this.#shown && typed === this.#typed)) return;
@@ -837,6 +851,10 @@ export class PreviewLink {
       this.#timeline.triedState !== this.#sped;
     if (other || !sameHeld(held, this.#held)) this.#sendPlan();
     const shown = held ?? tried;
+    if (this.#isHeld !== (shown !== undefined)) {
+      this.#isHeld = !this.#isHeld;
+      this.#noteMoves();
+    }
     // Moving the playhead while playing starts playing over from there.
     const { playing: moving, rate } = this.#timeline.getSnapshot();
     // Before the time, so that the first picture that moves is drawn as one.

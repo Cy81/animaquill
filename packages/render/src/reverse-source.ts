@@ -13,8 +13,15 @@ const MOST_ROUNDING = 0.0005;
 /** Only when frames start and which ones are key frames: nothing of the pictures gets read. */
 const TIMES_ONLY = { metadataOnly: true };
 
-/** A video of a file that starts at `start` on its own clock, to read backwards, see `startOf`. */
-export function reverseSourceOf(track: InputVideoTrack, start: number): ReverseSource<VideoSample> {
+/**
+ * A video of a file that starts at `start` on its own clock, to read backwards, see `startOf`.
+ * `found` hears how many frames each stretch has that it comes by.
+ */
+export function reverseSourceOf(
+  track: InputVideoTrack,
+  start: number,
+  found?: (frames: number) => void,
+): ReverseSource<VideoSample> {
   const packets = new EncodedPacketSink(track);
   const sink = new FramesFromStart(track, start);
   const stretches = new Map<number, Stretch>();
@@ -51,6 +58,7 @@ export function reverseSourceOf(track: InputVideoTrack, start: number): ReverseS
       times.sort((a, b) => a - b);
       const stretch = times.map((time) => time - start);
       stretches.set(key.timestamp, stretch);
+      found?.(stretch.length);
       for (const old of stretches.keys()) {
         if (stretches.size <= KEEP_STRETCHES) break;
         stretches.delete(old);

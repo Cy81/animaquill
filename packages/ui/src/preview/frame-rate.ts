@@ -12,9 +12,9 @@ const LEAST_SPAN_MS = 250;
 export interface FrameRateReading {
   /** Frames of new places on the timeline that reached the canvas, per second. */
   readonly painted: number;
-  /** What the project asks for. */
+  /** What there is to show: the frame rate of the project, and less in slow motion, see `newPlaces`. */
   readonly fps: number;
-  /** Frames the project has in that time that never showed. */
+  /** Frames there were to show in that time that never did. */
   readonly dropped: number;
   /** Whether people would see it. */
   readonly short: boolean;
@@ -26,6 +26,14 @@ export type FrameRateSnapshot =
   | { readonly state: "paused" }
   /** Without a reading for the first moment of playing. */
   | { readonly state: "playing"; readonly reading: FrameRateReading | undefined };
+
+/**
+ * How many new frames of the timeline a second of playing gets to. Slower than normal the playhead
+ * stays on each for longer, so that fewer are missing nothing, and fewer pixels would not bring any
+ * more of them. Rounded down, because of seven and a half a second gets to be seven every other time.
+ */
+const newPlaces = (fps: number, rate: number): number =>
+  Math.abs(rate) < 1 ? Math.floor(fps * Math.abs(rate)) : fps;
 
 /**
  * When frames reached the canvas, by the clock of the editor. The compositor says how long ago, so
@@ -68,6 +76,8 @@ export interface PlaybackSource {
   subscribe(listener: () => void): () => void;
   getSnapshot(): {
     readonly playing: boolean;
+    /** Timeline seconds per second, negative backwards. */
+    readonly rate: number;
     readonly model: { readonly rate: { readonly fps: number } } | undefined;
   };
 }
@@ -76,10 +86,11 @@ export interface PlaybackSource {
 export interface FrameRateFeed {
   painted(ago: readonly number[]): void;
   /**
-   * Whether anybody can see it. Browsers draw nothing of what nobody sees, which says nothing about
-   * how it keeps up. Seen again, it is as if playing just started.
+   * Whether people see it move. Browsers draw nothing of what nobody sees, and a picture that a drag
+   * holds has nothing new to draw, which says nothing about how it keeps up. After that it is as if
+   * playing just started.
    */
-  seen(on: boolean): void;
+  moves(on: boolean): void;
   dispose(): void;
 }
 
@@ -100,8 +111,9 @@ export class PreviewFrameRate {
   readonly #playback: PlaybackSource;
   readonly #now: () => number;
   /** The newest preview is the one being counted. */
-  #feeds: { readonly window: PaintWindow; isSeen: boolean }[] = [];
+  #feeds: { readonly window: PaintWindow; moves: boolean }[] = [];
   #since: number | undefined;
+  #rate = 1;
   #timer: ReturnType<typeof setInterval> | undefined;
   #snapshot: FrameRateSnapshot = { state: "none" };
   readonly #readers = new Set<(reading: FrameRateReading | undefined) => void>();
@@ -126,13 +138,13 @@ export class PreviewFrameRate {
 
   /** A preview that came up. What it says counts until it goes. */
   attach(): FrameRateFeed {
-    const feed = { window: new PaintWindow(), isSeen: true };
+    const feed = { window: new PaintWindow(), moves: true };
     this.#feeds.push(feed);
     this.#follow();
     return {
       painted: (ago) => feed.window.add(this.#now(), ago),
-      seen: (on) => {
-        feed.isSeen = on;
+      moves: (on) => {
+        feed.moves = on;
         this.#follow();
       },
       dispose: () => {
@@ -144,11 +156,16 @@ export class PreviewFrameRate {
 
   #follow = (): void => {
     const feed = this.#feeds.at(-1);
-    const { playing } = this.#playback.getSnapshot();
-    if (!feed || !playing || !feed.isSeen) {
+    const { playing, rate } = this.#playback.getSnapshot();
+    const counts = feed?.moves === true && playing;
+    // A second at two speeds says nothing about either.
+    if (!counts || rate !== this.#rate) {
       this.#since = undefined;
       clearInterval(this.#timer);
       this.#timer = undefined;
+    }
+    this.#rate = rate;
+    if (!counts) {
       if (!feed) this.#set({ state: "none" });
       else this.#set(playing ? { state: "playing", reading: undefined } : { state: "paused" });
       return;
@@ -164,7 +181,7 @@ export class PreviewFrameRate {
     const feed = this.#feeds.at(-1);
     const fps = this.#playback.getSnapshot().model?.rate.fps;
     if (!feed || this.#since === undefined || fps === undefined) return;
-    const reading = feed.window.read(this.#now(), this.#since, fps);
+    const reading = feed.window.read(this.#now(), this.#since, newPlaces(fps, this.#rate));
     const current = this.#snapshot;
     if (current.state !== "playing" || !sameReading(current.reading, reading))
       this.#set({ state: "playing", reading });

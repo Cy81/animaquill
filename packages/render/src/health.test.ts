@@ -159,6 +159,15 @@ describe("how the preview keeps up while it plays", () => {
     expect(said[2]?.slow).toMatchObject([{ kind: "decode", layer: "sky", standIn: false }]);
   });
 
+  it("says when drawing alone would be late as well, whatever took longer", () => {
+    const { health, said, play } = player();
+    health.startOver();
+    play(0, 60, { drew: () => ({ ms: 400, decodeMs: 390 }) });
+    play(61, 90, { drew: (frame) => ({ ms: 400, decodeMs: frame % 2 === 0 ? 390 : 300 }) });
+    health.stop();
+    expect(said.map(({ drawsLate }) => drawsLate)).toEqual([undefined, undefined, true]);
+  });
+
   it("names the clip that took most of the drawing, or none when it was no single one", () => {
     const { health, said, play } = player();
     health.startOver();

@@ -72,12 +72,14 @@ describe("the meter in the status bar", () => {
   let now = 0;
   const emitter = new Emitter();
   let playing = false;
+  let rate = 1;
   const playback = {
     subscribe: emitter.subscribe,
-    getSnapshot: () => ({ playing, model: { rate: { fps: 30 } } }),
+    getSnapshot: () => ({ playing, rate, model: { rate: { fps: 30 } } }),
   };
-  const play = (on: boolean) => {
+  const play = (on: boolean, speed = 1) => {
     playing = on;
+    rate = speed;
     emitter.emit();
   };
   /** Time goes on, with the compositor drawing this many frames a second. */
@@ -93,6 +95,7 @@ describe("the meter in the status bar", () => {
     vi.useFakeTimers();
     now = 0;
     playing = false;
+    rate = 1;
   });
 
   afterEach(() => {
@@ -187,32 +190,60 @@ describe("the meter in the status bar", () => {
     play(true);
     run(feed, 2000, 28);
     read.mockClear();
-    feed.seen(false);
+    feed.moves(false);
     // Not zero frames a second, which would be news.
     expect(meter.getSnapshot()).toEqual({ state: "playing", reading: undefined });
     now += 60_000;
     vi.advanceTimersByTime(60_000);
     expect(read).not.toHaveBeenCalled();
     expect(meter.getSnapshot()).toEqual({ state: "playing", reading: undefined });
-    feed.seen(true);
-    feed.seen(true);
+    feed.moves(true);
+    feed.moves(true);
     expect(read.mock.calls).toEqual([[undefined]]);
     run(feed, 1000, 28);
     // Of the time it was seen, and nothing of the minute before.
     expect(read.mock.calls.slice(1).map(([reading]) => reading?.painted)).toEqual([28]);
   });
 
+  it("asks in slow motion only for the frames that come by then, and starts anew at each speed", () => {
+    const meter = new PreviewFrameRate(playback, () => now);
+    const feed = meter.attach();
+    const read = vi.fn();
+    meter.onReading(read);
+    play(true, 0.25);
+    run(feed, 1000, 8);
+    expect(meter.getSnapshot()).toMatchObject({
+      reading: { painted: 8, fps: 7, dropped: 0, short: false },
+    });
+    play(true, -0.5);
+    run(feed, 1000, 8);
+    // That is half of what there was to show.
+    expect(meter.getSnapshot()).toMatchObject({
+      reading: { painted: 8, fps: 15, dropped: 7, short: true },
+    });
+    play(true, 2);
+    run(feed, 1000, 28);
+    expect(read.mock.calls.map(([reading]) => reading?.fps)).toEqual([
+      undefined,
+      7,
+      undefined,
+      15,
+      undefined,
+      30,
+    ]);
+  });
+
   it("starts playing without anybody to see it, and counts once somebody does", () => {
     const meter = new PreviewFrameRate(playback, () => now);
     const feed = meter.attach();
-    feed.seen(false);
+    feed.moves(false);
     const read = vi.fn();
     meter.onReading(read);
     play(true);
     now += 5000;
     vi.advanceTimersByTime(5000);
     expect(read).not.toHaveBeenCalled();
-    feed.seen(true);
+    feed.moves(true);
     expect(read.mock.calls).toEqual([[undefined]]);
   });
 });

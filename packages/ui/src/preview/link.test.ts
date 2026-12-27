@@ -461,19 +461,60 @@ describe("the quality of the preview", () => {
     // The picture is 800 wide there, and two pixels of the screen go into each.
     expect(widths()).toEqual([1600]);
     expect(quality.getSnapshot().size).toMatchObject({ room: 1600 / 1920, ratio: 2 });
+    expect(ofType("plan")[0]).not.toHaveProperty("moving");
     quality.choose("half");
-    expect(widths()).toEqual([1600]);
+    // It looks the same. How large it will be tells what to have ready for playing.
+    expect(widths()).toEqual([1600, 1600]);
+    expect(ofType("plan").at(-1)).toMatchObject({ moving: { width: 960, height: 540 } });
     clock.playing = true;
     tick(0);
-    expect(widths()).toEqual([1600, 960]);
-    expect(ofType("plan").at(-1)?.still).toEqual({ width: 1600, height: 900 });
+    expect(widths()).toEqual([1600, 1600, 960]);
+    expect(ofType("plan").at(-1)).toMatchObject({ still: { width: 1600, height: 900 } });
+    expect(ofType("plan").at(-1)).not.toHaveProperty("moving");
     clock.playing = false;
     tick(10);
     vi.advanceTimersByTime(149);
-    expect(widths()).toEqual([1600, 960]);
+    expect(widths()).toEqual([1600, 1600, 960]);
     vi.advanceTimersByTime(1);
-    expect(widths()).toEqual([1600, 960, 1600]);
-    expect(ofType("plan").at(-1)?.still).toBeUndefined();
+    expect(widths()).toEqual([1600, 1600, 960, 1600]);
+    expect(ofType("plan").at(-1)).toMatchObject({ moving: { width: 960, height: 540 } });
+    expect(ofType("plan").at(-1)).not.toHaveProperty("still");
+  });
+
+  it("draws a drag of a handle or a slider as it plays, and is sharp once it stays or lets go", () => {
+    vi.useFakeTimers();
+    const { hello, link, quality, preview, ofType } = setup();
+    const last = () => ofType("plan").at(-1)?.plan;
+    link.setViewport(1600, 900);
+    hello();
+    const drag = (value: number) => {
+      vi.advanceTimersByTime(20);
+      preview(showing({ "transform.x": value }));
+    };
+    // With all pixels it is the same picture either way.
+    drag(1);
+    drag(2);
+    expect(ofType("plan")).toHaveLength(1);
+    preview(new Map());
+    vi.advanceTimersByTime(200);
+    quality.choose("quarter");
+    // One new value is no drag yet.
+    drag(3);
+    expect(last()?.width).toBe(1600);
+    drag(4);
+    expect(last()?.width).toBe(480);
+    expect(last()?.layers[0]?.channels["transform.x"]).toMatchObject({ value: 4 });
+    drag(5);
+    expect(ofType("channels").at(-1)?.channels).toMatchObject({ "transform.x": { value: 5 } });
+    vi.advanceTimersByTime(150);
+    expect(last()?.width).toBe(1600);
+    drag(6);
+    drag(7);
+    expect(last()?.width).toBe(480);
+    preview(new Map());
+    expect(last()?.width).toBe(480);
+    vi.advanceTimersByTime(150);
+    expect(last()?.width).toBe(1600);
   });
 
   it("stays as sharp as it was while nobody can see it, without any room or in a hidden page", () => {
@@ -512,6 +553,42 @@ describe("the quality of the preview", () => {
     // Seen and slow, it goes down as ever.
     seconds(6, 5);
     expect(quality.getSnapshot().scale).toBeLessThan(1);
+  });
+
+  it("stays as sharp as it was in slow motion, and under a drag that holds the picture", () => {
+    vi.useFakeTimers();
+    const { hello, link, quality, fromCompositor, clock, tick, play, frameRate } = setup();
+    const seconds = (count: number, frames: number) => {
+      for (let second = 0; second < count; second += 1) {
+        vi.advanceTimersByTime(1000);
+        if (frames === 0) continue;
+        const ago = Array.from({ length: frames }, (_, index) => (index * 1000) / frames);
+        fromCompositor({ type: "painted", ago });
+      }
+    };
+    link.setViewport(1920, 1080);
+    hello();
+    clock.playing = true;
+    clock.rate = 0.25;
+    play();
+    tick(0);
+    seconds(20, 8);
+    expect(quality.getSnapshot().scale).toBe(1);
+    clock.rate = 1;
+    play();
+    tick(1);
+    seconds(4, 30);
+    // A clip that a drag holds shows where it is held, while the playhead goes on.
+    clock.held = { clips: new Map(), seconds: 1, key: "drag" } as unknown as typeof clock.held;
+    tick(2);
+    seconds(20, 0);
+    expect(quality.getSnapshot().scale).toBe(1);
+    expect(frameRate.getSnapshot()).toEqual({ state: "playing", reading: undefined });
+    clock.held = undefined;
+    tick(3);
+    seconds(4, 30);
+    expect(frameRate.getSnapshot()).toMatchObject({ reading: { painted: 30 } });
+    expect(quality.getSnapshot().scale).toBe(1);
   });
 
   it("draws as while it plays from the first plan on, in a compositor that comes in the middle", () => {

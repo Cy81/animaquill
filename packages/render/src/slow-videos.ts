@@ -69,6 +69,16 @@ export class SlowVideos {
     this.#lastAt = undefined;
   }
 
+  /** Whether there was one so far. */
+  get hasAny(): boolean {
+    return this.#said.size > 0;
+  }
+
+  /** Whether a video turned out to decode too slowly, at any time so far. */
+  isSlow(file: string): boolean {
+    return this.#said.has(file);
+  }
+
   /**
    * Takes in a frame that was asked for while playing, also one without videos, and says
    * which videos turned out to decode too slowly with it.

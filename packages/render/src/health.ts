@@ -58,6 +58,11 @@ export interface PlayedSecond {
   readonly drawn: number;
   /** What held frames back, slowest first. */
   readonly slow: readonly SlowLayer[];
+  /**
+   * Drawing alone took longer than a frame of the project lasts, whatever else held it back. Without
+   * a graphics card it also takes from the time there is for decoding.
+   */
+  readonly drawsLate?: true;
   readonly scenes: readonly ScenePace[];
 }
 
@@ -143,6 +148,8 @@ interface Cell {
   spoiled: boolean;
   /** Frames of the screen this page got meanwhile. */
   screens: number;
+  /** How much longer than a frame lasts drawing took, all in all: less than nothing where it did not. */
+  drawOverMs: number;
   readonly blame: Map<string, SlowLayer>;
   readonly scenes: Map<string, Pace>;
 }
@@ -165,6 +172,7 @@ const cellAt = (seconds: number): Cell => ({
   drawn: 0,
   spoiled: false,
   screens: 0,
+  drawOverMs: 0,
   blame: new Map(),
   scenes: new Map(),
 });
@@ -184,6 +192,7 @@ function resultOf(cell: Cell): PlayedSecond {
     asked: cell.asked,
     drawn: Math.min(cell.drawn, cell.asked),
     slow: blamed.filter(({ ms }) => ms >= least).slice(0, HEALTH_RULES.most),
+    ...(cell.drawOverMs > 0 && { drawsLate: true }),
     // Without a frame of the screen a scene draws nothing, and that is not up to it.
     scenes:
       cell.screens === 0
@@ -326,7 +335,10 @@ export class PlaybackHealth {
   /** A frame asked for while playing is done. */
   drew(frame: DrawnFrame): void {
     const cells = this.#cell ? [...this.#over, this.#cell] : this.#over;
-    if (frame.ms >= frame.frameMs) for (const cell of cells) this.#blame(cell, frame);
+    for (const cell of cells) {
+      cell.drawOverMs += frame.ms - frame.decodeMs - frame.frameMs;
+      if (frame.ms >= frame.frameMs) this.#blame(cell, frame);
+    }
     if (frame.newPlace && this.#cell && this.#cell.asked > 0) this.#cell.drawn += 1;
     this.settle();
   }

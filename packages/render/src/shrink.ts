@@ -59,17 +59,16 @@ function halve(from: Drawable, sheet: Sheet): void {
   from.draw(sheet, 0, 0, from.width, from.height, 0, 0, width, height);
 }
 
-/** Sizes of sheets that are kept: enough for two videos of 4K in a small preview. */
-const MOST_SHEETS = 8;
-
 /**
  * Halves pictures that are there for one frame, such as those of a video: every time anew, on sheets
- * that are used again.
+ * that are used again. What a frame of the picture took stays for the next one and the one after,
+ * however much that is: to make a sheet takes longer than to draw on it.
  */
 export class PassingHalves {
   readonly #make: MakeSheet;
-  /** By their size. The ones used last come last. */
-  readonly #sheets = new Map<string, Sheet>();
+  /** By their size, with the frame each was last used for. */
+  readonly #sheets = new Map<string, { readonly sheet: Sheet; usedFor: number }>();
+  #frame = 0;
 
   constructor(make: MakeSheet = makeSheet) {
     this.#make = make;
@@ -86,14 +85,25 @@ export class PassingHalves {
     return made;
   }
 
+  /** How many sheets there are. */
+  get held(): number {
+    return this.#sheets.size;
+  }
+
+  /** A frame of the picture is done. */
+  end(): void {
+    for (const [key, { usedFor }] of this.#sheets) {
+      if (usedFor < this.#frame - 1) this.#sheets.delete(key);
+    }
+    this.#frame += 1;
+  }
+
   #sheet(width: number, height: number): Sheet {
     const key = `${width}x${height}`;
-    const sheet = this.#sheets.get(key) ?? this.#make(width, height);
-    this.#sheets.delete(key);
-    this.#sheets.set(key, sheet);
-    const [oldest] = this.#sheets.keys();
-    if (this.#sheets.size > MOST_SHEETS && oldest !== undefined) this.#sheets.delete(oldest);
-    return sheet;
+    const known = this.#sheets.get(key) ?? { sheet: this.#make(width, height), usedFor: 0 };
+    known.usedFor = this.#frame;
+    this.#sheets.set(key, known);
+    return known.sheet;
   }
 }
 

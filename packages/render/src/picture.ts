@@ -33,6 +33,16 @@ export interface VideoSampleLike {
   toCanvasImageSource(): CanvasImageSource;
 }
 
+export interface VideoPictureOptions {
+  readonly standsFor?: VideoSampleLike["standsFor"];
+  /**
+   * Drawn small in one go, without halving it first: for a picture that moves with fewer pixels than
+   * the screen has. Halving a frame of 4K takes longer than drawing it, for every frame anew.
+   */
+  readonly quick?: boolean;
+  readonly halves?: PassingHalves;
+}
+
 /**
  * A frame of a video, as large as the video it is of shows. Of a smaller copy that stands in for a
  * video, `standsFor` is how large that one shows: the frame is drawn that large, so that where things
@@ -45,8 +55,7 @@ export interface VideoSampleLike {
  */
 export function videoPicture(
   sample: VideoSampleLike,
-  standsFor: VideoSampleLike["standsFor"] = sample.standsFor,
-  halves: PassingHalves = passing,
+  { standsFor = sample.standsFor, quick = false, halves = passing }: VideoPictureOptions = {},
 ): Picture {
   const width = standsFor?.width ?? sample.displayWidth;
   const height = standsFor?.height ?? sample.displayHeight;
@@ -64,7 +73,8 @@ export function videoPicture(
     height,
     draw(target, x, y, partWidth, partHeight) {
       const part = { x, y, width: partWidth, height: partHeight };
-      drawPart(target, frame, (halvings) => halves.of(frame, halvings), part, unit);
+      const halvesOf = (halvings: number) => (quick ? frame : halves.of(frame, halvings));
+      drawPart(target, frame, halvesOf, part, unit);
     },
     close() {},
   };

@@ -2,7 +2,12 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ProjectStore } from "@animaquill/core";
-import { createProject, writeProject, type SceneManifest } from "@animaquill/schema";
+import {
+  createProject,
+  writeProject,
+  type NewProject,
+  type SceneManifest,
+} from "@animaquill/schema";
 import type { Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
 import { BITS } from "./proxy-support.ts";
@@ -11,6 +16,7 @@ import { chooseFolder, compositor, expect, openAnyway, tab } from "./scene-suppo
 /** Projects with clips at a speed, and what the file of an export has in each of its frames. */
 
 export const SHAPE = { width: 640, height: 360, fps: 30 };
+/** What a project is made in unless it says so. */
 const FORMAT = { id: "small", name: "小屏", width: 640, height: 360, fps: "30" };
 const PATH = "timelines/main/timeline.json";
 
@@ -20,6 +26,7 @@ export interface Made {
   readonly assets?: Record<string, object>;
   readonly files?: Readonly<Record<string, Buffer>>;
   readonly scene?: string;
+  readonly format?: NewProject["format"];
   /** How long the timeline is, where that is not the longest clip. */
   readonly seconds?: number;
   /** All clips go at this speed then. */
@@ -35,6 +42,7 @@ export function folderOf({
   assets,
   files = {},
   scene,
+  format = FORMAT,
   seconds,
   speed = 1,
   commands = [],
@@ -49,7 +57,7 @@ export function folderOf({
     ],
   };
   const written = writeProject({
-    ...createProject({ name: "变速", format: FORMAT }),
+    ...createProject({ name: "变速", format }),
     ...(scene !== undefined && { scenes: new Map([["a", manifest]]) }),
   });
   if (scene !== undefined) written.set("scenes/a/index.html", scene);

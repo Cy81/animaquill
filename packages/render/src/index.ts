@@ -343,6 +343,8 @@ export type ToCompositor =
        * for going back and forth goes by this, or starting to play would have it all made again.
        */
       readonly still?: Pick<RenderPlan, "width" | "height">;
+      /** And how large while it moves, where that is not as large as `plan`: it stands still then. */
+      readonly moving?: Pick<RenderPlan, "width" | "height">;
     }
   /**
    * Where the picture goes in the frame of the compositor, in CSS pixels, however many pixels it is

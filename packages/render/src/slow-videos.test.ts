@@ -32,6 +32,9 @@ describe("videos that decode too slowly to keep up", () => {
         : { gap: FRAME_MS, behindMs: 0, videos: [read("4k", 10), read("hd", 5)] },
     );
     expect(said).toEqual(["4k"]);
+    slow.startOver();
+    expect([slow.isSlow("4k"), slow.isSlow("hd"), slow.hasAny]).toEqual([true, false, true]);
+    expect(new SlowVideos().hasAny).toBe(false);
   });
 
   it("are said also when so few frames come that they could not be counted", () => {

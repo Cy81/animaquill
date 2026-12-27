@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { encodeIn, hashOf } from "./proxy-support.ts";
 import { canCapture, compositor, expect, goTo, test } from "./scene-support.ts";
+import { content, previewAtFullSize } from "./support.ts";
 import {
   BARS,
   MOVING,
@@ -144,6 +145,68 @@ test("a large video of a fixed size is as large backwards, in the preview and in
   const frames = await brightness(page, await exported(page), CROSS);
   const lit = litIn(frames[15] ?? []);
   expect(isThere(lit), String(lit)).toBe(true);
+});
+
+test("far apart key frames are decoded once at a low quality, and the one it stops at is sharp", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await page.context().addInitScript(() => {
+    const counted = Object.assign(window, { decoded: 0 });
+    const { decode } = VideoDecoder.prototype;
+    VideoDecoder.prototype.decode = function (chunk) {
+      counted.decoded += 1;
+      return decode.call(this, chunk);
+    };
+  });
+  const shape = { width: 1920, height: 1080, fps: 30 };
+  // As large as they are in the file, the frames of all 4 seconds take more room than there is.
+  const bytes = await encodeIn(page, shape, 120, { codec: "avc1.640028", keyEvery: 120 });
+  const made = { ...film(bytes, "4", shape), clips: [clip("film", "0", "4")] };
+  const large = { id: "large", name: "大屏", width: 1920, height: 1080, fps: "30" };
+  await open(page, folderOf({ ...made, format: large, commands: [reverse("film")] }));
+  await previewAtFullSize(page);
+  const preview = content(page, "preview");
+  await preview.getByRole("button", { name: "预览画质" }).click();
+  await page.getByRole("radio", { name: /^1\/4/u }).click();
+  await page.keyboard.press("Escape");
+  const picture = await compositor(page);
+  const decoded = () => picture.evaluate(() => (window as unknown as { decoded: number }).decoded);
+  const settled = async () => {
+    for (let before = -1; ;) {
+      const now = await decoded();
+      if (now === before) return now;
+      before = now;
+      await page.waitForTimeout(1000);
+    }
+  };
+  /** How many pixels in a row are neither black nor white, at the edge of a bar where it is most. */
+  const softest = () =>
+    picture.evaluate(() => {
+      const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+      const copy = new OffscreenCanvas(canvas.width, 1);
+      const context = copy.getContext("2d") as OffscreenCanvasRenderingContext2D;
+      context.drawImage(canvas, 0, -Math.floor(canvas.height / 2));
+      const { data } = context.getImageData(0, 0, canvas.width, 1);
+      let [most, inARow] = [0, 0];
+      for (let at = 0; at < data.length; at += 4) {
+        const level = data[at] ?? 0;
+        inARow = level > 30 && level < 225 ? inARow + 1 : 0;
+        most = Math.max(most, inARow);
+      }
+      return { width: canvas.width, most };
+    });
+  await expect.poll(softest).toMatchObject({ width: 1920 });
+  const before = await settled();
+  expect(before).toBeGreaterThan(0);
+  await preview.getByRole("button", { name: "播放", exact: true }).click();
+  await expect.poll(async () => (await softest()).width).toBe(480);
+  await page.waitForTimeout(2000);
+  const after = await decoded();
+  await preview.getByRole("button", { name: "暂停", exact: true }).click();
+  expect(after - before).toBe(0);
+  await expect.poll(async () => (await softest()).width).toBe(1920);
+  await expect.poll(async () => (await softest()).most).toBeLessThanOrEqual(2);
 });
 
 test("a picture that moves shows each frame for as long backwards", async ({ page }) => {

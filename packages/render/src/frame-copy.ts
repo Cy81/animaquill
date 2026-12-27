@@ -70,15 +70,21 @@ export function previewSizeOf(
 /**
  * Copies a frame as a picture of this size, turned the way it shows, for the preview. It goes on
  * saying how large the frame was: a clip of a fixed size is as large as that, not as its copy.
+ * `quick` as for `videoPicture`.
  */
-export function pictureCopyOf(sample: VideoSample, width: number, height: number): CopiedFrame {
+export function pictureCopyOf(
+  sample: VideoSample,
+  width: number,
+  height: number,
+  quick = false,
+): CopiedFrame {
   // A canvas has pixels of its own. An `ImageBitmap` made of the frame itself may only point to it.
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext("2d");
   if (!context) throw new Error("No 2D context");
   const whole = { width: sample.displayWidth, height: sample.displayHeight };
   const halvings = halvingsOf(Math.max(width / whole.width, height / whole.height), whole);
-  if (halvings === 0) sample.draw(context, 0, 0, width, height);
+  if (quick || halvings === 0) sample.draw(context, 0, 0, width, height);
   else {
     const frame = passing.of(
       { ...whole, draw: (target, ...where) => sample.draw(target, ...where) },
@@ -112,9 +118,10 @@ export function previewCopyOf(
   sample: VideoSample,
   width: number,
   height: number,
+  quick = false,
 ): CopiedFrame | Promise<CopiedFrame> {
   const isInMemory = sample.format?.startsWith("I4");
   return isInMemory && sample.allocationSize() <= pictureBytesOf(width, height)
     ? rawCopyOf(sample)
-    : pictureCopyOf(sample, width, height);
+    : pictureCopyOf(sample, width, height, quick);
 }

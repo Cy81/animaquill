@@ -122,6 +122,34 @@ describe("drawing a picture small", () => {
     ]);
   });
 
+  it("makes no sheet anew for the next frame, however many sizes one takes", () => {
+    let made = 0;
+    const halves = new PassingHalves((width, height) => {
+      made += 1;
+      return studio().make(width, height);
+    });
+    const { photo } = studio();
+    const frame = (sizes: number) => {
+      for (let size = 0; size < sizes; size += 1) {
+        halves.of(photo("video", { width: 1000 + 10 * size, height: 600 }), 2);
+      }
+      halves.end();
+    };
+    frame(12);
+    expect(made).toBe(24);
+    frame(12);
+    // One that shows only every other frame, as in slow motion, is still there for the next.
+    frame(1);
+    frame(12);
+    expect(made).toBe(24);
+    // What nothing took for two frames is let go of.
+    frame(1);
+    frame(1);
+    expect(halves.held).toBe(2);
+    frame(12);
+    expect(made).toBe(24 + 22);
+  });
+
   it("goes by the pixels a frame has, not by those of the video it stands in for", () => {
     const { make, target, taken } = studio();
     const sample: VideoSampleLike = {
@@ -132,7 +160,10 @@ describe("drawing a picture small", () => {
       draw: () => {},
       toCanvasImageSource: () => ({ name: "stand-in" }) as unknown as CanvasImageSource,
     };
-    const picture = videoPicture(sample, { width: 3840, height: 2160 }, new PassingHalves(make));
+    const picture = videoPicture(sample, {
+      standsFor: { width: 3840, height: 2160 },
+      halves: new PassingHalves(make),
+    });
     // As small as 768 across, for which it has pixels enough and not too many.
     picture.draw(target(0.2), 0, 0, 3840, 2160);
     expect(taken()).toEqual(["stand-in -> picture: 0 0 960 540 0 0 3840 2160"]);
@@ -141,5 +172,13 @@ describe("drawing a picture small", () => {
       "stand-in -> sheet 1: 0 0 960 540 0 0 480 270",
       "sheet 1 -> picture: 0 0 480 270 0 0 3840 2160",
     ]);
+    // Quickly, it is drawn as it is however small it gets.
+    const quick = videoPicture(sample, {
+      standsFor: { width: 3840, height: 2160 },
+      halves: new PassingHalves(make),
+      quick: true,
+    });
+    quick.draw(target(0.02), 0, 0, 3840, 2160);
+    expect(taken()).toEqual(["stand-in -> picture: 0 0 960 540 0 0 3840 2160"]);
   });
 });

@@ -38,6 +38,15 @@ const MOST_PAST = 8;
 /** and never more than this part of the room, because the blocks get smaller by them. */
 const PAST_PART = 1 / 16;
 
+/** How many frames that showed may stay, with room for so many in all. */
+const pastOf = (room: number): number => Math.min(Math.floor(room * PAST_PART), MOST_PAST);
+
+/**
+ * How many frames decoded in one go wait to be shown, with room for so many in all. A video with more
+ * than that from one key frame to the next has some of them decoded more than once.
+ */
+export const framesThatWait = (room: number): number => Math.max(room - SPARE - pastOf(room), 1);
+
 /** Frames next to each other, decoded in one go. */
 interface Block<Frame> {
   /** It has all frames that start before here, down to its first one. */
@@ -235,7 +244,7 @@ export class ReverseReader<
 
   /** How many frames that showed may stay. */
   get #pastRoom(): number {
-    return Math.min(Math.floor(this.#share.room * PAST_PART), MOST_PAST);
+    return pastOf(this.#share.room);
   }
 
   /** The frames of the first block from this one on have shown. */
@@ -313,7 +322,7 @@ export class ReverseReader<
    * says how many frames after the end to have too, as far as they decode along with the others.
    */
   async #plan(to: number, ahead: number) {
-    const count = Math.max(this.#share.room - SPARE - this.#pastRoom, 1);
+    const count = framesThatWait(this.#share.room);
     const last = to - TIME_TOLERANCE;
     const stretch = (await this.#source.stretchBefore(to)) ?? [];
     const own = stretch.filter((time) => time < last);

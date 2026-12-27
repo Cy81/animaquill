@@ -101,6 +101,18 @@ describe("the automatic quality", () => {
     expect(ups).toBe(1);
   });
 
+  it("goes back to what it kept up with when a step up fails, however little that saves", () => {
+    // Just over half as large as the export on the screen: half of it is hardly less than all.
+    for (const room of [0.5, 0.52, 0.556]) {
+      const auto = started();
+      scales(auto, [slow, slow, ...times(AUTO_RULES.settle, smooth)], { room: 1 });
+      expect(auto.scale).toBe(0.5);
+      expect(scales(auto, times(AUTO_RULES.upAfter, smooth), { room }).at(-1)).toBe(1);
+      scales(auto, [...times(AUTO_RULES.settle, smooth), slow, slow], { room });
+      expect(auto.scale).toBe(0.5);
+    }
+  });
+
   it("forgets about failed tries once a step up lasted", () => {
     const auto = started();
     const down = [slow, slow, ...times(AUTO_RULES.settle, smooth)];
@@ -212,6 +224,12 @@ describe("the quality people chose", () => {
     quality.notePlayed(second("draw"));
     for (const reading of times(2, slow)) read(reading);
     expect(quality.getSnapshot().scale).toBe(0.25);
+    // Without a graphics card, drawing with fewer pixels leaves more time for decoding.
+    const other = setup();
+    other.read(undefined);
+    other.quality.notePlayed({ ...second("decode"), drawsLate: true });
+    for (const reading of times(AUTO_RULES.start + 2, slow)) other.read(reading);
+    expect(other.quality.getSnapshot().scale).toBe(0.5);
   });
 
   it("only offers a choice that would draw clearly less", () => {
