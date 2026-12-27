@@ -16,6 +16,15 @@ export const LONGEST_MS = WATCHDOG_RULES.limitMs.running;
  */
 const MOST_WAITING = 16;
 
+/**
+ * What a `Farewell` asks before a page goes that only draws on itself, as the preview does: nothing.
+ * Asking has the page around stand still until the card has done all it has to do, and is only for
+ * pictures that were sent to that page. A page that sends an `ImageBitmap` or a `VideoFrame` to the
+ * page around, even now and then, has to go without this. What the pages in it send to it does not
+ * count: it waits for those itself before it says that it left.
+ */
+export const sendsNoPictures = (): void => {};
+
 /** A page that is not needed any more. */
 export interface LeavingPage {
   readonly element: HTMLIFrameElement;
@@ -59,6 +68,7 @@ interface Waiting {
  *    nothing: one that draws for seconds is silent, and sends the picture at the end of that.
  * 2. The card gets asked whether it has all pictures that came, see `cardCaughtUp`. That they are
  *    here does not mean that it does, and no time to wait is long enough for a card that is busy.
+ *    Only a page that never sends any goes without, see `sendsNoPictures`.
  * 3. The page goes, right then: nothing can come in between.
  *
  * One that never answers goes in the end without 2., which would have this page wait for whatever it

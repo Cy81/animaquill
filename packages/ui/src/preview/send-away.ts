@@ -12,14 +12,14 @@ import type { CompositorProcess } from "./process.ts";
 export const COMPOSITOR_PATIENCE_MS = WATCHDOG_RULES.limitMs.running + 5000;
 
 /**
- * For those that nobody sees. Only a few: each of them is a page with scenes or videos of its own,
+ * For those that nobody sees, which send pictures to this page: strips and stills. Only a few: each of them is a page with scenes or videos of its own,
  * and nobody waits for what it does.
  */
 export const unseen = new Farewell(4);
 
 export interface CompositorToSendAway {
   readonly frame: HTMLIFrameElement;
-  /** Which others it waits with, and how many of them. */
+  /** Which others it waits with, how many of them, and whether they send pictures to this page. */
   readonly farewell: Farewell;
   /** Says something to it. Undefined for one that never said hello: nothing runs in that. */
   readonly send: ((message: ToCompositor) => void) | undefined;

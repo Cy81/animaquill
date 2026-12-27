@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Frame, Page } from "@playwright/test";
 import {
+  chooseFromMenu,
   compositor,
   content,
   expect,
@@ -494,6 +495,22 @@ test("nothing is read from the graphics card before the first picture is there",
 }) => {
   const reads = await openCounting(page);
   expect(await reads(await compositor(page))).toBe(0);
+  expect(await reads(page.mainFrame())).toBe(0);
+});
+
+test("the editor does not wait for the graphics card when the preview goes", async ({ page }) => {
+  const reads = await openCounting(page);
+  await page.evaluate(() => {
+    const told = new Promise((resolve) =>
+      addEventListener("message", ({ data }) => data?.type === "left" && resolve(true)),
+    );
+    Object.assign(globalThis, { told });
+  });
+  await chooseFromMenu(page, "文件", "关闭项目");
+  // Told to leave, and answered: only then the editor would ask the card.
+  await page.evaluate(() => Reflect.get(globalThis, "told"));
+  await expect(page.locator("iframe[data-leaving]")).toHaveCount(0);
+  // It draws on itself alone, so there is no picture of it that the editor could still be taking.
   expect(await reads(page.mainFrame())).toBe(0);
 });
 

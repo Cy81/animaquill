@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { Farewell } from "@animaquill/scene";
+import { Farewell, sendsNoPictures } from "@animaquill/scene";
 import { useSession, useWorkbench } from "../app/context.ts";
 import { openAgain } from "../graphics/open-again.ts";
 import { sendAway } from "../preview/send-away.ts";
@@ -9,7 +9,7 @@ import { ScreenLink } from "./screen-link.ts";
 import styles from "./AuditionScreen.module.css";
 
 /** The pointer passes one card after the other, and each of them has a compositor of its own. */
-const farewell = new Farewell(4);
+const farewell = new Farewell(4, sendsNoPictures);
 
 /** Without a place in the page yet, or anything in it. */
 function newFrame(): HTMLIFrameElement {

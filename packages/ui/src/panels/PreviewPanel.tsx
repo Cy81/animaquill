@@ -1,7 +1,7 @@
 import { Camera, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Farewell } from "@animaquill/scene";
+import { Farewell, sendsNoPictures } from "@animaquill/scene";
 import { Tip } from "../app/Tip.tsx";
 import { useSession, useWorkbench } from "../app/context.ts";
 import { lazyPart } from "../app/lazy-part.tsx";
@@ -26,7 +26,7 @@ import { PopupMenu } from "../parts/Menu.tsx";
 const VoiceBar = lazyPart(() => import("../voice/VoiceBar.tsx"));
 
 /** The one before, and the one before that where it still draws. */
-const farewell = new Farewell(2);
+const farewell = new Farewell(2, sendsNoPictures);
 
 /** Without a place in the page yet, or anything in it. */
 function newFrame(title: string): HTMLIFrameElement {

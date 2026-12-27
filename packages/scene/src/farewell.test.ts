@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MessageBudget, MESSAGE_RULES } from "./budget.ts";
-import { Farewell, LONGEST_MS, type LeavingPage } from "./farewell.ts";
+import { Farewell, LONGEST_MS, sendsNoPictures, type LeavingPage } from "./farewell.ts";
 
 type Listener = (event: unknown) => void;
 
@@ -89,6 +89,21 @@ describe("a page that is not needed any more", () => {
     expect(order).toEqual(["told", "closed"]);
     answer();
     expect(order).toEqual(["told", "closed", "card", "removed", "gone"]);
+  });
+
+  it("goes without a word to the card where it never sends any, once it left", () => {
+    const canvas = vi.fn();
+    vi.stubGlobal("OffscreenCanvas", canvas);
+    try {
+      const { page, order, answer } = pageIn(around());
+      new Farewell(16, sendsNoPictures).leave(page);
+      expect(order).toEqual(["told"]);
+      answer();
+      expect(order).toEqual(["told", "removed", "gone"]);
+      expect(canvas).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("goes also where the card cannot be asked", () => {
