@@ -8,9 +8,9 @@ function browser({
 } = {}) {
   const elements: FakeCanvas[] = [];
   const inCard: FakeCanvas[] = [];
+  let reads = 0;
   class FakeCanvas extends EventTarget {
     alpha = 0;
-    reads = 0;
     width: number;
     height: number;
     constructor(width = 0, height = 0) {
@@ -27,6 +27,7 @@ function browser({
           this.alpha = Math.max(this.alpha, source.alpha);
         },
         getImageData: () => {
+          reads += 1;
           const alpha = readBack(this.alpha);
           if (alpha === undefined) throw new Error("No reading here");
           return { data: [alpha, alpha, alpha, alpha] };
@@ -43,6 +44,8 @@ function browser({
   });
   vi.stubGlobal("OffscreenCanvas", offscreen ? FakeCanvas : undefined);
   return {
+    /** How often anything was read so far, which waits for the card. */
+    reads: () => reads,
     /** What was on the canvases is gone. */
     lose: () => {
       for (const canvas of inCard) canvas.alpha = 0;
@@ -82,6 +85,40 @@ describe("a watch on the graphics card", () => {
     tell();
     expect(onLost).toHaveBeenCalledTimes(1);
   });
+
+  it("reads nothing before the first look, and one pixel for each look after that", () => {
+    const { reads, tell } = browser();
+    const watch = new GraphicsWatch(() => {});
+    expect(reads()).toBe(0);
+    watch.isLost();
+    const first = reads();
+    watch.isLost();
+    watch.isLost();
+    expect(reads()).toBe(first + 2);
+    tell();
+    watch.isLost();
+    expect(reads()).toBe(first + 2);
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7])(
+    "finds it gone when that happens in the middle of the first look, at read %i",
+    (at) => {
+      let read = 0;
+      const { lose } = browser({
+        readBack: (alpha) => {
+          read += 1;
+          // What this one reads was copied before.
+          if (read === at) lose();
+          return alpha;
+        },
+      });
+      const onLost = vi.fn();
+      const watch = new GraphicsWatch(onLost);
+      watch.isLost();
+      expect(watch.isLost()).toBe(true);
+      expect(onLost).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("hears it behind another tab, where canvases on the page hear nothing, until it is over", () => {
     const { tellOffscreen } = browser();

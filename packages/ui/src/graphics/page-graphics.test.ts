@@ -6,6 +6,7 @@ import { PageGraphics } from "./page-graphics.ts";
 function setup() {
   let now = 0;
   const watches: { lose: () => void; dispose: ReturnType<typeof vi.fn> }[] = [];
+  const looks = vi.fn();
   const graphics = new PageGraphics({
     now: () => now,
     watch: (onLost) => {
@@ -19,11 +20,17 @@ function setup() {
           onLost();
         },
       });
-      return { isLost: () => isLost, dispose };
+      return {
+        isLost: () => {
+          looks();
+          return isLost;
+        },
+        dispose,
+      };
     },
   });
   const lose = () => watches.at(-1)?.lose();
-  return { graphics, watches, lose, pass: (ms: number) => (now += ms) };
+  return { graphics, watches, looks, lose, pass: (ms: number) => (now += ms) };
 }
 
 it("makes something once when all is well", async () => {
@@ -86,6 +93,16 @@ it("tells of each loss, and is unsure for three minutes after it", () => {
   pass(3 * 60_000);
   expect(graphics.isUnsure).toBe(false);
   expect(graphics.forSetup()).toEqual({});
+});
+
+it("does not look while the page opens, only once somebody has to know", () => {
+  const { graphics, watches, looks } = setup();
+  graphics.watch();
+  graphics.onLost(() => {});
+  expect(watches).toHaveLength(1);
+  expect(looks).not.toHaveBeenCalled();
+  expect(graphics.losses).toBe(0);
+  expect(looks).toHaveBeenCalledTimes(1);
 });
 
 it("knows of a loss before anybody asked for anything, once it watches", () => {

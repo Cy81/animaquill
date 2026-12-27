@@ -46,13 +46,16 @@ export class PageGraphics {
 
   /** Calls back when what was drawn is gone. New canvases work from that moment on. */
   onLost(listener: () => void): () => void {
-    this.#look();
+    this.watch();
     return this.#emitter.subscribe(listener);
   }
 
-  /** Begins to look, so that it is known from now on when the card goes, whoever asks later. */
+  /**
+   * From now on it is known when the card goes, whoever asks later. This does not look, which would
+   * have the page stand still until the card has drawn all of it, right while it opens.
+   */
   watch(): void {
-    this.#look();
+    this.#watch ??= this.#begin();
   }
 
   /** Whether it went a short while ago, so that what is not there may just not be there yet. */
@@ -94,8 +97,8 @@ export class PageGraphics {
 
   /** Looks whether it is still there, and says how often it went so far. */
   #look(): number {
-    this.#watch ??= this.#begin();
-    this.#watch.isLost();
+    this.watch();
+    this.#watch?.isLost();
     return this.#losses;
   }
 

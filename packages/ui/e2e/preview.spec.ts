@@ -452,6 +452,51 @@ test("frames appear with the preview tab closed", async ({ page }) => {
   await expect(items(page).first().locator("canvas")).toBeVisible();
 });
 
+/**
+ * Opens the project again and counts from the start how often a page reads what is on a canvas, until
+ * the preview has shown its first picture. Gives what says so, of the editor and of the compositor.
+ */
+async function openCounting(page: Page) {
+  await page.addInitScript(() => {
+    const noted = { reads: 0, painted: false };
+    Object.assign(globalThis, { noted });
+    for (const { prototype } of [CanvasRenderingContext2D, OffscreenCanvasRenderingContext2D]) {
+      const { getImageData } = prototype;
+      prototype.getImageData = function (this: unknown, ...given: unknown[]) {
+        noted.reads += 1;
+        return Reflect.apply(getImageData, this, given);
+      } as never;
+    }
+    if (window !== window.top) return;
+    addEventListener("message", ({ source, data }) => {
+      const preview = document.querySelector<HTMLIFrameElement>(
+        'iframe[data-compositor="preview"]',
+      );
+      if (source === preview?.contentWindow && data?.type === "painted") noted.painted = true;
+    });
+  });
+  await page.reload();
+  const noted = (frame: Frame) =>
+    frame.evaluate(
+      () =>
+        Reflect.get(globalThis, "noted") as { readonly reads: number; readonly painted: boolean },
+    );
+  await expect
+    .poll(async () => (await noted(page.mainFrame())).painted, { timeout: 30_000 })
+    .toBe(true);
+  return async (frame: Frame) => (await noted(frame)).reads;
+}
+
+// Reading waits until the graphics card has done all it has to do. While a page opens that is the
+// whole editor, which kept people from seeing anything for seconds.
+test("nothing is read from the graphics card before the first picture is there", async ({
+  page,
+}) => {
+  const reads = await openCounting(page);
+  expect(await reads(await compositor(page))).toBe(0);
+  expect(await reads(page.mainFrame())).toBe(0);
+});
+
 test("the status bar says how many frames the preview really shows", async ({ page }) => {
   // It goes on playing while the pointer goes there.
   await setLength(page, "0:30/00");
