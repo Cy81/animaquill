@@ -81,7 +81,10 @@ export class PageGraphics {
    */
   async intact<T>(make: () => Promise<T>, drop: (made: T) => void = () => {}): Promise<T> {
     for (let round = 1; ; round += 1) {
-      const before = this.#look();
+      // Without a look, which has the page stand still while the card is busy, as it is when a
+      // project opens. If it went before this and nobody heard, that costs another round.
+      this.watch();
+      const before = this.#losses;
       const made = await make().then(
         (value) => ({ value }),
         (error: unknown) => ({ error }),

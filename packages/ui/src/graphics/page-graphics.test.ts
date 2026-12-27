@@ -5,24 +5,29 @@ import { PageGraphics } from "./page-graphics.ts";
 /** A graphics card that a test takes away. As the real one, a watch sees only the first loss. */
 function setup() {
   let now = 0;
-  const watches: { lose: () => void; dispose: ReturnType<typeof vi.fn> }[] = [];
+  const watches: {
+    lose: () => void;
+    /** It goes, and the page is too busy to hear of it. */
+    loseUnheard: () => void;
+    dispose: ReturnType<typeof vi.fn>;
+  }[] = [];
   const looks = vi.fn();
   const graphics = new PageGraphics({
     now: () => now,
     watch: (onLost) => {
       const dispose = vi.fn();
       let isLost = false;
-      watches.push({
-        dispose,
-        lose: () => {
-          if (isLost) return;
-          isLost = true;
-          onLost();
-        },
-      });
+      let isGone = false;
+      const lose = () => {
+        if (isLost) return;
+        isLost = true;
+        onLost();
+      };
+      watches.push({ dispose, lose, loseUnheard: () => (isGone = true) });
       return {
         isLost: () => {
           looks();
+          if (isGone) lose();
           return isLost;
         },
         dispose,
@@ -93,6 +98,17 @@ it("tells of each loss, and is unsure for three minutes after it", () => {
   pass(3 * 60_000);
   expect(graphics.isUnsure).toBe(false);
   expect(graphics.forSetup()).toEqual({});
+});
+
+it("looks after it made something and not before, also when the card had gone by then", async () => {
+  const { graphics, watches, looks } = setup();
+  const looked: number[] = [];
+  const make = vi.fn(async () => looked.push(looks.mock.calls.length));
+  await graphics.intact(make);
+  expect(looked).toEqual([0]);
+  watches.at(-1)?.loseUnheard();
+  await graphics.intact(make);
+  expect(looked).toEqual([0, 1, 2]);
 });
 
 it("does not look while the page opens, only once somebody has to know", () => {
