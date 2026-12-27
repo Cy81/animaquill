@@ -55,7 +55,8 @@ declare const aq: {
   readonly duration: number;
   /**
    * How many pixels a unit takes on a canvas right now: fewer in a small preview, view.pixelRatio in
-   * the export. It changes, and frame calls back again then: read it in there.
+   * the export. It changes, and frame calls back again then: read it in there. Give the canvas a
+   * size in CSS, or it shows as large as it has pixels.
    */
   readonly canvasRatio: number;
   /** The address of an asset. Write the id as a literal, or the editor cannot find it. */

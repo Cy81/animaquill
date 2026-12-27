@@ -1,4 +1,5 @@
 import type { Context2D } from "./compose.ts";
+import { drawPart, passing, type Drawable, type PassingHalves } from "./shrink.ts";
 
 /** Something the compositor draws: a picture, a frame of a video, or of a scene. */
 export interface Picture {
@@ -45,24 +46,25 @@ export interface VideoSampleLike {
 export function videoPicture(
   sample: VideoSampleLike,
   standsFor: VideoSampleLike["standsFor"] = sample.standsFor,
+  halves: PassingHalves = passing,
 ): Picture {
   const width = standsFor?.width ?? sample.displayWidth;
   const height = standsFor?.height ?? sample.displayHeight;
-  const scaleX = sample.displayWidth / width;
-  const scaleY = sample.displayHeight / height;
+  const unit = { x: sample.displayWidth / width, y: sample.displayHeight / height };
+  const frame: Drawable = {
+    width: sample.displayWidth,
+    height: sample.displayHeight,
+    draw(target, ...where) {
+      if (sample.rotation !== 0 || sample.flip) sample.draw(target, ...where);
+      else target.drawImage(sample.toCanvasImageSource(), ...where);
+    },
+  };
   return {
     width,
     height,
     draw(target, x, y, partWidth, partHeight) {
-      const sx = x * scaleX;
-      const sy = y * scaleY;
-      const sw = partWidth * scaleX;
-      const sh = partHeight * scaleY;
-      if (sample.rotation !== 0 || sample.flip) {
-        sample.draw(target, sx, sy, sw, sh, x, y, partWidth, partHeight);
-      } else {
-        target.drawImage(sample.toCanvasImageSource(), sx, sy, sw, sh, x, y, partWidth, partHeight);
-      }
+      const part = { x, y, width: partWidth, height: partHeight };
+      drawPart(target, frame, (halvings) => halves.of(frame, halvings), part, unit);
     },
     close() {},
   };

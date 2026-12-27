@@ -29,7 +29,13 @@ The page also has `lang`, `data-format` and the CSS variables `--aq-width`, `--a
 
 `pixelRatio` is how many pixels of the export one unit takes. It does not change with the quality of the preview or the size of a rendered frame.
 
-A `<canvas>` of the scene gets its pixels by `aq.canvasRatio`. In a small preview or at a lower quality it is smaller, which draws faster; on a frame that stands still on a dense screen it can be larger than `pixelRatio`, which is sharper; in the export the two are the same. When it changes the page stays open and the callbacks of `aq.frame` run again for the same frame, so read it in there:
+A `<canvas>` of the scene gets its pixels by `aq.canvasRatio`. In a small preview or at a lower quality it is smaller, which draws faster; on a frame that stands still on a dense screen it can be larger than `pixelRatio`, which is sharper; in the export the two are the same. When it changes the page stays open and the callbacks of `aq.frame` run again for the same frame, so read it in there. How large the canvas shows is up to CSS: without a size there it is as large as it has pixels, and grows or shrinks with them.
+
+```html
+<style>
+  canvas { width: 100vw; height: 100vh }
+</style>
+```
 
 ```js
 aq.frame((seconds) => {

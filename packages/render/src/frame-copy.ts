@@ -1,6 +1,7 @@
 import { VideoSample } from "mediabunny";
 import type { VideoSampleLike } from "./picture.ts";
 import type { KeptFrame } from "./reverse-reader.ts";
+import { halvingsOf, passing } from "./shrink.ts";
 
 /** A copy of a frame that draws like the frame did, see `videoPicture`. */
 export type CopiedFrame = KeptFrame & VideoSampleLike;
@@ -75,7 +76,16 @@ export function pictureCopyOf(sample: VideoSample, width: number, height: number
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext("2d");
   if (!context) throw new Error("No 2D context");
-  sample.draw(context, 0, 0, width, height);
+  const whole = { width: sample.displayWidth, height: sample.displayHeight };
+  const halvings = halvingsOf(Math.max(width / whole.width, height / whole.height), whole);
+  if (halvings === 0) sample.draw(context, 0, 0, width, height);
+  else {
+    const frame = passing.of(
+      { ...whole, draw: (target, ...where) => sample.draw(target, ...where) },
+      halvings,
+    );
+    frame.draw(context, 0, 0, frame.width, frame.height, 0, 0, width, height);
+  }
   const bitmap = canvas.transferToImageBitmap();
   const draw: VideoSampleLike["draw"] = (target, sx, sy, sw, sh, dx, dy, dw, dh) =>
     target.drawImage(bitmap, sx, sy, sw, sh, dx, dy, dw, dh);

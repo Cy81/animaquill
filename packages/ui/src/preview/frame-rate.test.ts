@@ -178,4 +178,41 @@ describe("the meter in the status bar", () => {
     }
     expect(meter.getSnapshot()).toMatchObject({ reading: { painted: 20 } });
   });
+
+  it("counts nothing while nobody can see the preview, and starts anew once they do", () => {
+    const meter = new PreviewFrameRate(playback, () => now);
+    const feed = meter.attach();
+    const read = vi.fn();
+    meter.onReading(read);
+    play(true);
+    run(feed, 2000, 28);
+    read.mockClear();
+    feed.seen(false);
+    // Not zero frames a second, which would be news.
+    expect(meter.getSnapshot()).toEqual({ state: "playing", reading: undefined });
+    now += 60_000;
+    vi.advanceTimersByTime(60_000);
+    expect(read).not.toHaveBeenCalled();
+    expect(meter.getSnapshot()).toEqual({ state: "playing", reading: undefined });
+    feed.seen(true);
+    feed.seen(true);
+    expect(read.mock.calls).toEqual([[undefined]]);
+    run(feed, 1000, 28);
+    // Of the time it was seen, and nothing of the minute before.
+    expect(read.mock.calls.slice(1).map(([reading]) => reading?.painted)).toEqual([28]);
+  });
+
+  it("starts playing without anybody to see it, and counts once somebody does", () => {
+    const meter = new PreviewFrameRate(playback, () => now);
+    const feed = meter.attach();
+    feed.seen(false);
+    const read = vi.fn();
+    meter.onReading(read);
+    play(true);
+    now += 5000;
+    vi.advanceTimersByTime(5000);
+    expect(read).not.toHaveBeenCalled();
+    feed.seen(true);
+    expect(read.mock.calls).toEqual([[undefined]]);
+  });
 });

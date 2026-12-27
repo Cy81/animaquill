@@ -1,5 +1,6 @@
 import code from "virtual:animaquill-scene-runtime";
 import soundCode from "virtual:animaquill-sound-runtime";
+import type { SceneTime } from "@animaquill/core/time-map";
 import {
   MESSAGE_RULES,
   OriginPool,
@@ -214,8 +215,13 @@ const frames = () => inUse().length;
 const methods: Readonly<Record<string, (...args: never[]) => unknown>> = {
   open,
   seek: (id: number, frame: number) => sceneOf(id).host.seek(frame),
-  play: (id: number, frame: number, rate = 1) =>
-    sceneOf(id).host.play({ frame, rate, at: performance.timeOrigin + performance.now() }),
+  play: (id: number, frame: number, rate = 1, time?: SceneTime) =>
+    sceneOf(id).host.play({
+      frame,
+      rate,
+      at: performance.timeOrigin + performance.now(),
+      ...(time && { time }),
+    }),
   duration: (id: number, seconds: number) => sceneOf(id).host.duration(seconds),
   pause: (id: number) => sceneOf(id).host.pause(),
   channels: (id: number, layer: string, channels: Readonly<Record<string, unknown>>) =>

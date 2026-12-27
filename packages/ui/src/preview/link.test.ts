@@ -30,17 +30,29 @@ type Listener = (event: { data: unknown; source: unknown; ports?: unknown[] }) =
 let listeners: Listener[] = [];
 const links: PreviewLink[] = [];
 
+/** The page around, which people can put away. */
+const tab = {
+  visibilityState: "visible",
+  listeners: new Set<() => void>(),
+  addEventListener: (type: string, listener: () => void) => {
+    if (type === "visibilitychange") tab.listeners.add(listener);
+  },
+  removeEventListener: (_type: string, listener: () => void) => void tab.listeners.delete(listener),
+  show: (on: boolean) => {
+    tab.visibilityState = on ? "visible" : "hidden";
+    for (const listener of tab.listeners) listener();
+  },
+};
+
 beforeEach(() => {
   listeners = [];
   vi.stubGlobal("addEventListener", (type: string, listener: Listener) => {
     if (type === "message") listeners.push(listener);
   });
   vi.stubGlobal("removeEventListener", () => {});
-  vi.stubGlobal("document", {
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    visibilityState: "visible",
-  });
+  tab.visibilityState = "visible";
+  tab.listeners.clear();
+  vi.stubGlobal("document", tab);
 });
 
 afterEach(() => {
@@ -115,14 +127,16 @@ function setup(
     playbackStart: undefined as { frame: number; since: number; rate: number } | undefined,
     held: undefined as TimelineEditor["held"],
   };
+  const clockSays = new Emitter();
+  const model = { id: "main", rate: { fps: 30 } };
   const timeline = {
-    subscribe: () => () => {},
+    subscribe: clockSays.subscribe,
     subscribeView: (listener: () => void) => {
       view.push(listener);
       return () => {};
     },
-    getSnapshot: () => ({ playing: clock.playing, rate: clock.rate }),
-    model: { id: "main", rate: { fps: 30 } },
+    getSnapshot: () => ({ playing: clock.playing, rate: clock.rate, model }),
+    model,
     get shownFrame() {
       return clock.frame;
     },
@@ -216,6 +230,9 @@ function setup(
     ofType,
     clock,
     tick,
+    /** Playing starts or stops, whatever `clock` says. */
+    play: () => clockSays.emit(),
+    frameRate,
     status,
     quality,
     contentWindow,
@@ -457,6 +474,44 @@ describe("the quality of the preview", () => {
     vi.advanceTimersByTime(1);
     expect(widths()).toEqual([1600, 960, 1600]);
     expect(ofType("plan").at(-1)?.still).toBeUndefined();
+  });
+
+  it("stays as sharp as it was while nobody can see it, without any room or in a hidden page", () => {
+    vi.useFakeTimers();
+    const { hello, link, quality, fromCompositor, clock, tick, play, frameRate } = setup();
+    /** Seconds of playing, with so many frames each. */
+    const seconds = (count: number, frames: number) => {
+      for (let second = 0; second < count; second += 1) {
+        vi.advanceTimersByTime(1000);
+        if (frames > 0) {
+          const ago = Array.from({ length: frames }, (_, index) => (index * 1000) / frames);
+          fromCompositor({ type: "painted", ago });
+        }
+      }
+    };
+    link.setViewport(1920, 1080);
+    hello();
+    clock.playing = true;
+    play();
+    tick(0);
+    seconds(4, 30);
+    for (const hide of [
+      (hidden: boolean) => link.setViewport(hidden ? 0 : 1920, hidden ? 0 : 1080),
+      (hidden: boolean) => tab.show(!hidden),
+    ]) {
+      hide(true);
+      seconds(20, 0);
+      expect(quality.getSnapshot().scale).toBe(1);
+      expect(frameRate.getSnapshot()).toEqual({ state: "playing", reading: undefined });
+      hide(false);
+      // Coming back is a start: the first two seconds say nothing yet.
+      seconds(2, 5);
+      expect(quality.getSnapshot().scale).toBe(1);
+      seconds(4, 30);
+    }
+    // Seen and slow, it goes down as ever.
+    seconds(6, 5);
+    expect(quality.getSnapshot().scale).toBeLessThan(1);
   });
 
   it("draws as while it plays from the first plan on, in a compositor that comes in the middle", () => {

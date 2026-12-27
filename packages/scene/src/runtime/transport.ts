@@ -101,15 +101,18 @@ export class Transport {
 
   pause(): void {
     this.#base = undefined;
+    // What `refresh` left to the next frame, which does not come now.
+    if (this.#again) void this.#walk();
   }
 
   /**
-   * What the frame shows changed while nothing moves, like a value people drag: the frame gets
-   * there again, and is seen again. Whatever is under way gets there with the change anyway.
+   * What the frame shows changed, like a value people drag: the frame gets there again, and is seen
+   * again. Whatever is under way gets there with the change anyway, and so does the next frame while
+   * it plays, if there is one, see `#tick`.
    */
   refresh(): void {
-    if (this.#isOver || this.#base || this.#clock.position < 0) return;
-    if (this.#walking) {
+    if (this.#isOver || this.#clock.position < 0) return;
+    if (this.#walking || this.#base) {
       this.#again = true;
       return;
     }
@@ -171,10 +174,16 @@ export class Transport {
     // Somebody is waiting to hear about the frame they asked for, and time catches up after that.
     if (this.#request !== undefined) return;
     const { fps, rate = { num: fps, den: 1 } } = this.#hooks;
-    const frame = positionAt(base, frameAt(base, this.#hooks.wall(), fps), rate);
+    const now = frameAt(base, this.#hooks.wall(), fps);
+    const frame = positionAt(base, now, rate);
+    const { position } = this.#clock;
     // Time that went back a little is a correction, and it passes by itself.
-    if (frame > (this.#wanted ?? this.#clock.position)) {
+    if (frame > (this.#wanted ?? position)) {
       this.#wanted = frame;
+      void this.#walk();
+    } else if (this.#again && !this.#walking && positionAt(base, now + 1, rate) <= position) {
+      // The clip stands still on this frame: no other comes to show what changed.
+      this.#wanted = position;
       void this.#walk();
     }
   };

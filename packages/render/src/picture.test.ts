@@ -3,7 +3,7 @@ import type { Context2D } from "./compose.ts";
 import { videoPicture, type VideoSampleLike } from "./picture.ts";
 
 /** A frame of a video that says how it gets drawn. */
-function sample(width: number, height: number, rotation = 0) {
+function sample(width: number, height: number, rotation = 0, scale = 1) {
   const drawn: unknown[][] = [];
   const source = { kind: "frame" } as unknown as CanvasImageSource;
   const frame: VideoSampleLike = {
@@ -17,6 +17,7 @@ function sample(width: number, height: number, rotation = 0) {
   const target = {
     drawImage: (image: unknown, ...numbers: number[]) =>
       void drawn.push([image === source ? "image" : "other", ...numbers]),
+    getTransform: () => ({ a: scale, b: 0, c: 0, d: scale }),
   } as unknown as Context2D;
   return { frame, target, drawn };
 }

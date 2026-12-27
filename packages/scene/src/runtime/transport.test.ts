@@ -449,19 +449,54 @@ describe("Transport", () => {
       expect(log).toEqual(["position 4"]);
     });
 
-    it("is nothing before the first frame, or while playing", async () => {
+    it("is nothing before the first frame, or while playing gets to another frame anyway", async () => {
+      const drawn: number[] = [];
+      const { transport, settled, setPosition, position, screenFrame } = setup({
+        arrived: async () => void drawn.push(position()),
+      });
+      transport.refresh();
+      await settled();
+      expect(drawn).toEqual([]);
+      setPosition(0);
+      transport.play({ frame: 0, at: 0, rate: 1 });
+      transport.refresh();
+      await screenFrame(50);
+      expect(drawn).toEqual([]);
+      await screenFrame(100);
+      await screenFrame(150);
+      expect(drawn).toEqual([1]);
+    });
+
+    it("gets there again while playing stands still on a frame of the clip, once", async () => {
+      let arrivals = 0;
+      const { transport, settled, setPosition, position, screenFrame } = setup({
+        arrived: async () => void (arrivals += 1),
+      });
+      setPosition(4);
+      // A freeze: seconds of the clip go by, and the scene stays at the same place.
+      const time = { map: { zero: 0.4, direction: 1 as const, speed: 0 }, clock: 0 };
+      transport.play({ frame: 0, at: 0, rate: 1, time });
+      await screenFrame(100);
+      expect(arrivals).toBe(0);
+      transport.refresh();
+      await settled();
+      await screenFrame(200);
+      await screenFrame(300);
+      expect(arrivals).toBe(1);
+      expect(position()).toBe(4);
+    });
+
+    it("is not lost when playing stops before the next frame of the screen", async () => {
       let arrivals = 0;
       const { transport, settled, setPosition } = setup({
         arrived: async () => void (arrivals += 1),
       });
+      setPosition(4);
+      transport.play({ frame: 4, at: 0, rate: 1 });
       transport.refresh();
+      transport.pause();
       await settled();
-      expect(arrivals).toBe(0);
-      setPosition(0);
-      transport.play({ frame: 0, at: 0, rate: 1 });
-      transport.refresh();
-      await settled();
-      expect(arrivals).toBe(0);
+      expect(arrivals).toBe(1);
     });
 
     it("on the way somewhere, gets there once more, with what changed on the way", async () => {

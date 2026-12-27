@@ -300,6 +300,8 @@ export class PreviewLink {
   #drawn: Size | undefined;
   /** The frame of the compositor, once somebody measured it. */
   #viewport: Viewport | undefined;
+  /** Whether its frame takes any room on the page. */
+  #hasRoom = true;
   /** What the pixels go by: while somebody drags the edge, the browser stretches the picture. */
   readonly #settled = new Settled<Viewport>(
     () => this.#sendPlan(),
@@ -386,6 +388,8 @@ export class PreviewLink {
     );
     const stopProcess = status.process.onHang(() => this.#watch.othersHang());
     this.#painted = frameRate.attach();
+    this.#noteSeen();
+    document.addEventListener("visibilitychange", this.#noteSeen);
     this.#quality = quality;
     status.noteComing();
     this.#line.listen();
@@ -423,6 +427,7 @@ export class PreviewLink {
       this.#watch.dispose();
       this.#motion.dispose();
       this.#settled.dispose();
+      document.removeEventListener("visibilitychange", this.#noteSeen);
       this.#painted.dispose();
       stopQuality();
       quality.noteSize(undefined);
@@ -603,7 +608,9 @@ export class PreviewLink {
    * into one. None while its tab is behind another. The picture goes to its place right away.
    */
   setViewport(width: number, height: number, ratio = 1): void {
-    if (!(width > 0 && height > 0)) return;
+    this.#hasRoom = width > 0 && height > 0;
+    this.#noteSeen();
+    if (!this.#hasRoom) return;
     this.#viewport = { width, height, ratio };
     const { size } = this.#quality.getSnapshot();
     if (size) {
@@ -613,6 +620,11 @@ export class PreviewLink {
     }
     this.#settled.note(this.#viewport);
   }
+
+  /** Nothing is drawn of what nobody sees, and that is not for lack of time. */
+  #noteSeen = (): void => {
+    this.#painted.seen(this.#hasRoom && document.visibilityState === "visible");
+  };
 
   /** Where the picture goes, for the compositor to put it there: see `placePicture`. */
   #sendView(sizes: PictureSizes | undefined): void {
@@ -740,7 +752,7 @@ export class PreviewLink {
     const sizes: PictureSizes = {
       shown: drawn,
       full,
-      ...(screen && { room: Math.min(screen.width / full.width, 1) }),
+      ...(screen && { screen, room: Math.min(screen.width / full.width, 1) }),
       // Where the picture is goes by the frame as it is now, see `setViewport`.
       ...(this.#viewport && { ratio: this.#viewport.ratio }),
     };

@@ -2,6 +2,7 @@ import type { SettingsStore } from "@animaquill/host";
 import type { PlayedSecond } from "@animaquill/render";
 import { Emitter } from "../workbench/emitter.ts";
 import { readSetting } from "../workbench/settings.ts";
+import { drawSize } from "./draw-size.ts";
 import type { FrameRateReading, PreviewFrameRate } from "./frame-rate.ts";
 
 /** How much of the full resolution the preview draws, from sharpest to fastest. */
@@ -134,7 +135,9 @@ export interface PictureSizes {
   readonly shown: Size;
   /** What an export gets. */
   readonly full: Size;
-  /** The share of that which there is room for on the screen, all of it where nobody knows. */
+  /** How large that is on the screen, in pixels of the screen, where somebody knows. */
+  readonly screen?: Size;
+  /** The share of `full` which there is room for on the screen, all of it where nobody knows. */
   readonly room?: number;
   /** How many pixels of the screen go into a CSS pixel there. */
   readonly ratio?: number;
@@ -142,9 +145,13 @@ export interface PictureSizes {
 
 const sameSize = (a: Size, b: Size) => a.width === b.width && a.height === b.height;
 
+const sameScreen = (a: PictureSizes, b: PictureSizes) =>
+  a.screen === b.screen || (!!a.screen && !!b.screen && sameSize(a.screen, b.screen));
+
 const sameSizes = (a: PictureSizes, b: PictureSizes) =>
   sameSize(a.shown, b.shown) &&
   sameSize(a.full, b.full) &&
+  sameScreen(a, b) &&
   a.room === b.room &&
   a.ratio === b.ratio;
 
@@ -159,6 +166,10 @@ export interface QualitySnapshot {
 /** The share of the full resolution that is drawn while it plays: never more than there is room for. */
 export const playedShare = ({ scale, size }: Pick<QualitySnapshot, "scale" | "size">): number =>
   Math.min(scale, size?.room ?? 1);
+
+/** What it would draw at this quality while it plays, as `PreviewLink` has it. */
+export const playedSize = ({ full, screen }: PictureSizes, quality: QualityScale): Size =>
+  drawSize({ full, quality, screen, moving: true });
 
 /** The choice that would have it play with clearly fewer pixels than now, if there is one. */
 export function smallerChoice(now: Pick<QualitySnapshot, "scale" | "size">) {

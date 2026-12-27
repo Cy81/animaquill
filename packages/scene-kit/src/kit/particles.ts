@@ -151,6 +151,27 @@ function colorsOf(canvas: HTMLCanvasElement, colors: readonly string[]): string[
   return found;
 }
 
+/**
+ * Gives a canvas this many pixels, and leaves it as large as it is. One without a size of its own is
+ * as large as it has pixels, and would grow or shrink with each frame.
+ */
+function setPixels(canvas: HTMLCanvasElement, across: number, down: number): void {
+  if (canvas.width === across && canvas.height === down) return;
+  const { clientWidth, clientHeight } = canvas;
+  const { width, height } = getComputedStyle(canvas);
+  canvas.width = across;
+  canvas.height = down;
+  // A side that follows from the shape of its pixels may be off by a rounding, which is no reason to
+  // take it from the styles of the page.
+  if (
+    Math.abs(canvas.clientWidth - clientWidth) > 1 ||
+    Math.abs(canvas.clientHeight - clientHeight) > 1
+  ) {
+    canvas.style.width = width;
+    canvas.style.height = height;
+  }
+}
+
 export function particles(target: Target, options: ParticlesOptions = {}): void {
   const { count = 120, seed = 1, look = "dust", colors, speed = 1 } = options;
   const canvas = oneElement(target, "particles");
@@ -179,10 +200,11 @@ export function particles(target: Target, options: ParticlesOptions = {}): void 
         const size = { width, height, u: unit() };
         made = { size, all: particlesOf(count, seed, size, palette) };
       }
-      const { canvasRatio } = aq;
-      const [across, down] = [Math.round(width * canvasRatio), Math.round(height * canvasRatio)];
-      if (canvas.width !== across) canvas.width = across;
-      if (canvas.height !== down) canvas.height = down;
+      // What a scene draws itself may count in pixels, such as those of a blur, and looks like the
+      // export only with as many of them. The looks here do not.
+      const ratio = options.draw ? aq.view.pixelRatio : aq.canvasRatio;
+      const [across, down] = [Math.round(width * ratio), Math.round(height * ratio)];
+      setPixels(canvas, across, down);
       context.reset();
       context.scale(across / width, down / height);
       for (const particle of made.all) draw(context, particle, seconds * speed, made.size);

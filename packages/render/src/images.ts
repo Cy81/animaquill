@@ -8,6 +8,7 @@ import {
 } from "@animaquill/media/pictures";
 import { FrameCache } from "./frame-cache.ts";
 import type { Picture } from "./picture.ts";
+import { drawPart, KeptHalves, passing, type Drawable } from "./shrink.ts";
 
 /** An image file, opened. */
 export interface OpenedImage {
@@ -25,17 +26,29 @@ export interface OpenedImage {
 /** The frames of one picture that moves may take this much memory: a few hundred small ones. */
 const ROOM_FOR_FRAMES = 96 * 1024 * 1024;
 
-export const imagePicture = (
-  bitmap: ImageBitmap | OffscreenCanvas,
-  close: () => void = () => {},
-): Picture => ({
+const drawableOf = (bitmap: ImageBitmap | OffscreenCanvas): Drawable => ({
   width: bitmap.width,
   height: bitmap.height,
-  draw(target, x, y, width, height) {
-    target.drawImage(bitmap, x, y, width, height, x, y, width, height);
-  },
-  close,
+  draw: (target, ...where) => target.drawImage(bitmap, ...where),
 });
+
+/** With `kept`, for one that stays: what it takes to draw it small is only made once. */
+export function imagePicture(
+  bitmap: ImageBitmap | OffscreenCanvas,
+  close: () => void = () => {},
+  kept?: KeptHalves,
+): Picture {
+  const drawable = drawableOf(bitmap);
+  const halvesOf = (halvings: number) =>
+    kept ? kept.of(halvings) : passing.of(drawable, halvings);
+  return {
+    width: bitmap.width,
+    height: bitmap.height,
+    draw: (target, x, y, width, height) =>
+      drawPart(target, drawable, halvesOf, { x, y, width, height }),
+    close,
+  };
+}
 
 /** Without anything that would need more than the file: an address with the content in it. */
 async function addressOf(markup: string): Promise<string> {
@@ -117,8 +130,15 @@ function openMoving(bytes: Uint8Array<ArrayBuffer>, animation: Animation): Opene
 
 async function openStill(file: Blob): Promise<OpenedImage> {
   const bitmap = await createImageBitmap(file);
-  const picture = imagePicture(bitmap);
-  return { at: async () => picture, close: () => bitmap.close() };
+  const halves = new KeptHalves(drawableOf(bitmap));
+  const picture = imagePicture(bitmap, () => {}, halves);
+  return {
+    at: async () => picture,
+    close() {
+      halves.close();
+      bitmap.close();
+    },
+  };
 }
 
 /** Rejects when the browser cannot read it. */

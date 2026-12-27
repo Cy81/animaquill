@@ -337,3 +337,76 @@ test("an export is the frame of the preview pixel by pixel, whatever quality cam
   await expect.poll(async () => (await widthsOf(page)).drawn).toBeLessThan(1440);
   expect(await hashOf(await exportNow())).toBe(shown.hash);
 });
+
+test("each choice says how large it draws while it plays, and that is what it draws", async ({
+  page,
+}) => {
+  await open(page);
+  const button = content(page, "preview").getByRole("button", { name: "预览画质" });
+  const choices = page.getByRole("dialog", { name: "预览画质" });
+  await button.click();
+  const { screen } = await widthsOf(page);
+  const sizes: string[] = [];
+  for (const name of ["自动", "全分辨率", "1/2", "1/4"]) {
+    const choice = choices.getByRole("radio", { name: new RegExp(`^${name}`) });
+    sizes.push((await choice.innerText()).match(/\d+×\d+/)?.[0] ?? "");
+  }
+  await page.keyboard.press("Escape");
+  // In this window there is room for less than half of the export, which makes no difference then.
+  expect(screen).toBeLessThan(960);
+  expect(sizes.map((size) => Number(size.split("×")[0]))).toEqual([screen, screen, screen, 480]);
+  await page.setViewportSize({ width: 2400, height: 1400 });
+  await expect
+    .poll(async () => {
+      const { drawn, screen: now } = await widthsOf(page);
+      return drawn > 960 && drawn === now;
+    })
+    .toBe(true);
+  for (const quality of ["全分辨率", "1/2", "1/4"] as const) {
+    await choose(page, quality);
+    await button.click();
+    const says = await choices.getByRole("radio", { name: new RegExp(`^${quality}`) }).innerText();
+    await page.keyboard.press("Escape");
+    await goTo(page, "0:00/00");
+    const preview = content(page, "preview");
+    await preview.getByRole("button", { name: "播放", exact: true }).click();
+    const size = async () =>
+      (await compositor(page)).evaluate(() => {
+        const { width, height } = document.querySelector("canvas") as HTMLCanvasElement;
+        return `${width}×${height}`;
+      });
+    await expect.poll(async () => says.includes(await size()), { message: says }).toBe(true);
+    await preview.getByRole("button", { name: "暂停", exact: true }).click();
+  }
+});
+
+/**
+ * Another tab of the editor over the preview does not come into this: it goes on drawing there. A
+ * page behind another gets next to no frames here, but is told that it shows, which people's are not.
+ */
+test("a page that nobody looks at does not count as one that cannot keep up", async ({ page }) => {
+  const show = (as: "hidden" | "visible") =>
+    page.evaluate((state) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, as);
+  await open(page);
+  const quality = content(page, "preview").getByRole("button", { name: "预览画质" });
+  await quality.click();
+  await page.getByRole("radio", { name: /^自动/ }).click();
+  await goTo(page, "0:00/00");
+  await content(page, "preview").getByRole("button", { name: "播放", exact: true }).click();
+  const status = page.getByRole("contentinfo").getByLabel(/^预览帧率/);
+  await expect(status).toHaveText(/^预览 [1-9]/);
+  const before = await quality.innerText();
+  const other = await page.context().newPage();
+  await other.bringToFront();
+  await show("hidden");
+  // Longer than it takes to go down for frames that do not come.
+  await other.waitForTimeout(6000);
+  expect(await status.count()).toBe(0);
+  await other.close();
+  await show("visible");
+  await expect(status).toHaveText(/^预览 [1-9]/);
+  expect(await quality.innerText()).toBe(before);
+});

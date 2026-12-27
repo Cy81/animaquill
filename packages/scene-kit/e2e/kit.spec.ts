@@ -908,3 +908,53 @@ test("arrows end at their boxes, also with something in between that every frame
   expect(start - from).toBeCloseTo(14, 0);
   expect(to - end).toBeCloseTo(14, 0);
 });
+
+/** How large a canvas shows, and how many pixels it has. */
+const canvasSize = () => {
+  const { clientWidth, clientHeight, width, height } = document.querySelector("canvas")!;
+  return { shows: [clientWidth, clientHeight], pixels: [width, height] };
+};
+
+for (const pixelRatio of [0.5, 2]) {
+  test(`particles on a canvas without a size stay as large as they are, at ${pixelRatio}`, async ({
+    page: tab,
+  }) => {
+    for (const [canvas, shows] of [
+      [`<canvas width="400" height="300"></canvas>`, [400, 300]],
+      // The other side follows from its pixels.
+      [`<canvas width="400" height="300" style="width: 200px"></canvas>`, [200, 150]],
+      [`<canvas class="k-fill"></canvas>`, [1920, 1080]],
+    ] as const) {
+      const scene = await openKit(tab, page(canvas, `particles("canvas", { seed: 5 });`), {
+        pixelRatio,
+      });
+      for (const frame of [1, 2, 3, 30]) {
+        await scene.seek(frame);
+        expect(await scene.read(canvasSize), `${canvas} on frame ${frame}`).toEqual({
+          shows,
+          pixels: shows.map((side) => side * pixelRatio),
+        });
+      }
+    }
+  });
+}
+
+test("particles that a scene draws itself have the pixels of the export, and its own looks those of the preview", async ({
+  page: tab,
+}) => {
+  test.skip(!process.env["AQ_CHROME"], "needs a browser that can capture");
+  // A blur is in pixels of the canvas: with fewer of them the same number is a larger one.
+  const own = `draw(ctx, { x, y }, s, { u }) { ctx.shadowBlur = 20; ctx.shadowColor = "#fff"; ctx.fillRect(x, y, 8 * u, 8 * u); }`;
+  for (const [options, pixels] of [
+    [`{ ${own} }`, [1920, 1080]],
+    [`{ look: "snow" }`, [960, 540]],
+  ] as const) {
+    const scene = await openKit(
+      tab,
+      page(`<canvas class="k-fill"></canvas>`, `particles("canvas", ${options});`),
+      { stage: "canvas", capture: 0.5 },
+    );
+    await scene.seek(10);
+    expect((await scene.read(canvasSize)).pixels, options).toEqual(pixels);
+  }
+});

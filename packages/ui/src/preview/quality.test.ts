@@ -4,7 +4,9 @@ import {
   AUTO_RULES,
   type AutoHints,
   AutoQuality,
+  playedSize,
   PreviewQuality,
+  QUALITY_SCALES,
   type QualityScale,
   smallerChoice,
 } from "./quality.ts";
@@ -264,5 +266,23 @@ describe("the quality people chose", () => {
     expect(heard).toHaveBeenCalledTimes(1);
     quality.noteSize(undefined);
     expect(quality.getSnapshot().size).toBeUndefined();
+  });
+});
+
+describe("what a choice comes to while it plays", () => {
+  const full = { width: 1080, height: 1920 };
+  const sizesAt = (screen?: { width: number; height: number }) =>
+    QUALITY_SCALES.map((scale) => {
+      const { width, height } = playedSize({ shown: full, full, ...(screen && { screen }) }, scale);
+      return `${width}×${height}`;
+    });
+
+  it("is the room on the screen where that is less, so that people see what makes no difference", () => {
+    expect(sizesAt({ width: 306, height: 544 })).toEqual(["306×544", "306×544", "270×480"]);
+    expect(sizesAt({ width: 2160, height: 3840 })).toEqual(["1080×1920", "540×960", "270×480"]);
+  });
+
+  it("is the share of the export where nobody knows the room", () => {
+    expect(sizesAt()).toEqual(["1080×1920", "540×960", "270×480"]);
   });
 });

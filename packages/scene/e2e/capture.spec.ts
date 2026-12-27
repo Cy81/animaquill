@@ -239,6 +239,31 @@ test.describe("capture", () => {
     expect((await callsIn(scene)).calls.at(-1)?.[0]).toBe(frames.at(-1));
   });
 
+  test("on a freeze that plays, other pixels and other values get there: no next frame brings them", async ({
+    page,
+  }) => {
+    const code = BY_RATIO.replace("const spot = Math.random();", 'const spot = aq.param("spot");');
+    const scene = await pageScene(page, code, {
+      params: [{ id: "spot", type: "number", default: 0.5 }],
+    });
+    await scene.seek(30);
+    const last = async () => (await callsIn(scene)).calls.at(-1);
+    // The clip goes on, and the scene stays half a second in.
+    await scene.call("play", 0, 1, { map: { zero: 0.5, direction: 1, speed: 0 }, clock: 0 });
+    await page.waitForTimeout(300);
+    const { calls: had } = await callsIn(scene);
+    await scene.call("resolution", 0.5);
+    await expect.poll(last).toEqual([30, 0.5, 0.5]);
+    await expect
+      .poll(async () => (await scene.info()).pictures.at(-1))
+      .toMatchObject({ frame: 30, width: 640 });
+    await scene.call("channels", "start", { "param.spot": 0.9 });
+    await expect.poll(last).toEqual([30, 0.5, 0.9]);
+    await page.waitForTimeout(300);
+    // Once for each, and not all the time.
+    expect((await callsIn(scene)).calls.length - had.length).toBeLessThanOrEqual(2);
+  });
+
   test("asked for many sizes at once, ends up with the last, and is not taken away", async ({
     page,
   }) => {

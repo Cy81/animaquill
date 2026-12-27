@@ -15,6 +15,8 @@ export interface Aq {
   readonly duration: number;
   /** How many pixels a unit takes on a canvas right now. It changes with the size of the preview. */
   readonly canvasRatio: number;
+  /** How many pixels of the export a unit takes, which stays the same. */
+  readonly view: { readonly pixelRatio: number };
 }
 
 export interface Part {

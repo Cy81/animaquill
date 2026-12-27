@@ -523,9 +523,8 @@ function onMessage(event: MessageEvent<ToScene>): void {
       capture?.resize(pixelSizeOf(scene.view, data.capture));
       captureRatio = data.capture;
       if (!ready) break;
-      // Code that never asked for the ratio does not run for this. While it plays, the next frame
-      // is drawn with it anyway.
-      if (drewByRatio && !playing) transport.refresh();
+      // Code that never asked for the ratio does not run for this.
+      if (drewByRatio) transport.refresh();
       else transport.retake();
       break;
     case "leave":

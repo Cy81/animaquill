@@ -75,6 +75,11 @@ export interface PlaybackSource {
 /** What one preview tells the meter. */
 export interface FrameRateFeed {
   painted(ago: readonly number[]): void;
+  /**
+   * Whether anybody can see it. Browsers draw nothing of what nobody sees, which says nothing about
+   * how it keeps up. Seen again, it is as if playing just started.
+   */
+  seen(on: boolean): void;
   dispose(): void;
 }
 
@@ -95,7 +100,7 @@ export class PreviewFrameRate {
   readonly #playback: PlaybackSource;
   readonly #now: () => number;
   /** The newest preview is the one being counted. */
-  #feeds: { readonly window: PaintWindow }[] = [];
+  #feeds: { readonly window: PaintWindow; isSeen: boolean }[] = [];
   #since: number | undefined;
   #timer: ReturnType<typeof setInterval> | undefined;
   #snapshot: FrameRateSnapshot = { state: "none" };
@@ -121,11 +126,15 @@ export class PreviewFrameRate {
 
   /** A preview that came up. What it says counts until it goes. */
   attach(): FrameRateFeed {
-    const feed = { window: new PaintWindow() };
+    const feed = { window: new PaintWindow(), isSeen: true };
     this.#feeds.push(feed);
     this.#follow();
     return {
       painted: (ago) => feed.window.add(this.#now(), ago),
+      seen: (on) => {
+        feed.isSeen = on;
+        this.#follow();
+      },
       dispose: () => {
         this.#feeds = this.#feeds.filter((other) => other !== feed);
         this.#follow();
@@ -134,12 +143,14 @@ export class PreviewFrameRate {
   }
 
   #follow = (): void => {
-    const playing = this.#playback.getSnapshot().playing && this.#feeds.length > 0;
-    if (!playing) {
+    const feed = this.#feeds.at(-1);
+    const { playing } = this.#playback.getSnapshot();
+    if (!feed || !playing || !feed.isSeen) {
       this.#since = undefined;
       clearInterval(this.#timer);
       this.#timer = undefined;
-      this.#set(this.#feeds.length > 0 ? { state: "paused" } : { state: "none" });
+      if (!feed) this.#set({ state: "none" });
+      else this.#set(playing ? { state: "playing", reading: undefined } : { state: "paused" });
       return;
     }
     if (this.#since !== undefined) return;
@@ -162,7 +173,10 @@ export class PreviewFrameRate {
 
   #set(snapshot: FrameRateSnapshot): void {
     const current = this.#snapshot;
-    if (current.state === snapshot.state && snapshot.state !== "playing") return;
+    if (current.state === snapshot.state) {
+      if (snapshot.state !== "playing") return;
+      if (current.state === "playing" && !current.reading && !snapshot.reading) return;
+    }
     this.#snapshot = snapshot;
     this.#emitter.emit();
   }

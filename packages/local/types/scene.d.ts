@@ -130,7 +130,8 @@ declare namespace AnimaQuill {
      * How many pixels a unit takes on a canvas right now: fewer in a small preview, as many as
      * `view.pixelRatio` in the export. It changes while the scene runs, and the callbacks of `frame`
      * run again then, so read it in there, size the canvas by it and draw the frame from scratch.
-     * Outside of them it is `view.pixelRatio`.
+     * Outside of them it is `view.pixelRatio`. Give the canvas a size in CSS, or it shows as large as
+     * it has pixels.
      */
     readonly canvasRatio: number;
     /** Where the file of an asset is, by its id written as it is in the code; "data:," for none. */

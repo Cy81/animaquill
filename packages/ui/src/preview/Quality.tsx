@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Bubble } from "../app/Bubble.tsx";
 import { Tip } from "../app/Tip.tsx";
 import { useWorkbench } from "../app/context.ts";
-import { QUALITY_CHOICES, type QualityChoice, type QualityScale } from "./quality.ts";
+import { playedSize, QUALITY_CHOICES, type QualityChoice, type QualityScale } from "./quality.ts";
 import styles from "./Quality.module.css";
 
 const SCALE_NAMES: Readonly<Record<QualityScale, Exclude<QualityChoice, "auto">>> = {
@@ -11,6 +11,8 @@ const SCALE_NAMES: Readonly<Record<QualityScale, Exclude<QualityChoice, "auto">>
   0.5: "half",
   0.25: "quarter",
 };
+
+const SCALES = { full: 1, half: 0.5, quarter: 0.25 } as const;
 
 /** The name of a choice, with what automatic stands for right now. */
 function useChoiceName() {
@@ -39,11 +41,19 @@ function QualityBubble({ anchor, onClose }: { anchor: DOMRect; onClose: () => vo
   const { previewQuality } = useWorkbench();
   const { t } = useTranslation();
   const hasProxies = useHasProxies();
-  const { choice, scale } = useSyncExternalStore(
+  const { choice, scale, size } = useSyncExternalStore(
     previewQuality.subscribe,
     previewQuality.getSnapshot,
   );
   const name = useChoiceName();
+  /** What it draws while playing: in a small preview several choices come to the same. */
+  const played = (id: QualityChoice) => {
+    if (!size) return "";
+    // Before it was chosen, automatic starts out with all there is.
+    const auto = choice === "auto" ? scale : 1;
+    const { width, height } = playedSize(size, id === "auto" ? auto : SCALES[id]);
+    return `${width}×${height}`;
+  };
   return (
     <Bubble anchor={anchor} title={t("preview.quality.label")} onClose={onClose}>
       <div className={styles.choices} role="radiogroup" aria-label={t("preview.quality.label")}>
@@ -61,6 +71,7 @@ function QualityBubble({ anchor, onClose }: { anchor: DOMRect; onClose: () => vo
             }}
           >
             <strong>{id === choice ? name(id, scale) : t(`preview.quality.${id}`)}</strong>
+            <span className={styles.size}>{played(id)}</span>
             <span>{t(`preview.quality.about.${id}`)}</span>
           </button>
         ))}
