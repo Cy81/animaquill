@@ -65,9 +65,11 @@ test("the report has timings and leaves out names", async ({ page }) => {
   await resourcesIn(page, "assets").first().dblclick();
   await openPanel(page);
   await press(page, "开始记录");
-  await content(page, "preview").getByRole("button", { name: "播放", exact: true }).click();
-  await page.waitForTimeout(1500);
-  await content(page, "preview").getByRole("button", { name: "暂停", exact: true }).click();
+  const play = content(page, "preview").getByRole("button", { name: "播放", exact: true });
+  await play.click();
+  await expect(play).toBeHidden();
+  // To its end: a busy machine is there before anybody could stop it.
+  await expect(play).toBeVisible({ timeout: 20_000 });
   const text = await finishAndRead(page);
   const report = JSON.parse(text);
   expect(report.format).toBe(1);

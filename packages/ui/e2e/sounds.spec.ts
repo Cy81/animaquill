@@ -336,7 +336,6 @@ test.describe("a new sound", () => {
     const all = await heard(page);
     expect(Math.max(...all.map(({ peak }) => peak))).toBeGreaterThan(0.01);
     expect(all[0]?.channels).toBe(2);
-    await button(page, "暂停").click();
   });
 
   test("goes on the timeline in one step, and goes when that is undone", async ({ page }) => {
@@ -355,7 +354,6 @@ test.describe("a new sound", () => {
     const volume = content(page, "properties").getByRole("spinbutton", { name: "音量" });
     await typeInto(volume, "-60");
     expect(await gainsPlayed(page, () => button(page, "播放").click())).toEqual([0.001]);
-    await button(page, "暂停").click();
   });
 });
 
@@ -376,7 +374,6 @@ test.describe("a sound from a folder", () => {
     expect(first?.peak).toBeCloseTo(0.5, 2);
     expect(first?.channels).toBe(1);
     expect(first?.rate).toBe(48_000);
-    await button(page, "暂停").click();
   });
 
   test("can go on the timeline from the list", async ({ page }) => {
@@ -399,7 +396,6 @@ test.describe("a sound from a folder", () => {
     await button(page, "播放").click();
     await expect.poll(async () => (await heard(page)).length).toBeGreaterThan(0);
     expect((await heard(page))[0]?.peak).toBe(0.25);
-    await button(page, "暂停").click();
   });
 
   test("gets its parameters and its seed", async ({ page }) => {
@@ -413,7 +409,6 @@ test.describe("a sound from a folder", () => {
     await button(page, "播放").click();
     await expect.poll(async () => (await heard(page)).length).toBeGreaterThan(0);
     expect((await heard(page))[0]?.peak).toBeCloseTo(0.6, 5);
-    await button(page, "暂停").click();
   });
 
   test("comes out the same every time, whatever else is going on", async ({ page }) => {
@@ -610,7 +605,6 @@ test.describe("code that means harm", () => {
     await button(page, "播放").click();
     await expect.poll(async () => (await heard(page)).length).toBeGreaterThan(0);
     expect((await heard(page))[0]?.peak).toBe(0);
-    await button(page, "暂停").click();
     withoutBlocked(problems);
   });
 
