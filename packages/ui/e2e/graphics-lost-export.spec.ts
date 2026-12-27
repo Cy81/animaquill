@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createProject, writeProject } from "@animaquill/schema";
-import type { Page } from "@playwright/test";
+import type { ConsoleMessage, Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
 import { goToSettingsGroup, settingsOf } from "./ai-support.ts";
 import { emulatedCard, holdBackWebGl, loseGraphics } from "./graphics-support.ts";
@@ -140,9 +140,13 @@ async function open(page: Page, html?: string): Promise<void> {
   await expect(tab(page, "preview")).toBeVisible({ timeout: 90_000 });
 }
 
-/** Calls `at` with every frame that goes into an encoder. Returns what stops that. */
+/**
+ * Calls `at` with every frame that goes into the encoder of an export, which has a window of its
+ * own. The page encodes some, too, for how large the file is going to be. Returns what stops that.
+ */
 function onFrames(page: Page, at: (frame: number) => void): () => void {
-  const listener = (message: { text(): string }) => {
+  const listener = (message: ConsoleMessage) => {
+    if (message.page() === page) return;
     const [what, frame] = message.text().split(" ");
     if (what === "FRAME") at(Number(frame));
   };

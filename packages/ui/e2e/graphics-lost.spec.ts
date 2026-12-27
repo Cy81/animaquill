@@ -293,11 +293,11 @@ async function film(page: Page) {
     void session.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
   });
   await session.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
-  return async () => {
+  const stop = async () => {
     await session.send("Page.stopScreencast");
     await session.detach();
-    return pictures;
   };
+  return { pictures, stop };
 }
 
 test("neither the preview nor the timeline turns white while it plays", async ({ page }) => {
@@ -320,7 +320,7 @@ test("neither the preview nor the timeline turns white while it plays", async ({
     addEventListener("contextlost", () => (seen.lost += 1), true);
     addEventListener("contextrestored", () => (seen.back += 1), true);
   });
-  const stop = await film(page);
+  const { pictures, stop } = await film(page);
   await loseGraphics(page);
   await expect
     .poll(
@@ -334,8 +334,11 @@ test("neither the preview nor the timeline turns white while it plays", async ({
     .toBe(true);
   // Drawn again, and there to see.
   await expect(page.locator("canvas[data-blank]")).toHaveCount(0);
-  const pictures = await stop();
-  expect(pictures.length).toBeGreaterThan(0);
+  // The canvases can be back before the browser shows anything of the page again. What it shows
+  // then is what counts.
+  const before = pictures.length;
+  await expect.poll(() => pictures.length, BACK).toBeGreaterThan(before + 3);
+  await stop();
   const most = await mostWhite(page, pictures, places);
   const said = `${pictures.length} pictures, usually ${usual.join()}, at most ${most.join()}`;
   for (const [index, white] of most.entries()) {
