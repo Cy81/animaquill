@@ -13,6 +13,7 @@ import { onAppearanceChange, sizeScale } from "../theme/watch.ts";
 import type { AiMark } from "../workbench/ai-presence.ts";
 import { aiText } from "../workbench/ai-words.ts";
 import { useCanvas } from "../graphics/use-canvas.ts";
+import { watchPixelRatio } from "../parts/pixel-ratio.ts";
 import { RULER_HEIGHT } from "./editor.ts";
 import { formatTimecode, type FrameRate } from "./frames.ts";
 import type { Pointer } from "./gestures.ts";
@@ -218,20 +219,7 @@ export function useStage(
       measure();
       wheelElement.addEventListener("wheel", onWheel, { passive: false });
 
-      // The ratio changes when the window moves to another screen, or with the browser's zoom. The
-      // query is about one value, so every change needs a new one.
-      let stopRatio = () => {};
-      const watchRatio = () => {
-        stopRatio();
-        const query = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
-        const onChange = () => {
-          measure();
-          watchRatio();
-        };
-        query.addEventListener("change", onChange);
-        stopRatio = () => query.removeEventListener("change", onChange);
-      };
-      watchRatio();
+      const stopRatio = watchPixelRatio(measure);
 
       return () => {
         // The mouse button can come up after this panel is gone, and nobody here would hear of it.

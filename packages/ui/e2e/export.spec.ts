@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import type { Download, Frame, Page } from "@playwright/test";
 import { field, panel, placeImage, png as pngOf, red, typeInto } from "./property-helpers.ts";
-import { needsDevPage, resourcesIn, showTab, type HearsFirst } from "./support.ts";
+import {
+  needsDevPage,
+  previewAtFullSize,
+  resourcesIn,
+  showTab,
+  type HearsFirst,
+} from "./support.ts";
 import {
   canCapture,
   content,
@@ -15,6 +21,9 @@ import {
 
 const WIDTH = 1920;
 const HEIGHT = 1080;
+
+// Room for all the pixels of an export in the preview, which the exported pictures are compared with.
+test.use({ viewport: { width: 4000, height: 2400 } });
 
 const items = (page: Page) => resourcesIn(page, "assets");
 const dialog = (page: Page) => page.getByRole("dialog");
@@ -219,6 +228,7 @@ test.describe("a frame with pictures", () => {
     };
     await placeVideo(page);
     await goTo(page, "0:01/00");
+    await page.setViewportSize({ width: 1440, height: 900 });
     await quality("1/4");
     await expect(content(page, "preview").getByRole("button", { name: "预览画质" })).toHaveText(
       "画质 1/4",
@@ -226,8 +236,9 @@ test.describe("a frame with pictures", () => {
     await expect.poll(async () => close(await colorInPreview(page, 100, 50), BLACK)).toBe(false);
     const png = await exportFrame(page);
     expect(sizeOf(png)).toEqual({ width: WIDTH, height: HEIGHT });
-    // The same as the preview at full quality, pixel for pixel, and not a picture made larger.
+    // The same as the preview with room for all of it, pixel for pixel, and not made larger.
     await quality("全分辨率");
+    await previewAtFullSize(page);
     await expect.poll(() => differenceFromPreview(page, png)).toBeLessThanOrEqual(2);
   });
 

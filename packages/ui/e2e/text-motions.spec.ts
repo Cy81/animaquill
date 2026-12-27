@@ -6,6 +6,7 @@ import {
   content,
   devPageOnly,
   expect,
+  previewAtFullSize,
   showTab,
   test,
   compositor,
@@ -131,8 +132,7 @@ async function still(page: Page): Promise<Buffer> {
 
 test.beforeEach(async ({ page }) => {
   await run(page, "track.add", { id: "words", kind: "video" });
-  await content(page, "preview").getByRole("button", { name: "预览画质" }).click();
-  await page.getByRole("radio", { name: /^全分辨率/ }).click();
+  await previewAtFullSize(page);
 });
 
 /** Once there is a font, a text is seen. */

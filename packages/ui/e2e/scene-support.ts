@@ -197,15 +197,21 @@ export type Color = readonly [red: number, green: number, blue: number, alpha: n
 /** What there is to see as long as there is no compositor. It is no color at all. */
 const NO_COLOR: Color = [-999, -999, -999, -999];
 
-/** The color of a pixel of the picture. Reading it is for tests: nothing in the product does. */
-export const colorAt = async (page: Page, x: number, y: number): Promise<Color> => {
+/**
+ * The color at a place of the picture, in pixels of an export, which is `across` of them wide: the
+ * preview has fewer, as many as it covers on the screen. Reading it is for tests: nothing in the
+ * product does.
+ */
+export const colorAt = async (page: Page, x: number, y: number, across = 1920): Promise<Color> => {
   const read = (await findCompositor(page))?.evaluate(
-    ([left = 0, top = 0]) => {
+    ([left = 0, top = 0, wide = 1]) => {
       const canvas = document.querySelector("canvas");
-      const data = canvas?.getContext("2d")?.getImageData(left, top, 1, 1).data;
+      if (!canvas) return undefined;
+      const scale = canvas.width / wide;
+      const data = canvas.getContext("2d")?.getImageData(left * scale, top * scale, 1, 1).data;
       return data ? ([...data] as unknown as Color) : undefined;
     },
-    [x, y],
+    [x, y, across],
   );
   return (await read?.catch(() => undefined)) ?? NO_COLOR;
 };

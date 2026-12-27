@@ -15,6 +15,8 @@ import { content, devPageOnly, expect, test } from "./support.ts";
 
 devPageOnly("window.aqExecute");
 test.setTimeout(240_000);
+// The preview draws the pixels it has on the screen: with room for all of an export, those.
+test.use({ viewport: { width: 4000, height: 2400 } });
 
 const LIMIT_MS = 2;
 const LIMIT_COMING_MS = 16;
@@ -148,37 +150,40 @@ for (const [name, { moves = false, pops = false, enter }] of [
   });
 }
 
-for (const type of ["text-fade", "text-pop", "text-blur"]) {
-  test(`a title of 22 characters in 4K, ${type}`, async ({ page }) => {
-    test.skip(!process.env["AQ_PERF_GPU"], "needs a graphics card: AQ_PERF_GPU=1");
-    await page.evaluate(() => {
-      const { aqExecute, aqState } = window as unknown as {
-        aqExecute(sent: unknown): { ok: boolean; error?: unknown };
-        aqState(): { manifest: { formats: object[] } };
-      };
-      const [format] = aqState().manifest.formats;
-      const formats = [{ ...format, width: 3840, height: 2160 }];
-      const { ok, error } = aqExecute({ type: "project.setFormats", params: { formats } });
-      if (!ok) throw new Error(JSON.stringify(error));
+test.describe("on a screen with small pixels", () => {
+  test.use({ deviceScaleFactor: 2 });
+  for (const type of ["text-fade", "text-pop", "text-blur"]) {
+    test(`a title of 22 characters in 4K, ${type}`, async ({ page }) => {
+      test.skip(!process.env["AQ_PERF_GPU"], "needs a graphics card: AQ_PERF_GPU=1");
+      await page.evaluate(() => {
+        const { aqExecute, aqState } = window as unknown as {
+          aqExecute(sent: unknown): { ok: boolean; error?: unknown };
+          aqState(): { manifest: { formats: object[] } };
+        };
+        const [format] = aqState().manifest.formats;
+        const formats = [{ ...format, width: 3840, height: 2160 }];
+        const { ok, error } = aqExecute({ type: "project.setFormats", params: { formats } });
+        if (!ok) throw new Error(JSON.stringify(error));
+      });
+      await content(page, "preview").getByRole("button", { name: "预览画质" }).click();
+      await page.getByRole("radio", { name: /^全分辨率/ }).click();
+      await addText(page, "video", 0, {
+        source: { kind: "text", text: "一二三四五六七八九十甲\n乙丙丁戊己庚辛壬癸子丑" },
+        properties: {
+          "text.size": 140,
+          "text.stroke.color": "#e0245e",
+          "text.stroke.width": 10,
+          "text.shadow.color": "#00000080",
+          "text.shadow.y": 10,
+          "text.shadow.blur": 18,
+        },
+        enter: { ...BLUR, type },
+      });
+      const canvas = content(page, "preview").locator("iframe").contentFrame().locator("canvas");
+      await expect
+        .poll(() => canvas.evaluate((element) => (element as HTMLCanvasElement).width))
+        .toBe(3840);
+      await measure(page, `in 4K, ${type}`, LIMIT_COMING_MS);
     });
-    await content(page, "preview").getByRole("button", { name: "预览画质" }).click();
-    await page.getByRole("radio", { name: /^全分辨率/ }).click();
-    await addText(page, "video", 0, {
-      source: { kind: "text", text: "一二三四五六七八九十甲\n乙丙丁戊己庚辛壬癸子丑" },
-      properties: {
-        "text.size": 140,
-        "text.stroke.color": "#e0245e",
-        "text.stroke.width": 10,
-        "text.shadow.color": "#00000080",
-        "text.shadow.y": 10,
-        "text.shadow.blur": 18,
-      },
-      enter: { ...BLUR, type },
-    });
-    const canvas = content(page, "preview").locator("iframe").contentFrame().locator("canvas");
-    await expect
-      .poll(() => canvas.evaluate((element) => (element as HTMLCanvasElement).width))
-      .toBe(3840);
-    await measure(page, `in 4K, ${type}`, LIMIT_COMING_MS);
-  });
-}
+  }
+});

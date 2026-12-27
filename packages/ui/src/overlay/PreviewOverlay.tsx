@@ -11,6 +11,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import { useCanvas } from "../graphics/use-canvas.ts";
+import { watchPixelRatio } from "../parts/pixel-ratio.ts";
 import { aiMarkOf, aiText } from "../workbench/ai-words.ts";
 import type { Grip, Side } from "./editor.ts";
 import type { BoxSide, OverlayPointer } from "./gestures.ts";
@@ -117,19 +118,7 @@ export function PreviewOverlay() {
       const observer = new ResizeObserver(measure);
       observer.observe(element);
       measure();
-      // The ratio changes when the window moves to another screen, or with the browser's zoom.
-      let stopRatio = () => {};
-      const watchRatio = () => {
-        stopRatio();
-        const query = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
-        const onChange = () => {
-          measure();
-          watchRatio();
-        };
-        query.addEventListener("change", onChange);
-        stopRatio = () => query.removeEventListener("change", onChange);
-      };
-      watchRatio();
+      const stopRatio = watchPixelRatio(measure);
       return () => {
         stopRatio();
         observer.disconnect();

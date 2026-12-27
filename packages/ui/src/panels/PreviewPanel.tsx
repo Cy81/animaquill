@@ -21,6 +21,7 @@ import { EmptyProject } from "./EmptyProject.tsx";
 import { VoiceButton, VoiceCountdown } from "../voice/VoiceButton.tsx";
 import { usePictureDrop } from "../text/picture-drop.ts";
 import { PopupMenu } from "../parts/Menu.tsx";
+import { watchPixelRatio } from "../parts/pixel-ratio.ts";
 
 /** Only for whoever records: the page opens without it. */
 const VoiceBar = lazyPart(() => import("../voice/VoiceBar.tsx"));
@@ -113,11 +114,14 @@ function Compositor({ onLink }: { onLink: (link: PreviewLink | undefined) => voi
     // The compositor says hello once it has loaded, so the link has to listen first.
     element.src = compositorUrl;
     place.append(element);
-    const measure = () => link.setViewport(element.clientWidth, element.clientHeight);
+    const measure = () =>
+      link.setViewport(element.clientWidth, element.clientHeight, devicePixelRatio);
     const observer = new ResizeObserver(measure);
     observer.observe(element);
+    const stopRatio = watchPixelRatio(measure);
     measure();
     return () => {
+      stopRatio();
       observer.disconnect();
       const send = link.leave(() => farewell.drop(element));
       onLink(undefined);

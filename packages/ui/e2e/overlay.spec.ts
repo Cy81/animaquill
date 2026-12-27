@@ -329,8 +329,11 @@ async function middleRow(page: Page): Promise<readonly number[]> {
   const frame = await compositor(page);
   return frame.evaluate(() => {
     const canvas = document.querySelector("canvas");
-    const data = canvas?.getContext("2d")?.getImageData(0, 540, 1920, 1).data;
-    return data ? Array.from({ length: 480 }, (_, index) => data[index * 16] ?? 0) : [];
+    if (!canvas) return [];
+    const { width, height } = canvas;
+    const data = canvas.getContext("2d")?.getImageData(0, height / 2, width, 1).data;
+    const at = (index: number) => Math.floor((index * width) / 480) * 4;
+    return data ? Array.from({ length: 480 }, (_, index) => data[at(index)] ?? 0) : [];
   });
 }
 

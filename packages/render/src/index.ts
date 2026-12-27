@@ -338,6 +338,11 @@ export type ToCompositor =
       readonly settled?: RenderPlan;
       /** The picture as it would be exported, when `plan` is not just that. */
       readonly full?: FullPicture;
+      /**
+       * How large it gets once it stands still, where that is not as large as `plan`. What is kept
+       * for going back and forth goes by this, or starting to play would have it all made again.
+       */
+      readonly still?: Pick<RenderPlan, "width" | "height">;
     }
   /**
    * Where the picture goes in the frame of the compositor, in CSS pixels, however many pixels it is

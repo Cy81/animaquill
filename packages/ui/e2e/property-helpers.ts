@@ -132,16 +132,26 @@ export async function dragField(page: Page, locator: Locator, pixels: number, st
 export { compositor, findCompositor };
 
 /**
- * The color of a pixel of the picture, in pixels of the picture. None while there is no picture
+ * The color at a place of the picture, in pixels of an export, which is `across` of them wide: the
+ * preview has fewer, as many as it covers on the screen. None while there is no picture
  * yet, so that polling goes on until there is.
  */
-export const colorAt = async (page: Page, x: number, y: number): Promise<readonly number[]> => {
+export const colorAt = async (
+  page: Page,
+  x: number,
+  y: number,
+  across = 1920,
+): Promise<readonly number[]> => {
   const read = (await findCompositor(page))?.evaluate(
-    ([left = 0, top = 0]) => [
-      ...(document.querySelector("canvas")?.getContext("2d")?.getImageData(left, top, 1, 1).data ??
-        []),
-    ],
-    [x, y],
+    ([left = 0, top = 0, wide = 1]) => {
+      const canvas = document.querySelector("canvas");
+      if (!canvas) return [];
+      const scale = canvas.width / wide;
+      return [
+        ...(canvas.getContext("2d")?.getImageData(left * scale, top * scale, 1, 1).data ?? []),
+      ];
+    },
+    [x, y, across],
   );
   return (await read?.catch(() => undefined)) ?? [];
 };
@@ -150,7 +160,13 @@ export const colorAt = async (page: Page, x: number, y: number): Promise<readonl
 export const near = (found: readonly number[], wanted: Color, within = 2) =>
   wanted.every((value, index) => Math.abs((found[index] ?? -999) - value) <= within);
 
-export const expectColor = (page: Page, x: number, y: number, wanted: Color, within = 2) =>
-  expect.poll(async () => near(await colorAt(page, x, y), wanted, within)).toBe(true);
+export const expectColor = (
+  page: Page,
+  x: number,
+  y: number,
+  wanted: Color,
+  within = 2,
+  across = 1920,
+) => expect.poll(async () => near(await colorAt(page, x, y, across), wanted, within)).toBe(true);
 
 export const BLACK: Color = [0, 0, 0];

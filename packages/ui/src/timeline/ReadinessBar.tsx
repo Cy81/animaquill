@@ -16,7 +16,7 @@ import { changeName } from "../chat/objectName.ts";
 import { Bubble } from "../parts/Bubble.tsx";
 import { Button } from "../parts/Button.tsx";
 import { describeStatus } from "../preview/problems.ts";
-import type { QualityChoice, QualityScale } from "../preview/quality.ts";
+import { smallerChoice, type QualitySnapshot } from "../preview/quality.ts";
 import type { ReadinessCause, ReadinessStretch } from "../preview/readiness.ts";
 import type { ProxyState } from "../proxy/proxies.ts";
 import { fileName } from "../resources/project-resources.ts";
@@ -310,12 +310,6 @@ function Causes({
   );
 }
 
-const SMALLER: Readonly<Record<QualityScale, QualityChoice | undefined>> = {
-  1: "half",
-  0.5: "quarter",
-  0.25: undefined,
-};
-
 /** What people can do about a cause right there, or how far that is. */
 function Remedy({
   cause,
@@ -329,7 +323,7 @@ function Remedy({
   cause: ReadinessCause;
   span: string;
   states: ReadonlyMap<string, ProxyState>;
-  quality: { readonly choice: QualityChoice; readonly scale: QualityScale };
+  quality: QualitySnapshot;
   workbench: Workbench;
   names: Names;
   onDone: () => void;
@@ -345,7 +339,7 @@ function Remedy({
     onDone();
     requestAnimationFrame(run);
   };
-  const smaller = SMALLER[quality.scale];
+  const smaller = smallerChoice(quality);
   const lower =
     smaller &&
     button(t("readiness.action.quality"), () => workbench.previewQuality.choose(smaller));

@@ -201,7 +201,7 @@ test.describe("a scene from the start", () => {
         setInterval(() => {
           const canvas = document.querySelector("canvas");
           if (!canvas || !small) return;
-          small.drawImage(canvas, 960, 540, 1, 1, 0, 0, 1, 1);
+          small.drawImage(canvas, canvas.width / 2, canvas.height / 2, 1, 1, 0, 0, 1, 1);
           const [red = 0, green = 0] = small.getImageData(0, 0, 1, 1).data;
           const now = red > 200 ? "red" : green > 200 ? "green" : "empty";
           if (colors.at(-1) !== now) colors.push(now);
@@ -476,7 +476,10 @@ test.describe("a scene from the start", () => {
         .poll(async () =>
           (await compositor(page)).evaluate(() => {
             const canvas = document.querySelector("canvas");
-            const row = canvas?.getContext("2d")?.getImageData(0, 120, 1000, 1).data ?? [];
+            if (!canvas) return 0;
+            const scale = canvas.width / 1920;
+            const row =
+              canvas.getContext("2d")?.getImageData(0, 120 * scale, 1000 * scale, 1).data ?? [];
             let edges = 0;
             for (let x = 4; x < row.length; x += 4) {
               if (Math.abs((row[x] as number) - (row[x - 4] as number)) > 100) edges += 1;
@@ -513,8 +516,13 @@ test.describe("a scene from the start", () => {
       body { background: linear-gradient(to right, #f00 50%, #0f0 50%) }
     </style>`;
 
-    const isNear = async (page: Page, x: number, y: number, color: readonly number[]) =>
-      distance(await colorAt(page, x, y), color) < 12;
+    const isNear = async (
+      page: Page,
+      x: number,
+      y: number,
+      color: readonly number[],
+      across?: number,
+    ) => distance(await colorAt(page, x, y, across), color) < 12;
 
     test("moves", async ({ page }) => {
       await openScene(page, HALVES, { properties: { "transform.x": 300 } });
@@ -552,7 +560,7 @@ test.describe("a scene from the start", () => {
       await openScene(page, circle, { properties });
       await expect.poll(() => isNear(page, 960, 440, [255, 255, 0])).toBe(true);
       expect(await isNear(page, 960, 640, [0, 0, 255])).toBe(true);
-      expect(await isNear(page, 1100, 540, [0, 0, 255])).toBe(true);
+      expect(await isNear(page, 1100, 560, [0, 0, 255])).toBe(true);
       expect(await isNear(page, 1200, 540, BLACK)).toBe(true);
     });
 
@@ -561,10 +569,10 @@ test.describe("a scene from the start", () => {
     }) => {
       const format = { id: "small", name: "小", width: 960, height: 540, fps: "30" };
       await importFolder(page, projectFolder({ a: { "index.html": HALVES } }, [{}], format));
-      await expect.poll(() => isNear(page, 20, 270, [255, 0, 0])).toBe(true);
-      expect(await isNear(page, 460, 270, [255, 0, 0])).toBe(true);
-      expect(await isNear(page, 500, 270, [0, 255, 0])).toBe(true);
-      expect(await isNear(page, 940, 270, [0, 255, 0])).toBe(true);
+      await expect.poll(() => isNear(page, 20, 270, [255, 0, 0], 960)).toBe(true);
+      expect(await isNear(page, 460, 270, [255, 0, 0], 960)).toBe(true);
+      expect(await isNear(page, 500, 270, [0, 255, 0], 960)).toBe(true);
+      expect(await isNear(page, 940, 270, [0, 255, 0], 960)).toBe(true);
     });
 
     test("stretches its picture to a box that is only being tried", async ({ page }) => {
@@ -1219,7 +1227,9 @@ test.describe("a new scene", () => {
     const fingerprint = async (page: Page) =>
       (await compositor(page)).evaluate(() => {
         const canvas = document.querySelector("canvas");
-        const { data } = canvas?.getContext("2d")?.getImageData(0, 0, 1920, 1080) ?? { data: [] };
+        if (!canvas) return 0;
+        const { width, height } = canvas;
+        const { data } = canvas.getContext("2d")?.getImageData(0, 0, width, height) ?? { data: [] };
         let sum = 0;
         for (let index = 0; index < data.length; index += 4099) sum += data[index] as number;
         return sum;
@@ -1303,10 +1313,8 @@ test.describe("a scene at a lower quality of the preview", () => {
     expect(await sceneFrames(page)).toEqual([before]);
     expect(await ratioOf(before)).toEqual(["1", 1920]);
     if (!canCapture) return;
-    // Where the square is at the start, in a quarter of the pixels: the picture is as large as before.
-    await expect
-      .poll(async () => distance(await colorAt(page, 50 / 4, 540 / 4), WHITE))
-      .toBeLessThan(8);
-    expect(distance(await colorAt(page, 200 / 4, 540 / 4), BLACK)).toBeLessThan(8);
+    // Where the square is at the start: the picture is as large as before.
+    await expect.poll(async () => distance(await colorAt(page, 50, 540), WHITE)).toBeLessThan(8);
+    expect(distance(await colorAt(page, 200, 540), BLACK)).toBeLessThan(8);
   });
 });

@@ -3,7 +3,16 @@ import { readFile } from "node:fs/promises";
 import { chromium, type Download, type Frame, type Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, Input } from "mediabunny";
 import { canCapture, goTo, importFolder, projectFolder } from "./scene-support.ts";
-import { chooseFromMenu, content, devPageOnly, editorReady, expect, tab, test } from "./support.ts";
+import {
+  chooseFromMenu,
+  content,
+  devPageOnly,
+  editorReady,
+  expect,
+  previewAtFullSize,
+  tab,
+  test,
+} from "./support.ts";
 import { COMPUTERS, computerWith } from "./font-support.ts";
 
 /**
@@ -148,11 +157,6 @@ async function settled(page: Page): Promise<Seen> {
   return last as Seen;
 }
 
-const quality = async (page: Page, name: string) => {
-  await content(page, "preview").getByRole("button", { name: "预览画质" }).click();
-  await page.getByRole("radio", { name: new RegExp(`^${name}`) }).click();
-};
-
 const at = (x: number, y: number, more: Properties = {}): Properties => ({
   "transform.x": x,
   "transform.y": y,
@@ -269,7 +273,7 @@ test("texts are in a still of a frame as they are in the preview, whatever they 
 }) => {
   await addBoard(page);
   await goTo(page, "0:01/00");
-  await quality(page, "全分辨率");
+  await previewAtFullSize(page);
   await settled(page);
   const png = await exportFrame(page);
   expect((await look(page, png)).difference).toBeLessThanOrEqual(2);
@@ -311,7 +315,7 @@ test("the word being said has a color of its own until the next word or a pause,
       properties: { "text.size": 160, ...clip.properties },
     })),
   );
-  await quality(page, "全分辨率");
+  await previewAtFullSize(page);
   const seen = async (time: string) => {
     await goTo(page, time);
     return (await settled(page)).sum;
@@ -370,7 +374,7 @@ test("a word pops at its moment with its outline and shadow, and then is as if i
     },
   ]);
   await run(page, "clip.setTransition", { clip: "comes", enter });
-  await quality(page, "全分辨率");
+  await previewAtFullSize(page);
   const seen = async (time: string) => {
     await goTo(page, time);
     return settled(page);
@@ -448,7 +452,7 @@ test("what is beside a word that pops fades in as it would without it", async ({
   ]);
   const enter = { type: "text-fade", duration: "3", values: { by: "all" } };
   for (const clip of ["pops", "plain"]) await run(page, "clip.setTransition", { clip, enter });
-  await quality(page, "全分辨率");
+  await previewAtFullSize(page);
   // The second line, and the background around it. The word is on its way back in the first three.
   for (const frame of ["00", "04", "08", "09"]) {
     const times = [`0:01/${frame}`, `0:06/${frame}`] as const;
@@ -485,7 +489,7 @@ test("a text that moves, grows and turns is the same in a still", async ({ page 
       },
     },
   ]);
-  await quality(page, "全分辨率");
+  await previewAtFullSize(page);
   for (const time of ["0:00/10", "0:01/07", "0:02/20"]) {
     await goTo(page, time);
     await settled(page);
@@ -504,9 +508,10 @@ test("lines break at the same places whatever the preview draws at", async ({ pa
     },
   ]);
   await goTo(page, "0:01/00");
-  const seen: Seen[] = [];
-  for (const name of ["全分辨率", "1/2", "1/4"]) {
-    await quality(page, name);
+  await previewAtFullSize(page);
+  const seen: Seen[] = [await settled(page)];
+  for (const width of [2000, 1200]) {
+    await page.setViewportSize({ width, height: 900 });
     seen.push(await settled(page));
   }
   const [full, ...others] = seen as [Seen, ...Seen[]];
@@ -581,7 +586,7 @@ test("effects and transitions work on captions, and past the edges of their box"
     },
   ]);
   await goTo(page, "0:01/00");
-  await quality(page, "全分辨率");
+  await previewAtFullSize(page);
   const sharp = await settled(page);
   await run(page, "effect.add", {
     clip: "caption",
@@ -682,7 +687,7 @@ test("a title and captions are in a video as they are in the preview", async ({ 
   });
   await run(page, "section.update", { section, duration: "3" });
   await goTo(page, "0:01/15");
-  await quality(page, "全分辨率");
+  await previewAtFullSize(page);
   await settled(page);
   const png = await exportFrame(page);
   expect((await look(page, png)).difference).toBeLessThanOrEqual(2);

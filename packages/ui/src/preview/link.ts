@@ -37,13 +37,14 @@ import type { MediaLibrary } from "../media/library.ts";
 import type { StandIn, StandIns } from "../proxy/proxies.ts";
 import type { ElementBoxes } from "../overlay/element-boxes.ts";
 import type { SceneHandles } from "../overlay/scene-handles.ts";
-import { placePicture } from "../overlay/screen.ts";
+import { pixelsOn, placePicture } from "../overlay/screen.ts";
 import type { SceneRegistrations } from "../properties/registrations.ts";
 import type { PreviewedValues, PropertyWriter } from "../properties/writer.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
 import { sceneContent } from "./content.ts";
 import type { FrameRateFeed, PreviewFrameRate } from "./frame-rate.ts";
 import { drawSize } from "./draw-size.ts";
+import { PictureMotion, Settled } from "./motion.ts";
 import type { PictureSizes, PreviewQuality } from "./quality.ts";
 import { KeyboardKeeper } from "./keyboard.ts";
 import { CompositorLine } from "./line.ts";
@@ -227,6 +228,13 @@ function drawnAt(plan: RenderPlan, { width, height }: Size): RenderPlan {
   return width === plan.width && height === plan.height ? plan : { ...plan, width, height };
 }
 
+/** The frame of the compositor, in CSS pixels, and how many pixels of the screen go into one. */
+interface Viewport extends Size {
+  readonly ratio: number;
+}
+
+const isSameSize = (a: Size, b: Size) => a.width === b.width && a.height === b.height;
+
 /** Which state of its scene each clip shows. */
 function revisionsOf({ layers }: RenderPlan): ReadonlyMap<string, string> {
   const revisions = new Map<string, string>();
@@ -290,8 +298,18 @@ export class PreviewLink {
   readonly #elements: ElementBoxes | undefined;
   /** What the last plan was drawn at. */
   #drawn: Size | undefined;
-  /** The frame of the compositor, in CSS pixels, once somebody measured it. */
-  #viewport: Size | undefined;
+  /** The frame of the compositor, once somebody measured it. */
+  #viewport: Viewport | undefined;
+  /** What the pixels go by: while somebody drags the edge, the browser stretches the picture. */
+  readonly #settled = new Settled<Viewport>(
+    () => this.#sendPlan(),
+    (a, b) => isSameSize(a, b) && a.ratio === b.ratio,
+  );
+  /** A picture that moves can have fewer pixels than one that stands still, see `drawSize`. */
+  readonly #motion = new PictureMotion(() => {
+    // The first plan goes by it anyway, and has to come behind where the playhead is.
+    if (this.#plan) this.#sendPlan();
+  });
   /** Where the compositor was last told to put the picture. */
   #placed: string | undefined;
   #ready = false;
@@ -403,6 +421,8 @@ export class PreviewLink {
       stopHandles?.();
       stopElements?.();
       this.#watch.dispose();
+      this.#motion.dispose();
+      this.#settled.dispose();
       this.#painted.dispose();
       stopQuality();
       quality.noteSize(undefined);
@@ -560,6 +580,7 @@ export class PreviewLink {
       this.#onProblem(data.id);
       this.#readiness?.cannotDecode(data.id);
     } else if (data.type === "health") {
+      this.#quality.notePlayed(data.second);
       this.#readiness?.played(data.second);
     } else if (data.type === "slow-video") {
       // About the video itself: what stands in for it is as good as it gets.
@@ -577,11 +598,20 @@ export class PreviewLink {
     }
   };
 
-  /** The size of the frame of the compositor, in CSS pixels. None while its tab is behind another. */
-  setViewport(width: number, height: number): void {
+  /**
+   * The size of the frame of the compositor, in CSS pixels, and how many pixels of the screen go
+   * into one. None while its tab is behind another. The picture goes to its place right away.
+   */
+  setViewport(width: number, height: number, ratio = 1): void {
     if (!(width > 0 && height > 0)) return;
-    this.#viewport = { width, height };
-    this.#sendView(this.#quality.getSnapshot().size);
+    this.#viewport = { width, height, ratio };
+    const { size } = this.#quality.getSnapshot();
+    if (size) {
+      const sizes = { ...size, ratio };
+      this.#sendView(sizes);
+      this.#quality.noteSize(sizes);
+    }
+    this.#settled.note(this.#viewport);
   }
 
   /** Where the picture goes, for the compositor to put it there: see `placePicture`. */
@@ -665,9 +695,12 @@ export class PreviewLink {
     const plan = built && inColor(built, shownColor);
     if (!plan) return;
     const full = { width: plan.width, height: plan.height };
-    const drawn = drawSize({ full, quality: this.#quality.getSnapshot().scale, moving: false });
-    const isSameSize = drawn.width === this.#drawn?.width && drawn.height === this.#drawn.height;
-    if (this.#plan && samePlan(plan, this.#plan) && isSameSize) return;
+    const { drawn, still, sizes } = this.#sizesOf(full);
+    if (this.#plan && samePlan(plan, this.#plan) && this.#drawn && isSameSize(drawn, this.#drawn)) {
+      // The room for it can be another all the same.
+      this.#quality.noteSize(sizes);
+      return;
+    }
     this.#plan = plan;
     this.#drawn = drawn;
     this.#layers = new Map(plan.layers.map((layer) => [layer.id, layer]));
@@ -686,15 +719,33 @@ export class PreviewLink {
     const shown = this.#showing(state, plan);
     const scaled = drawnAt(plan, drawn);
     // Before the plan, so that the first picture is in its place already.
-    this.#sendView({ shown: drawn, full });
+    this.#sendView(sizes);
     this.#send({
       type: "plan",
       plan: shown === plan ? scaled : drawnAt(shown, drawn),
       ...(shown !== plan && { settled: scaled }),
       full,
+      ...(!isSameSize(still, drawn) && { still }),
     });
-    this.#quality.noteSize({ shown: drawn, full });
+    this.#quality.noteSize(sizes);
   };
+
+  /** How many pixels a picture gets now and once it stands still, and what others need of that. */
+  #sizesOf(full: Size) {
+    const at = this.#settled.value;
+    const screen = at && pixelsOn(placePicture(at, { full, ratio: at.ratio }), at.ratio);
+    const known = { full, quality: this.#quality.getSnapshot().scale, screen };
+    const drawn = drawSize({ ...known, moving: this.#motion.moving });
+    const still = drawSize({ ...known, moving: false });
+    const sizes: PictureSizes = {
+      shown: drawn,
+      full,
+      ...(screen && { room: Math.min(screen.width / full.width, 1) }),
+      // Where the picture is goes by the frame as it is now, see `setViewport`.
+      ...(this.#viewport && { ratio: this.#viewport.ratio }),
+    };
+    return { drawn, still, sizes };
+  }
 
   /** Only what changed crosses over, because this happens with every move of a drag. */
   #sendPreview = (): void => {
@@ -775,6 +826,8 @@ export class PreviewLink {
     const shown = held ?? tried;
     // Moving the playhead while playing starts playing over from there.
     const { playing: moving, rate } = this.#timeline.getSnapshot();
+    // Before the time, so that the first picture that moves is drawn as one.
+    this.#motion.play(moving);
     // Backwards and slower than normal, the picture follows the playhead frame by frame, as when
     // people drag it: scenes cannot run backwards, and their timers would run at another speed.
     const playing = moving && rate >= 1 && !shown;
@@ -783,6 +836,7 @@ export class PreviewLink {
     this.#lastPlayback = shown ? undefined : playbackStart;
     const seconds = shown ? shown.seconds : frame / model.rate.fps;
     if (seconds !== this.#lastSeconds) {
+      if (this.#lastSeconds !== undefined) this.#motion.moved();
       this.#lastSeconds = seconds;
       this.#noteStarting(seconds);
       this.#send({ type: "seek", seconds, jump: !carried });

@@ -144,7 +144,7 @@ import { PositionNudge } from "../overlay/nudge.ts";
 import { SceneHandles } from "../overlay/scene-handles.ts";
 import { PreviewFrameRate } from "../preview/frame-rate.ts";
 import { describeProblem, sceneClipName } from "../preview/problems.ts";
-import { PreviewQuality } from "../preview/quality.ts";
+import { playedShare, PreviewQuality } from "../preview/quality.ts";
 import { PreviewStatus } from "../preview/status.ts";
 import { ProblemList, sceneProblem, type ListedProblem } from "../problems/list.ts";
 import { OutputDifferences } from "../problems/output.ts";
@@ -1092,7 +1092,7 @@ export class Workbench {
       standsIn: (file) =>
         this.previewQuality.getSnapshot().choice !== "full" &&
         this.proxies?.standInFor(file) !== undefined,
-      scale: () => this.previewQuality.getSnapshot().scale,
+      scale: () => playedShare(this.previewQuality.getSnapshot()),
       disturbed: () => {
         const { count, comparing } = this.trials.getSnapshot();
         const isRendering = (looks: FrameLooks) => looks.getSnapshot().kind === "rendering";

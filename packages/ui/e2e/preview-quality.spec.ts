@@ -1,11 +1,11 @@
 import type { Download, Page } from "@playwright/test";
 import { openFile, replaceAll, save } from "./code-support.ts";
 import { canCapture, goTo, openForScenes, openScene, sceneFrames } from "./scene-support.ts";
-import { compositor, content, expect, test } from "./support.ts";
+import { compositor, content, expect, previewAtFullSize, test } from "./support.ts";
 
 /**
- * What the quality of the preview changes, and what it does not: a scene that runs goes on, its code
- * sees what it would see in an export, and the picture is the same one with fewer pixels.
+ * How many pixels the preview draws, and what does not change with that: a scene that runs goes on,
+ * its code sees what it would see in an export, and the picture is the same one with fewer pixels.
  */
 
 test.use({ withProject: false });
@@ -83,15 +83,15 @@ const pictureOf = async (page: Page) =>
     return { width: canvas.width, hash, small: [...reduced] };
   });
 
-/** The picture once it has this width and stopped changing. */
-async function settledPicture(page: Page, width: number) {
+/** The picture once it stopped changing, with this width if there is one. */
+async function settledPicture(page: Page, width?: number) {
   let last = await pictureOf(page);
   await expect
     .poll(
       async () => {
         const before = last;
         last = await pictureOf(page);
-        return last.width === width && last.hash === before.hash;
+        return (width === undefined || last.width === width) && last.hash === before.hash;
       },
       { intervals: [300] },
     )
@@ -112,29 +112,161 @@ async function open(page: Page): Promise<void> {
   await goTo(page, "2");
 }
 
+/**
+ * How many pixels it draws across, how many the screen has there, and how far the edges of the picture
+ * are from pixels of the screen, at most. The browser of the tests only tells the page of the editor
+ * that its screen has small pixels, and not the frames in it.
+ */
+const widthsOf = async (page: Page) =>
+  (await compositor(page)).evaluate(
+    (ratio) => {
+      const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+      const box = canvas.getBoundingClientRect();
+      const edges = [box.left, box.top, box.right, box.bottom].map((edge) => edge * ratio);
+      return {
+        drawn: canvas.width,
+        screen: Math.round(box.width * ratio),
+        off: Math.max(...edges.map((edge) => Math.abs(edge - Math.round(edge)))),
+      };
+    },
+    await page.evaluate(() => devicePixelRatio),
+  );
+
 test("a scene that runs goes on, and shows the same frame with fewer pixels", async ({ page }) => {
   await open(page);
+  await previewAtFullSize(page);
   const full = await settledPicture(page, 1920);
   await mark(page);
-  for (const [quality, width] of [
-    ["1/4", 480],
-    ["1/2", 960],
-  ] as const) {
-    await choose(page, quality);
-    const picture = await settledPicture(page, width);
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 1000, height: 700 },
+  ]) {
+    await page.setViewportSize(size);
+    await expect.poll(async () => (await widthsOf(page)).drawn).toBeLessThan(size.width);
+    const picture = await settledPicture(page, (await widthsOf(page)).screen);
     const off = picture.small.map((part, index) => Math.abs(part - (full.small[index] ?? 0)));
     expect(off.reduce((sum, part) => sum + part, 0) / off.length).toBeLessThan(4);
   }
-  await choose(page, "全分辨率");
+  await previewAtFullSize(page);
   expect((await settledPicture(page, 1920)).hash).toBe(full.hash);
   expect(await scenesIn(page)).toEqual([{ ratio: 1, marked: true }]);
+});
+
+for (const [ratio, name] of [
+  [1, "a usual screen"],
+  [2, "a screen with small pixels"],
+] as const) {
+  test.describe(`on ${name}`, () => {
+    // Room for more than half of the picture, so that both of the smaller ones make a difference.
+    test.use({ deviceScaleFactor: ratio, viewport: { width: 2400, height: 1500 } });
+
+    test("it draws what the screen shows, and while it plays no more than the quality", async ({
+      page,
+    }) => {
+      await open(page);
+      await settledPicture(page);
+      await mark(page);
+      const { screen } = await widthsOf(page);
+      expect(screen).toBeGreaterThan(1000);
+      for (const [quality, most] of [
+        ["1/4", 480],
+        ["1/2", 960],
+        ["全分辨率", 1920],
+      ] as const) {
+        await choose(page, quality);
+        const still = await widthsOf(page);
+        expect(still.drawn).toBe(screen);
+        expect(still.off).toBeLessThan(0.01);
+        await page.keyboard.press("Space");
+        await expect.poll(async () => (await widthsOf(page)).drawn).toBe(Math.min(screen, most));
+        // The picture stays where it is.
+        expect((await widthsOf(page)).screen).toBe(screen);
+        await page.keyboard.press("Space");
+        await expect.poll(async () => (await widthsOf(page)).drawn).toBe(screen);
+      }
+      expect(await scenesIn(page)).toEqual([{ ratio: 1, marked: true }]);
+    });
+  });
+}
+
+test("no frame is empty while the panel gets another size and playing starts and stops", async ({
+  page,
+}) => {
+  await open(page);
+  await choose(page, "1/4");
+  await settledPicture(page);
+  const frame = await compositor(page);
+  // On every frame of the screen, how many pixels it has and whether the background is there.
+  await frame.evaluate(() => {
+    const seen = { widths: new Set<number>(), empty: 0, frames: 0 };
+    Object.assign(window, { seen });
+    const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+    const small = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+    const look = () => {
+      small?.drawImage(canvas, 4, 4, 1, 1, 0, 0, 1, 1);
+      const [red = 0, green = 0, blue = 0] = small?.getImageData(0, 0, 1, 1).data ?? [];
+      seen.frames += 1;
+      seen.widths.add(canvas.width);
+      if (Math.abs(red - 0x22) + Math.abs(green - 0x33) + Math.abs(blue - 0x44) > 12) {
+        seen.empty += 1;
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  for (const width of [1200, 1500, 1300, 1700]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await expect
+      .poll(async () => {
+        const { drawn, screen } = await widthsOf(page);
+        return drawn === screen;
+      })
+      .toBe(true);
+    await page.keyboard.press("Space");
+    await expect.poll(async () => (await widthsOf(page)).drawn).toBe(480);
+    await page.keyboard.press("Space");
+  }
+  const seen = await frame.evaluate(() => {
+    const { widths, empty, frames } = (
+      window as unknown as { seen: { widths: Set<number>; empty: number; frames: number } }
+    ).seen;
+    return { widths: widths.size, empty, frames };
+  });
+  expect(seen.widths).toBeGreaterThan(3);
+  expect(seen.frames).toBeGreaterThan(20);
+  expect(seen.empty).toBe(0);
+});
+
+test("a canvas that goes by `aq.canvasRatio` has the pixels of the preview", async ({ page }) => {
+  await openForScenes(page);
+  await openScene(
+    page,
+    `<!doctype html><style>body { margin: 0; background: #234 }</style>
+    <canvas style="width: 400px; height: 400px"></canvas><script>
+      const canvas = document.querySelector("canvas");
+      aq.frame(() => { canvas.width = canvas.height = Math.round(400 * aq.canvasRatio); });
+    </script>`,
+  );
+  const wide = async () => {
+    const [scene] = await sceneFrames(page);
+    return scene?.evaluate(() => document.querySelector("canvas")?.width).catch(() => undefined);
+  };
+  const isAsLarge = async () => {
+    const { drawn, screen } = await widthsOf(page);
+    return drawn === screen && (await wide()) === Math.round((400 * drawn) / 1920);
+  };
+  await expect.poll(isAsLarge).toBe(true);
+  const before = (await wide()) ?? 0;
+  await page.setViewportSize({ width: 2000, height: 1300 });
+  await expect.poll(async () => (await wide()) ?? 0).toBeGreaterThan(before);
+  await expect.poll(isAsLarge).toBe(true);
 });
 
 test("the picture stays in the middle before the editor has said where it goes", async ({
   page,
 }) => {
   await open(page);
-  await settledPicture(page, 1920);
+  await settledPicture(page);
   const frame = await compositor(page);
   const placeOf = () =>
     frame.evaluate(() => {
@@ -144,7 +276,8 @@ test("the picture stays in the middle before the editor has said where it goes",
       return { inner: innerWidth, width: box.width, off: Math.max(Math.abs(left), Math.abs(top)) };
     });
   const before = await placeOf();
-  expect(before.off).toBeLessThan(0.1);
+  // Its edges are on pixels of the screen, so that it can be half of one away from the middle.
+  expect(before.off).toBeLessThanOrEqual(0.5);
   // As while the edge of the panel moves: the frame has its new size, and the editor has not noticed.
   await page.locator('iframe[data-compositor="preview"]').evaluate((element) => {
     for (const name of ["clientWidth", "clientHeight"] as const) {
@@ -155,7 +288,7 @@ test("the picture stays in the middle before the editor has said where it goes",
   await expect.poll(async () => (await placeOf()).inner).toBeLessThan(before.inner);
   const { width, off } = await placeOf();
   expect(width).toBeCloseTo(before.width);
-  expect(off).toBeLessThan(0.1);
+  expect(off).toBeLessThanOrEqual(0.5);
 });
 
 test("code that loads again sees the size of the export at every quality", async ({ page }) => {
@@ -176,9 +309,7 @@ test("an export is the frame of the preview pixel by pixel, whatever quality cam
   page,
 }) => {
   await open(page);
-  await choose(page, "1/4");
-  await settledPicture(page, 480);
-  await choose(page, "全分辨率");
+  await previewAtFullSize(page);
   const shown = await settledPicture(page, 1920);
   const exportNow = async () => {
     const download = page.waitForEvent("download");
@@ -202,6 +333,7 @@ test("an export is the frame of the preview pixel by pixel, whatever quality cam
     }, png.toString("base64"));
   expect(await hashOf(await exportNow())).toBe(shown.hash);
   await choose(page, "1/4");
-  await settledPicture(page, 480);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(async () => (await widthsOf(page)).drawn).toBeLessThan(1440);
   expect(await hashOf(await exportNow())).toBe(shown.hash);
 });

@@ -38,6 +38,9 @@ export const AUTO_RULES = {
   gains: 0.9,
 } as const;
 
+/** The sharpest one that draws clearly less than what is drawn now, if any does. */
+const lowerThan = (now: number) => QUALITY_SCALES.find((scale) => scale < now * AUTO_RULES.gains);
+
 /** What else there is to know when a reading comes. */
 export interface AutoHints {
   /** The share of the full resolution that there is room for on the screen: it never draws more. */
@@ -109,9 +112,8 @@ export class AutoQuality {
 
   /** The next level that draws clearly less than this one, for this much room on the screen. */
   #lower(room: number): number | undefined {
-    const now = Math.min(this.scale, room);
-    const lower = QUALITY_SCALES.findIndex((scale) => scale < now * AUTO_RULES.gains);
-    return lower === -1 ? undefined : lower;
+    const lower = lowerThan(Math.min(this.scale, room));
+    return lower === undefined ? undefined : QUALITY_SCALES.indexOf(lower);
   }
 
   #go(level: number): void {
@@ -130,11 +132,21 @@ interface Size {
 export interface PictureSizes {
   /** What it draws. */
   readonly shown: Size;
-  /** What it would draw at full quality, which is what an export gets. */
+  /** What an export gets. */
   readonly full: Size;
+  /** The share of that which there is room for on the screen, all of it where nobody knows. */
+  readonly room?: number;
+  /** How many pixels of the screen go into a CSS pixel there. */
+  readonly ratio?: number;
 }
 
 const sameSize = (a: Size, b: Size) => a.width === b.width && a.height === b.height;
+
+const sameSizes = (a: PictureSizes, b: PictureSizes) =>
+  sameSize(a.shown, b.shown) &&
+  sameSize(a.full, b.full) &&
+  a.room === b.room &&
+  a.ratio === b.ratio;
 
 export interface QualitySnapshot {
   readonly choice: QualityChoice;
@@ -142,6 +154,16 @@ export interface QualitySnapshot {
   readonly scale: QualityScale;
   /** The pixels of what the preview was last given, while there is one. */
   readonly size: PictureSizes | undefined;
+}
+
+/** The share of the full resolution that is drawn while it plays: never more than there is room for. */
+export const playedShare = ({ scale, size }: Pick<QualitySnapshot, "scale" | "size">): number =>
+  Math.min(scale, size?.room ?? 1);
+
+/** The choice that would have it play with clearly fewer pixels than now, if there is one. */
+export function smallerChoice(now: Pick<QualitySnapshot, "scale" | "size">) {
+  const lower = lowerThan(playedShare(now));
+  return QUALITY_CHOICES.find((choice) => choice !== "auto" && FIXED[choice] === lower);
 }
 
 const SETTINGS_KEY = "previewQuality";
@@ -163,7 +185,6 @@ export class PreviewQuality {
   readonly #settings: SettingsStore;
   readonly #emitter = new Emitter();
   #auto = new AutoQuality();
-  #room = 1;
   #decoding = false;
   #snapshot: QualitySnapshot = { choice: "auto", scale: 1, size: undefined };
 
@@ -172,13 +193,9 @@ export class PreviewQuality {
     frameRate.onReading((reading) => {
       if (!reading) this.#decoding = false;
       if (this.#snapshot.choice !== "auto") return;
-      if (this.#auto.note(reading, { room: this.#room, decoding: this.#decoding })) this.#update();
+      const { room = 1 } = this.#snapshot.size ?? {};
+      if (this.#auto.note(reading, { room, decoding: this.#decoding })) this.#update();
     });
-  }
-
-  /** The share of the full resolution that the picture has room for on the screen. */
-  noteRoom(room: number): void {
-    this.#room = room;
   }
 
   /** What a second of playing came to, which says what held frames back. */
@@ -208,12 +225,7 @@ export class PreviewQuality {
   /** What the preview got last, or undefined once it is gone. */
   noteSize(size: QualitySnapshot["size"]): void {
     const was = this.#snapshot.size;
-    if (
-      was === size ||
-      (was && size && sameSize(was.shown, size.shown) && sameSize(was.full, size.full))
-    ) {
-      return;
-    }
+    if (was === size || (was && size && sameSizes(was, size))) return;
     this.#set({ ...this.#snapshot, size });
   }
 

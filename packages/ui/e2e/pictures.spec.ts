@@ -14,7 +14,16 @@ import {
 } from "./ai-support.ts";
 import { clips, colorAt, expectColor, goTo, near, row, type Color } from "./property-helpers.ts";
 import { chooseFolder } from "./scene-support.ts";
-import { content, expect, needsDevPage, resourcesIn, showTab, tab, test } from "./support.ts";
+import {
+  compositor,
+  content,
+  expect,
+  needsDevPage,
+  resourcesIn,
+  showTab,
+  tab,
+  test,
+} from "./support.ts";
 
 /**
  * Pictures other than photos: drawings (SVG), which are sharp at any size and cannot do anything,
@@ -379,7 +388,7 @@ test.describe("images that move", () => {
         ];
         for (const [time, color] of moments) {
           await goTo(page, time);
-          await expectColor(page, 320, 180, color, within);
+          await expectColor(page, 320, 180, color, within, 640);
         }
         await goTo(page, "0:01/20");
         const [found] = await colorsIn(page, await exportFrame(page), [[320, 180]]);
@@ -404,7 +413,7 @@ test.describe("images that move", () => {
         ["0:02/28", BLUE],
       ] as const) {
         await goTo(page, time);
-        await expectColor(page, 320, 180, color);
+        await expectColor(page, 320, 180, color, 2, 640);
       }
     });
 
@@ -478,7 +487,7 @@ test.describe("images that move", () => {
       // Twice around, and at the end of it all.
       for (const frame of [...Array(30).keys(), 104, 105, 119]) {
         await goTo(page, `0:0${Math.floor(frame / 30)}/${String(frame % 30).padStart(2, "0")}`);
-        await expectColor(page, 320, 180, colors[once[frame % 15] as string] as Color);
+        await expectColor(page, 320, 180, colors[once[frame % 15] as string] as Color, 2, 640);
       }
     });
   });
@@ -492,7 +501,7 @@ test.describe("drawings", () => {
     await openProject(page, project([{ file: "viewbox.svg", start: "0", duration: "4" }], size));
     await content(page, "preview").getByRole("button", { name: "预览画质" }).click();
     await page.getByRole("radio", { name: /^全分辨率/ }).click();
-    await expectColor(page, 100, 100, RED);
+    await expectColor(page, 100, 100, RED, 2, size.width);
     // The colors meet in the middle, from one pixel to the next: made larger from 160 pixels
     // across, there would be 24 of something in between.
     const places = [1900, 1917, 1918, 1921, 1922, 1940].map((x) => [x, 1000] as const);
@@ -501,8 +510,19 @@ test.describe("drawings", () => {
     expect(file.map((color, index) => near(color, wanted[index] as Color))).toEqual(
       wanted.map(() => true),
     );
-    for (const [index, [x, y]] of places.entries())
-      expect(near(await colorAt(page, x, y), file[index] as never), `${x}`).toBe(true);
+    // The preview has as many pixels as there is room for, and in those they meet as closely.
+    const drawn = await (
+      await compositor(page)
+    ).evaluate(() => document.querySelector("canvas")?.width ?? 0);
+    for (const [off, color] of [
+      [-20, RED],
+      [-2, RED],
+      [2, BLUE],
+      [20, BLUE],
+    ] as const) {
+      const x = size.width / 2 + (off * size.width) / drawn;
+      expect(near(await colorAt(page, x, 1000, size.width), color), `${off}`).toBe(true);
+    }
   });
 
   test("run nothing and load nothing, and can be exported whatever is in them", async ({
@@ -515,10 +535,10 @@ test.describe("drawings", () => {
     });
     await openProject(page, project([{ file: "unsafe.svg", start: "0", duration: "4" }]));
     // The half with HTML, and the one without: not moving, it shows in full.
-    await expectColor(page, 100, 100, BLUE);
-    await expectColor(page, 500, 100, GREEN);
+    await expectColor(page, 100, 100, BLUE, 2, 640);
+    await expectColor(page, 500, 100, GREEN, 2, 640);
     // Nor the sign of a broken image, where the picture from outside would be.
-    await expectColor(page, 340, 40, GREEN);
+    await expectColor(page, 340, 40, GREEN, 2, 640);
     const file = await colorsIn(page, await exportFrame(page), [
       [100, 100],
       [500, 100],

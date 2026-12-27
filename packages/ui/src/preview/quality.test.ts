@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FrameRateReading, PreviewFrameRate } from "./frame-rate.ts";
-import { AUTO_RULES, type AutoHints, AutoQuality, PreviewQuality } from "./quality.ts";
+import {
+  AUTO_RULES,
+  type AutoHints,
+  AutoQuality,
+  PreviewQuality,
+  type QualityScale,
+  smallerChoice,
+} from "./quality.ts";
 
 const at = (painted: number, fps = 60): FrameRateReading => ({
   painted,
@@ -194,7 +201,8 @@ describe("the quality people chose", () => {
       slow: [{ kind, ms: 500 }],
       scenes: [],
     });
-    quality.noteRoom(0.4);
+    const full = { width: 1920, height: 1080 };
+    quality.noteSize({ shown: full, full, room: 0.4 });
     read(undefined);
     quality.notePlayed(second("decode"));
     for (const reading of times(10, slow)) read(reading);
@@ -202,6 +210,19 @@ describe("the quality people chose", () => {
     quality.notePlayed(second("draw"));
     for (const reading of times(2, slow)) read(reading);
     expect(quality.getSnapshot().scale).toBe(0.25);
+  });
+
+  it("only offers a choice that would draw clearly less", () => {
+    const smallerAt = (scale: QualityScale, room?: number) => {
+      const full = { width: 1920, height: 1080 };
+      return smallerChoice({ scale, size: { shown: full, full, ...(room && { room }) } });
+    };
+    expect([smallerAt(1), smallerAt(0.5), smallerAt(0.25)]).toEqual(["half", "quarter", undefined]);
+    expect([smallerAt(1, 0.6), smallerAt(1, 0.4), smallerAt(1, 0.26)]).toEqual([
+      "half",
+      "quarter",
+      undefined,
+    ]);
   });
 
   it("stays where it was put, whatever the frame rate", async () => {

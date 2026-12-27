@@ -15,10 +15,12 @@ import type { PictureSizes } from "../preview/quality.ts";
  * over the picture and every pointer on it goes by the same numbers.
  *
  * How many pixels are drawn has no say in it, or the picture would move a little whenever that
- * changes. Its edges are on pixels of the screen, of which `ratio` go into a CSS pixel: between two
- * of them all of it would be blurred.
+ * changes. Its edges are on pixels of the screen: between two of them all of it would be blurred.
  */
-export function placePicture(frame: Size, { full }: Pick<PictureSizes, "full">, ratio = 1): Rect {
+export function placePicture(
+  frame: Size,
+  { full, ratio = 1 }: Pick<PictureSizes, "full" | "ratio">,
+): Rect {
   const scale = Math.min(frame.width / full.width, frame.height / full.height, 1);
   const onPixels = (length: number) => Math.round(length * ratio) / ratio;
   const width = onPixels(full.width * scale);
@@ -41,8 +43,6 @@ export const pixelsOn = ({ width, height }: Size, ratio: number): Size => ({
 export interface ScreenSizes extends PictureSizes {
   /** The frame of the compositor, in CSS pixels. */
   readonly frame: Size;
-  /** How many pixels of the screen go into a CSS pixel. */
-  readonly ratio?: number;
 }
 
 /**
@@ -51,12 +51,12 @@ export interface ScreenSizes extends PictureSizes {
  */
 export function worldToScreen(
   plan: Pick<RenderPlan, "camera">,
-  { frame, full, shown, ratio }: ScreenSizes,
+  { frame, shown, ...sizes }: ScreenSizes,
   time: number,
 ): Matrix | undefined {
   if (!(frame.width > 0 && frame.height > 0 && shown.width > 0 && shown.height > 0))
     return undefined;
-  const rect = placePicture(frame, { full }, ratio);
+  const rect = placePicture(frame, sizes);
   const toScreen: Matrix = [
     rect.width / shown.width,
     0,

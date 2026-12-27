@@ -45,7 +45,7 @@ describe("where the picture is on the screen", () => {
     const formats = [HD, { width: 1080, height: 1920 }, { width: 1366, height: 769 }];
     for (const full of formats) {
       for (let width = 300; width < 340; width += 1) {
-        const { x, y, ...size } = placePicture({ width, height: 471 }, { full }, ratio);
+        const { x, y, ...size } = placePicture({ width, height: 471 }, { full, ratio });
         for (const edge of [x, y, size.width, size.height]) {
           expect(Math.abs(edge * ratio - Math.round(edge * ratio))).toBeLessThan(1e-6);
         }

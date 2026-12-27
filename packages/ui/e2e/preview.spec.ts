@@ -557,23 +557,34 @@ test.describe("the quality of the preview", () => {
     await page.getByRole("radio", { name: new RegExp(`^${name}`) }).click();
   }
 
-  test("draws on fewer pixels, says so, and stays that way after a reload", async ({ page }) => {
+  test("plays with fewer pixels, says so, and stays that way after a reload", async ({ page }) => {
+    // Room for more than a half of the picture.
+    await page.setViewportSize({ width: 2400, height: 1500 });
     await putVideoOnTimeline(page);
     await expect.poll(() => isRed(page)).toBe(true);
     const full = await canvasSize(page);
-    expect(full).toMatchObject({ width: 1920, height: 1080 });
+    expect(full.width).toBe(full.shown);
+    expect(full.width).toBeGreaterThan(1000);
+    const playing = { ...full, width: 960, height: 540 };
+    const play = () => page.keyboard.press("Space");
     const opener = content(page, "preview").getByRole("button", { name: "预览画质" });
     await expect(opener).toHaveText("画质 全分辨率");
 
     await choose(page, "1/2");
-    await expect.poll(() => canvasSize(page)).toEqual({ ...full, width: 960, height: 540 });
-    await expect.poll(() => isRed(page)).toBe(true);
+    // One that stands still is as sharp as ever.
+    expect(await canvasSize(page)).toEqual(full);
+    await play();
+    await expect.poll(() => canvasSize(page)).toEqual(playing);
+    await play();
+    await expect.poll(() => canvasSize(page)).toEqual(full);
     await expect(opener).toHaveText("画质 1/2");
 
     await page.reload();
-    await expect.poll(() => isRed(page)).toBe(true);
-    expect(await canvasSize(page)).toEqual({ ...full, width: 960, height: 540 });
+    await expect.poll(() => canvasSize(page)).toEqual(full);
     await expect(opener).toHaveText("画质 1/2");
+    await play();
+    await expect.poll(() => canvasSize(page)).toEqual(playing);
+    await play();
 
     await choose(page, "全分辨率");
     await expect.poll(() => canvasSize(page)).toEqual(full);

@@ -82,7 +82,7 @@ export interface ReadinessHost {
   missing(): MissingFiles;
   /** Whether something smaller plays instead of this file. */
   standsIn(file: string): boolean;
-  /** The share of the full resolution that the preview draws. */
+  /** The share of the full resolution that the preview draws while it plays. */
   scale(): number;
   /** Whether the preview shows something else than the project, or something else keeps it busy. */
   disturbed(): boolean;
@@ -99,6 +99,8 @@ export const READINESS_RULES = {
    */
   busy: 0.8,
   keepsWhenBusy: 0.5,
+  /** Drawing less than this much of the width it had may play better. The edge of a panel moves. */
+  smaller: 0.9,
   /** Fewer than this many frames in a second say little. */
   leastFrames: 5,
 } as const;
@@ -392,7 +394,7 @@ export class Readiness implements ReadinessReports {
       const holds =
         (blamed ? !changed.some((clip) => blamed.has(clip)) : isSame) &&
         cell.format === format &&
-        (cell.scale === undefined || this.#host.scale() >= cell.scale);
+        (cell.scale === undefined || this.#host.scale() >= cell.scale * READINESS_RULES.smaller);
       if (!holds || cell.from >= model.duration) cells?.delete(index);
     }
     for (const [clip, { signature }] of this.#stopped) {

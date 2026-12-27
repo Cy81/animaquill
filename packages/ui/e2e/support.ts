@@ -168,6 +168,21 @@ export async function compositor(page: Page): Promise<Frame> {
 }
 
 /**
+ * Makes the window so large that there is room for all the pixels of an export in the preview, one
+ * for one, for whoever compares the two: it only draws the pixels it has on the screen.
+ */
+export async function previewAtFullSize(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 4000, height: 2400 });
+  const frame = await compositor(page);
+  const isFull = () =>
+    frame.evaluate(() => {
+      const canvas = document.querySelector("canvas");
+      return canvas?.width === 1920 && canvas.height === 1080 && canvas.clientWidth === 1920;
+    });
+  await expect.poll(isFull).toBe(true);
+}
+
+/**
  * Waits until the editor is on the page. `page.goto` and `page.reload` are over at the load event,
  * and the editor comes after that: it starts once what the browser keeps is read, see
  * `mountEditor`. Until it shows, nothing of it listens, so what a test drops in goes nowhere, and

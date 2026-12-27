@@ -286,6 +286,9 @@ describe("what is known of a second", () => {
     editor.play(4, 6, slowScene(10));
     editor.change({ scale: 1 });
     expect(editor.stretches).toHaveLength(1);
+    // The edge of the panel moved a little.
+    editor.change({ scale: 0.48 });
+    expect(editor.stretches).toHaveLength(1);
     editor.change({ scale: 0.25 });
     expect(editor.stretches).toEqual([]);
   });

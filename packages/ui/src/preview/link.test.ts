@@ -45,6 +45,7 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const link of links.splice(0)) link.dispose();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -408,7 +409,8 @@ describe("the quality of the preview", () => {
   });
 
   it("puts the picture where the editor says, before the first plan and at any quality", () => {
-    const { hello, link, quality, sent, ofType } = setup();
+    const { hello, link, quality, sent, ofType, clock, tick } = setup();
+    clock.playing = true;
     link.setViewport(1000, 700);
     expect(sent).toEqual([]);
     hello();
@@ -419,7 +421,8 @@ describe("the quality of the preview", () => {
     expect(outside).toBe("#000");
     // From the middle of the frame, on whole pixels of the screen.
     expect(picture).toEqual({ x: -500, y: -281, width: 1000, height: 563 });
-    quality.choose("half");
+    tick(0);
+    quality.choose("quarter");
     // A tab behind another one has no size, and comes back with the one it had.
     link.setViewport(0, 0);
     link.setViewport(1000, 700);
@@ -430,6 +433,97 @@ describe("the quality of the preview", () => {
     // One that loaded again fills its frame until it hears of it.
     hello();
     expect(ofType("view")).toHaveLength(3);
+  });
+
+  it("draws the pixels of the screen, and no more than the quality says while it plays", () => {
+    vi.useFakeTimers();
+    const { hello, link, quality, ofType, clock, tick } = setup();
+    const widths = () => ofType("plan").map(({ plan }) => plan.width);
+    link.setViewport(800, 700, 2);
+    hello();
+    // The picture is 800 wide there, and two pixels of the screen go into each.
+    expect(widths()).toEqual([1600]);
+    expect(quality.getSnapshot().size).toMatchObject({ room: 1600 / 1920, ratio: 2 });
+    quality.choose("half");
+    expect(widths()).toEqual([1600]);
+    clock.playing = true;
+    tick(0);
+    expect(widths()).toEqual([1600, 960]);
+    expect(ofType("plan").at(-1)?.still).toEqual({ width: 1600, height: 900 });
+    clock.playing = false;
+    tick(10);
+    vi.advanceTimersByTime(149);
+    expect(widths()).toEqual([1600, 960]);
+    vi.advanceTimersByTime(1);
+    expect(widths()).toEqual([1600, 960, 1600]);
+    expect(ofType("plan").at(-1)?.still).toBeUndefined();
+  });
+
+  it("draws as while it plays from the first plan on, in a compositor that comes in the middle", () => {
+    const { hello, link, quality, ofType, clock, tick } = setup();
+    link.setViewport(800, 700, 2);
+    quality.choose("half");
+    clock.playing = true;
+    tick(0);
+    hello();
+    expect(ofType("plan").map(({ plan }) => plan.width)).toEqual([960]);
+    expect(ofType("plan")[0]?.still).toEqual({ width: 1600, height: 900 });
+  });
+
+  it("changes nothing for playing where the quality is enough for the screen", () => {
+    vi.useFakeTimers();
+    const { hello, link, ofType, clock, tick } = setup();
+    link.setViewport(800, 700);
+    hello();
+    clock.playing = true;
+    tick(0);
+    clock.playing = false;
+    tick(10);
+    vi.advanceTimersByTime(1000);
+    expect(ofType("plan").map(({ plan }) => plan.width)).toEqual([800]);
+  });
+
+  it("stays sharp for one step to another frame, and not while the playhead is dragged", () => {
+    vi.useFakeTimers();
+    const { hello, link, quality, sent, ofType, tick } = setup();
+    link.setViewport(800, 700);
+    quality.choose("quarter");
+    hello();
+    tick(1);
+    vi.advanceTimersByTime(200);
+    tick(2);
+    expect(ofType("plan").map(({ plan }) => plan.width)).toEqual([800]);
+    tick(3);
+    expect(ofType("plan").map(({ plan }) => plan.width)).toEqual([800, 480]);
+    // The smaller picture first, or the frame would be drawn large once more.
+    expect(sent.slice(-2).map(({ type }) => type)).toEqual(["plan", "seek"]);
+    vi.advanceTimersByTime(150);
+    expect(ofType("plan").map(({ plan }) => plan.width)).toEqual([800, 480, 800]);
+  });
+
+  it("moves with the edge of the panel, and gets other pixels once that stays", () => {
+    vi.useFakeTimers();
+    const { hello, link, quality, ofType } = setup();
+    link.setViewport(800, 700);
+    hello();
+    for (const width of [790, 780, 770]) {
+      link.setViewport(width, 700);
+      vi.advanceTimersByTime(100);
+    }
+    expect(ofType("view").map(({ picture }) => picture.width)).toEqual([800, 790, 780, 770]);
+    expect(ofType("plan")).toHaveLength(1);
+    vi.advanceTimersByTime(50);
+    expect(ofType("plan").map(({ plan }) => plan.width)).toEqual([800, 770]);
+    // On another screen the handles go by its pixels at once, as the picture does.
+    link.setViewport(770, 700, 2);
+    expect(quality.getSnapshot().size?.ratio).toBe(2);
+    vi.advanceTimersByTime(150);
+    expect(ofType("plan").at(-1)?.plan.width).toBe(1540);
+    // Nobody hears of a preview that is gone.
+    link.setViewport(300, 700);
+    link.dispose();
+    vi.advanceTimersByTime(1000);
+    expect(ofType("plan")).toHaveLength(3);
   });
 
   it("is nothing to show once the preview leaves, either", () => {

@@ -1,7 +1,7 @@
 import type { Download, Locator, Page } from "@playwright/test";
 import { importClips } from "./project-files.ts";
 import { canCapture } from "./scene-support.ts";
-import { content, expect, findCompositor, showTab, test } from "./support.ts";
+import { content, expect, findCompositor, previewAtFullSize, showTab, test } from "./support.ts";
 
 /**
  * The transitions and effects that came later, in the editor: on scenes and pictures of a project,
@@ -143,6 +143,7 @@ test("an exported frame is the preview, with a scene, mixed, cut and with many o
     undefined,
     SCENE,
   );
+  await previewAtFullSize(page);
   const frame = await compositorOf(page);
   // The scene is there once its red is.
   await goTo(page, "0:01/15");

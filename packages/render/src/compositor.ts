@@ -243,6 +243,8 @@ let plan: RenderPlan | undefined;
 let settledPlan: RenderPlan | undefined;
 /** What the plan is a smaller picture or a part of, if it is, see "plan". */
 let full: FullPicture | undefined;
+/** How large the picture gets once it stands still, where that is another size, see "plan". */
+let stillSize: Pick<RenderPlan, "width" | "height"> | undefined;
 const files = new Map<string, Blob>();
 /** What a file that stands in for a video stands in for, see "file". */
 interface StandsFor {
@@ -398,7 +400,7 @@ const SIZE_LOOKS = 8;
 
 /** How large copies of the frames of a clip have to be for its picture to be as sharp as ever. */
 function copySizeOf(layer: RenderLayer, { width, height, standsFor }: VideoFrames) {
-  const shown = plan;
+  const shown = plan && { ...plan, ...stillSize };
   const asVideo = standsFor ?? { width, height };
   let most = 0;
   if (shown) {
@@ -1951,6 +1953,7 @@ function handle(data: ToCompositor): void {
   if (data.type === "plan") {
     plan = data.plan;
     full = data.full;
+    stillSize = data.still;
     settledPlan = data.settled ?? data.plan;
     health.spoil();
   } else if (data.type === "channels") {

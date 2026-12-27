@@ -6,6 +6,7 @@ import {
   content,
   expect,
   findCompositor,
+  previewAtFullSize,
   tabScrolls,
   test,
   showTab,
@@ -829,10 +830,8 @@ test("an exported frame is the same as the preview, with effects, their keys and
       },
     },
   ]);
-  const frame = await (
-    await content(page, "preview").locator("iframe").elementHandle()
-  )?.contentFrame();
-  if (!frame) throw new Error("No compositor");
+  await previewAtFullSize(page);
+  const frame = await compositor(page);
   const middle = () =>
     frame.evaluate(() => {
       const canvas = document.querySelector("canvas") as HTMLCanvasElement;

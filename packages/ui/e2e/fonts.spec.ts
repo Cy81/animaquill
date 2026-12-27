@@ -70,10 +70,10 @@ async function pictureOf(page: Page): Promise<number | undefined> {
         sum = Math.imul(sum ^ pixel, 0x01000193);
         if ((pixel & 0xff) < 50) dark += 1;
       }
-      return { sum, dark, corner: pixels.at(-1) };
+      return { sum, dark: dark / pixels.length, corner: pixels.at(-1) };
     })
     .catch(() => undefined);
-  const isShown = seen !== undefined && seen.corner === 0xff00ff00 && seen.dark > 20_000;
+  const isShown = seen !== undefined && seen.corner === 0xff00ff00 && seen.dark > 0.01;
   return isShown ? seen.sum : undefined;
 }
 

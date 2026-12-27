@@ -175,7 +175,9 @@
 
 ## 画面在预览里的位置
 
-- 只由 `overlay/screen.ts` 的 `placePicture` 算，合成器照 `view` 消息摆画布，手柄、指针和安全区用同一个结果：各算各的就会对不上。画多少像素由 `preview/draw-size.ts` 的 `drawSize` 定。
+- 只由 `overlay/screen.ts` 的 `placePicture` 算，合成器照 `view` 消息摆画布，手柄、指针和安全区用同一个结果：各算各的就会对不上。框对齐屏幕的物理像素，和画多少像素无关；屏幕比例跟着 `quality.noteSize` 走，不要另外读 `devicePixelRatio`。
+- 画多少像素只由 `preview/draw-size.ts` 的 `drawSize` 定：停住时等于屏幕上看得见的像素，不看画质；动的时候再按画质封顶。什么算在动、面板拖完多久换尺寸在 `preview/motion.ts`。
+- 浏览器测试里画布的大小跟着窗口走：读颜色用 `colorAt`，坐标照旧按 1920×1080 的成片写；要和导出逐像素比，先叫 `previewAtFullSize`。
 
 ## 显卡断开（`src/graphics`）
 
