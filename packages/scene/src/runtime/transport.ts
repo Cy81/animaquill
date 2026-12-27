@@ -74,6 +74,12 @@ export class Transport {
   #again = false;
   /** The frame has to be seen again as it is, see `retake`. */
   #retake = false;
+  /**
+   * It was asked for a frame it cannot go back to, and stands on one that nobody wants any more. A
+   * page that starts over takes its place, and until then the frame is neither drawn nor seen again:
+   * that would show it instead of the one people went to. Over once it gets to a frame after all.
+   */
+  #isPassed = false;
   /** Pictures that did not get there yet, and what goes on when one does. */
   #underway = 0;
   #goOn: (() => void) | undefined;
@@ -111,7 +117,7 @@ export class Transport {
    * it plays, if there is one, see `#tick`.
    */
   refresh(): void {
-    if (this.#isOver || this.#clock.position < 0) return;
+    if (this.#isOver || this.#isPassed || this.#clock.position < 0) return;
     if (this.#walking || this.#base) {
       this.#again = true;
       return;
@@ -126,7 +132,7 @@ export class Transport {
    * is seen with those pixels anyway.
    */
   retake(): void {
-    if (this.#isOver || this.#clock.position < 0) return;
+    if (this.#isOver || this.#isPassed || this.#clock.position < 0) return;
     this.#retake = true;
     void this.#walk();
   }
@@ -200,10 +206,12 @@ export class Transport {
           }
           const wanted = this.#wanted;
           if (wanted > this.#clock.position) {
+            this.#isPassed = false;
             this.#hooks.leaves();
             await this.#clock.step(wanted);
             this.#hooks.walked(this.#clock.position);
           } else if (wanted === this.#clock.position || this.#clock.rewind(wanted)) {
+            this.#isPassed = false;
             const began = this.#hooks.wall();
             await this.#arrive(wanted);
             await this.#hearOut(this.#hooks.wall() - began);
@@ -279,7 +287,12 @@ export class Transport {
 
   #cannotGoBack(frame: number): void {
     this.#wanted = undefined;
-    if (this.#request !== undefined) this.#hooks.needsReplay(this.#request, frame);
+    // Nobody makes a new page for a walk that only follows the time.
+    if (this.#request === undefined) return;
+    this.#isPassed = true;
+    this.#again = false;
+    this.#retake = false;
+    this.#hooks.needsReplay(this.#request, frame);
     this.#request = undefined;
   }
 }

@@ -313,6 +313,29 @@ test.describe("capture", () => {
     expect((await scene.info()).pictures.at(-1)).toMatchObject({ frame: 20, width: 640 });
   });
 
+  test("a page that waits for another to take over is not seen again on its old frame", async ({
+    page,
+  }) => {
+    // It keeps count, so it cannot go back, and it takes a while to start.
+    const code = `<!doctype html><body><p></p><script type="module">
+      await new Promise((done) => setTimeout(done, 300));
+      let count = 0;
+      setInterval(() => { document.querySelector("p").textContent = count += 1; }, 10);
+    </script>`;
+    const scene = await pageScene(page, code);
+    await scene.seek(40);
+    const { pictures: had } = await scene.info();
+    const back = scene.seek(20);
+    await page.waitForTimeout(50);
+    // As when playing stops: more pixels, for the frame it is going to.
+    await scene.call("resolution", 0.5);
+    expect(await back).toBe(true);
+    await newest(scene, 640);
+    const { pictures } = await scene.info();
+    expect(pictures.slice(had.length).map(({ frame }) => frame)).not.toContain(40);
+    expect(pictures.at(-1)).toMatchObject({ frame: 20, width: 640 });
+  });
+
   test("changes while it plays, and goes on playing", async ({ page }) => {
     const scene = await pageScene(page, RICH, { pixelRatio: 1 });
     await scene.seek(0);

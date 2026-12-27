@@ -525,6 +525,61 @@ describe("Transport", () => {
     });
   });
 
+  describe("on a frame that is behind what was asked for, until another page takes over", () => {
+    /** Notes what it draws and what it takes pictures of. It cannot go back. */
+    const passed = () => {
+      const seen: string[] = [];
+      const context = setup({
+        oldest: 1000,
+        arrived: async () => void seen.push(`drawn ${context.position()}`),
+        retake: async () => void seen.push(`taken ${context.position()}`),
+      });
+      context.setPosition(100);
+      return { ...context, seen };
+    };
+
+    it("draws nothing for what changed as its loop started over, and says no position", async () => {
+      const { transport, seen, log, settled, screenFrame } = passed();
+      transport.play({ frame: 100, at: 0, rate: 1 });
+      // As they come where a loop starts over: its time, then the first frame, then playing on.
+      transport.refresh();
+      transport.seek(1, 0);
+      await settled();
+      transport.play({ frame: 0, at: 0, rate: 1 });
+      await screenFrame(100);
+      await screenFrame(200);
+      expect(log).toEqual(["replay 1 0"]);
+      expect(seen).toEqual([]);
+    });
+
+    it("draws nothing for values or pixels that come while the other page is on its way", async () => {
+      const { transport, seen, log, settled } = passed();
+      transport.seek(1, 40);
+      await settled();
+      transport.refresh();
+      transport.retake();
+      await settled();
+      transport.pause();
+      await settled();
+      expect(log).toEqual(["replay 1 40"]);
+      expect(seen).toEqual([]);
+    });
+
+    it("draws again once it is asked for a frame it can get to after all", async () => {
+      const { transport, seen, log, settled } = passed();
+      transport.seek(1, 40);
+      await settled();
+      transport.refresh();
+      transport.seek(2, 101);
+      await settled();
+      transport.refresh();
+      transport.retake();
+      await settled();
+      expect(log).toEqual(["replay 1 40", "seeked 2 101 true", "position 101"]);
+      expect(seen).toEqual(["drawn 101", "drawn 101", "taken 101"]);
+    });
+  });
+
   // A frame that takes a second to draw, and a hand that moves on meanwhile.
   describe("with more to hear than it can draw", () => {
     /** Messages come one at a time, in the order they were sent, and drawing hears none of them. */
