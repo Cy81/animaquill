@@ -206,6 +206,20 @@ describe("compositors that are cut off from the card", () => {
     },
   );
 
+  it("leaves out those that follow one another, when the first of them came with this page's own", () => {
+    const { graphics, lose, pass } = setup();
+    graphics.watch();
+    for (let time = 0; time < 2; time += 1) {
+      lose();
+      for (const ms of [900, 900]) {
+        pass(ms);
+        graphics.cutOff();
+      }
+      pass(MINUTE);
+    }
+    expect(graphics.forSetup()).toEqual({ isCardUnsure: true });
+  });
+
   it("forgets one that is more than ten minutes ago", () => {
     const { graphics, pass } = setup();
     for (let time = 0; time < 4; time += 1) {
