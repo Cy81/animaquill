@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createProject, writeProject } from "@animaquill/schema";
-import type { ConsoleMessage, Page } from "@playwright/test";
+import type { ConsoleMessage, Download, Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
 import { goToSettingsGroup, settingsOf } from "./ai-support.ts";
 import { emulatedCard, holdBackWebGl, loseGraphics } from "./graphics-support.ts";
@@ -388,11 +388,26 @@ test("a still comes out whole when the graphics card goes away while it is made"
   test.setTimeout(400_000);
   await open(page);
   await goTo(page, "0:05/00");
-  const still = async () => {
-    const download = page.waitForEvent("download", { timeout: 90_000 });
-    await chooseFrom(page, "导出当前画面（PNG）");
+  // On a busy machine all of the browser can stand still for longer than the page that draws has to
+  // answer. People are told then, and try again, which says nothing of a card that went away.
+  const failed = dialog(page).filter({ hasText: "当前画面没有导出" });
+  const download = async (tries: number): Promise<Download> => {
+    const [file] = await Promise.all([
+      Promise.race([
+        page.waitForEvent("download", { timeout: 90_000 }),
+        failed.waitFor({ timeout: 90_000 }).then(() => undefined),
+      ]),
+      chooseFrom(page, "导出当前画面（PNG）"),
+    ]);
+    if (file) return file;
+    const why = await failed.innerText();
+    if (tries <= 1 || !why.includes("没有响应")) throw new Error(why);
+    await failed.getByRole("button", { name: "关闭" }).click();
+    return download(tries - 1);
+  };
+  const still = async (tries: number) => {
     const chunks: Buffer[] = [];
-    for await (const chunk of await (await download).createReadStream())
+    for await (const chunk of await (await download(tries)).createReadStream())
       chunks.push(chunk as Buffer);
     const seen = await page.evaluate(async (base64) => {
       const png = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -412,7 +427,7 @@ test("a still comes out whole when the graphics card goes away while it is made"
     }, Buffer.concat(chunks).toString("base64"));
     return seen;
   };
-  const usual = await still();
+  const usual = await still(3);
   expect(usual.white).toBeGreaterThan(50);
   expect(usual.red).toBeGreaterThan(200);
   let losses = 0;
@@ -421,6 +436,6 @@ test("a still comes out whole when the graphics card goes away while it is made"
     losses += 1;
     void loseGraphics(page);
   });
-  expect(await still()).toEqual(usual);
+  expect(await still(1)).toEqual(usual);
   expect(losses).toBe(1);
 });

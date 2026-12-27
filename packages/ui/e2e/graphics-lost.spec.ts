@@ -284,6 +284,34 @@ const mostWhite = (page: Page, pictures: readonly string[], places: readonly Pla
     [pictures, places] as const,
   );
 
+/**
+ * Waits until small pictures show what the video does. A compositor of its own draws that after a
+ * moment, which takes long on a busy machine, and until then there is a sample. The video has a bar
+ * in magenta, and nothing on the sample comes near that.
+ */
+async function showVideo(page: Page, list: Locator): Promise<void> {
+  const magenta = async () =>
+    page.evaluate(
+      async (base64) => {
+        const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+        const image = await createImageBitmap(new Blob([bytes]));
+        const context = new OffscreenCanvas(image.width, image.height).getContext("2d", {
+          willReadFrequently: true,
+        });
+        context?.drawImage(image, 0, 0);
+        const data = context?.getImageData(0, 0, image.width, image.height).data ?? [];
+        let count = 0;
+        for (let at = 0; at < data.length; at += 4) {
+          const [r = 0, g = 0, b = 0] = [data[at], data[at + 1], data[at + 2]];
+          if (r > 180 && g < 110 && b > 180) count += 1;
+        }
+        return count;
+      },
+      (await pictureOf(list)).toString("base64"),
+    );
+  await expect.poll(magenta, BACK).toBeGreaterThan(100);
+}
+
 /** Everything the page shows from here on: a flash falls between pictures that are asked for. */
 async function film(page: Page) {
   const session = await page.context().newCDPSession(page);
@@ -398,8 +426,7 @@ for (const kind of ["transitions", "effects"] as const) {
     await page.mouse.move(2, 2);
     const list = content(page, kind);
     await expect(list.locator("canvas").nth(8)).toBeVisible(BACK);
-    // With what the clip shows on them, which a compositor of its own draws after a moment.
-    await page.waitForTimeout(5000);
+    await showVideo(page, list);
     const before = await settled(page, list);
     await loseGraphics(page);
     await page.waitForTimeout(3000);
@@ -427,7 +454,7 @@ test("small pictures wait where the browser holds WebGL back, and come back with
   await page.mouse.move(2, 2);
   const list = content(page, "effects");
   await expect(list.locator("canvas").nth(8)).toBeVisible(BACK);
-  await page.waitForTimeout(5000);
+  await showVideo(page, list);
   const before = await settled(page, list);
   await page.evaluate(() => Object.assign(window, { heldBack: true }));
   await loseGraphics(page);
