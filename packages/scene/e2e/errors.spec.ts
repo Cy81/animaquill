@@ -546,6 +546,8 @@ test.describe("an origin where something hung", () => {
   });
 
   test("comes last where a scene went without a word, and works again", async ({ page }) => {
+    // It takes most of a minute by itself: the scene has 40 seconds to say that it left.
+    test.setTimeout(120_000);
     const silent = await pageScene(page, HANGS, { watchdog: { running: 40000 } });
     const { origin } = await silent.info();
     await hang(silent);
