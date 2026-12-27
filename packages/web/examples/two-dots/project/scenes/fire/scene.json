@@ -1,0 +1,16 @@
+{
+  "name": "让它火",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "wish", "name": "发给 AI 的话", "type": "text", "default": "让它火。" },
+    { "id": "last", "name": "第一句大字", "type": "text", "default": "最后一句。" },
+    { "id": "made", "name": "第二句大字", "type": "text", "default": "做好了。" },
+    { "id": "dots", "name": "第三句大字", "type": "text", "default": "就差两点。" },
+    { "id": "fire", "name": "炸开的大字", "type": "text", "default": "火了！" },
+    { "id": "talk", "name": "唱的上一句", "type": "text", "default": "会说话" },
+    { "id": "enough", "name": "唱到的词", "type": "text", "default": "就够了" },
+    { "id": "four", "name": "最后四下", "type": "text", "default": "你说， 它画。 你点， 它活。" },
+    { "id": "here", "name": "收尾的话", "type": "text", "default": "全在这儿，" }
+  ]
+}

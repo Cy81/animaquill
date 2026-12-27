@@ -1,0 +1,12 @@
+{
+  "name": "对象",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "ask", "name": "它问什么", "type": "text", "default": "对象？" },
+    { "id": "yes", "name": "回答有", "type": "text", "default": "……有。" },
+    { "id": "more", "name": "又问什么", "type": "text", "default": "咖啡？" },
+    { "id": "no", "name": "回答没有", "type": "text", "default": "……没有。" },
+    { "id": "draw", "name": "回答能画", "type": "text", "default": "能画。" }
+  ]
+}

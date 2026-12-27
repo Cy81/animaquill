@@ -1,0 +1,279 @@
+/* 第 11 场自己的样式。颜色都从 code/look.css 来。 */
+html,
+body {
+  background: #000;
+}
+#c {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1080px;
+  height: 1920px;
+}
+.full {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+}
+
+/* 往回甩、导出那一段。预览的位置在 bigline.js 的 JOIN，进度条的在 film.js 的 BAR */
+.film {
+  background: #000;
+}
+.preview {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #000;
+}
+.cell {
+  position: absolute;
+  inset: 0;
+  background-size: 300% 300%;
+}
+.dim {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1080px;
+  height: 1096px;
+  background: #000;
+}
+.cast {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1080px;
+  height: 1096px;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+.under {
+  position: absolute;
+  left: 0;
+  top: 740px;
+  width: 1080px;
+  height: 356px;
+  background: linear-gradient(#0000, #000c 55%);
+}
+.progress {
+  position: absolute;
+  left: 90px;
+  top: 0;
+  width: 900px;
+  height: 1096px;
+}
+.row-export {
+  position: absolute;
+  left: 0;
+  bottom: 376px;
+  width: 900px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  transform-origin: 0 100%;
+  color: #f7f7f7;
+  white-space: nowrap;
+}
+.row-export b {
+  font: 900 116px/1.15 var(--sans);
+}
+.row-export i {
+  font: 700 76px/1 var(--num);
+}
+.tick {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.tick svg {
+  width: 116px;
+  height: 116px;
+  fill: none;
+  stroke: #f7f7f7;
+  stroke-width: 3.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+}
+.track {
+  position: absolute;
+  left: 0;
+  top: 735px;
+  width: 900px;
+  height: 34px;
+  border-radius: 17px;
+  background: #4a4a4a;
+}
+.fill {
+  height: 100%;
+  border-radius: 17px;
+  background: #f7f7f7;
+}
+.head {
+  position: absolute;
+  left: 0;
+  top: 130px;
+  width: 1080px;
+  height: 110px;
+  overflow: hidden;
+  background: #171717;
+  box-shadow: 0 16px 40px #000a;
+}
+
+/* 问你的那两句 */
+.whisper {
+  position: absolute;
+  left: 0;
+  width: 1080px;
+  text-align: center;
+  font: 900 104px/1.2 var(--sans);
+  color: #fff4e2;
+  white-space: nowrap;
+}
+.whisper span {
+  display: inline-block;
+  text-shadow: 0 4px 40px #1a0c1ecc;
+}
+
+/* 落版：左边一条线对齐，x = 60，和第一帧的字一样；网址占满宽的八成五 */
+.row {
+  position: absolute;
+  left: 60px;
+  white-space: nowrap;
+  font-family: var(--sans);
+  color: #f7f7f7;
+}
+.row span {
+  display: inline-block;
+  white-space: pre;
+}
+/* 小字说明挨着它的那一行：名字上面一行，“怎么用”“免费”下面各一行 */
+.note {
+  font-weight: 700;
+  font-size: 46px;
+  line-height: 56px;
+  text-shadow: 0 3px 14px #000a;
+}
+.kind {
+  left: 172px;
+  top: 186px;
+}
+.brand {
+  left: 172px;
+  top: 238px;
+  font-weight: 800;
+  font-size: 74px;
+  line-height: 96px;
+  letter-spacing: -0.5px;
+}
+.site {
+  left: 56px;
+  top: 364px;
+  font-weight: 900;
+  font-size: 120px;
+  line-height: 144px;
+  letter-spacing: -2px;
+}
+.open {
+  top: 526px;
+  font-weight: 800;
+  font-size: 66px;
+  line-height: 84px;
+}
+.open-note {
+  top: 609px;
+}
+.free {
+  top: 692px;
+  font-weight: 800;
+  font-size: 66px;
+  line-height: 84px;
+  color: #c8e98c;
+}
+.free-note {
+  top: 775px;
+}
+.inside {
+  left: 358px;
+  top: 878px;
+  font-weight: 800;
+  font-size: 50px;
+  line-height: 74px;
+}
+.ball {
+  position: absolute;
+  left: -50px;
+  top: -50px;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  background: #f7f7f7;
+}
+.logo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+
+/* 真的示例卡片：样式照软件开始页（ui/src/app/start/Examples.module.css） */
+.tile {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 126px;
+  height: 250px;
+  transform-origin: 0 0;
+  display: flex;
+  flex-direction: column;
+  background: #313131;
+  color: #f7f7f7;
+  box-shadow: 0 10px 26px #0008;
+}
+.tile .pic {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  background: #111;
+}
+.tile img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.tile .words {
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
+  font: 400 12px/26px var(--sans);
+}
+.tile .words b {
+  margin-left: auto;
+  font: 400 11px/26px var(--num);
+  color: #ababab;
+}
+.tile u {
+  position: absolute;
+  inset: -2px;
+  border: 2px solid #f7f7f7;
+}
+
+.gray {
+  position: absolute;
+  left: 40px;
+  top: 34px;
+  font: 800 56px/82px var(--sans);
+  color: #7d7d7d;
+  white-space: nowrap;
+}
+.gray span {
+  display: inline-block;
+}

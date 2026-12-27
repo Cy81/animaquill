@@ -1,0 +1,144 @@
+/* 只有这一场用的样子。 */
+body {
+  background: #120a38;
+}
+#word {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1080px;
+  height: 1920px;
+}
+/* 关键帧面板里自己画的曲线（keys.js 用）。 */
+.keys-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+/* 你问的那块小牌子：白底黑字，左下一个小尾巴。 */
+.ask {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 14px 40px 22px;
+  border-radius: 34px;
+  background: #f7f7f7;
+  color: #121212;
+  font: 900 124px/1.1 var(--sans);
+  white-space: nowrap;
+  transform-origin: 90% 110%;
+  box-shadow: 0 16px 0 #0003;
+}
+.ask::after {
+  content: "";
+  position: absolute;
+  right: 60px;
+  bottom: -40px;
+  border: solid transparent;
+  border-width: 42px 44px 0 0;
+  border-top-color: #f7f7f7;
+}
+/* 字幕那一问：问题自己就是字幕。 */
+.line {
+  position: absolute;
+  left: 0;
+  top: 960px;
+  width: 1080px;
+  text-align: center;
+  font: 900 132px/1 var(--sans);
+  color: #fff;
+  -webkit-text-stroke: 22px #0b0b0b;
+  paint-order: stroke fill;
+  white-space: nowrap;
+}
+.line b {
+  display: inline-block;
+  font-weight: 900;
+}
+/* 越来越快那一段：功能的名字、左上角的数。 */
+.name {
+  position: absolute;
+  left: 64px;
+  top: 282px;
+  font: 900 178px/1 var(--sans);
+  color: #fff;
+  white-space: nowrap;
+  transform-origin: 0 60%;
+  -webkit-text-stroke: 18px #121212;
+  paint-order: stroke fill;
+}
+.count {
+  position: absolute;
+  left: 66px;
+  top: 140px;
+  font: 700 128px/1 var(--num);
+  color: #fff;
+  transform-origin: 0 80%;
+  -webkit-text-stroke: 14px #121212;
+  paint-order: stroke fill;
+}
+/* 旁边那列飞快滚过去的功能名。 */
+.roll {
+  position: absolute;
+  left: 60px;
+  top: 500px;
+  width: 420px;
+  height: 400px;
+  overflow: hidden;
+  font: 900 46px/66px var(--sans);
+  color: #fff;
+  -webkit-text-stroke: 9px #121212;
+  paint-order: stroke fill;
+}
+.roll div div {
+  position: absolute;
+  left: 6px;
+  white-space: nowrap;
+}
+/* 收尾的大字。 */
+.last {
+  position: absolute;
+  left: 60px;
+  top: 160px;
+  font: 900 118px/1.1 var(--sans);
+  color: #fff;
+  white-space: nowrap;
+  -webkit-text-stroke: 16px #0d0a30;
+  paint-order: stroke fill;
+}
+.last span {
+  display: inline-block;
+  transform-origin: 50% 90%;
+}
+/* 收尾那行软件的名字。 */
+.brand {
+  position: absolute;
+  left: 0;
+  top: 1384px;
+  width: 1080px;
+  text-align: center;
+  font: 900 88px/1 var(--sans);
+  color: #fff;
+  white-space: nowrap;
+}
+.brand span {
+  display: inline-block;
+  transform-origin: 50% 90%;
+}
+/* 名字下面那行：它是什么。 */
+.what {
+  position: absolute;
+  left: 0;
+  top: 1490px;
+  width: 1080px;
+  text-align: center;
+  font: 700 60px/1 var(--sans);
+  color: #fff;
+  white-space: pre;
+  text-shadow: 0 3px 14px #0a0828cc;
+}
+.what span {
+  display: inline-block;
+}

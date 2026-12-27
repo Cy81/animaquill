@@ -1,0 +1,30 @@
+{
+  "name": "轮到你",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "any", "name": "开头第一句", "type": "text", "default": "随时能改。" },
+    { "id": "ready", "name": "开头第二句", "type": "text", "default": "满意了，再导出。" },
+    { "id": "ask1", "name": "问的前半句", "type": "text", "default": "你脑子里那条龙，" },
+    { "id": "ask2", "name": "问的后半句", "type": "text", "default": "长什么样？" },
+    { "id": "kind", "name": "名字上的小字", "type": "text", "default": "AI 视频编辑器" },
+    { "id": "brand", "name": "名字", "type": "text", "default": "AnimaQuill" },
+    { "id": "site", "name": "网址", "type": "text", "default": "animaquill.com" },
+    { "id": "open", "name": "怎么用", "type": "text", "default": "打开浏览器就能用" },
+    {
+      "id": "openNote",
+      "name": "怎么用的小字",
+      "type": "text",
+      "default": "电脑上的 Chrome、Edge"
+    },
+    { "id": "free", "name": "多少钱", "type": "text", "default": "免费　开源" },
+    { "id": "freeNote", "name": "免费的小字", "type": "text", "default": "AI 用你自己的账号" },
+    {
+      "id": "inside",
+      "name": "示例那句",
+      "type": "text",
+      "default": "你刚看的这条片子，\n也在里面，点开就能改。"
+    },
+    { "id": "invite", "name": "框里的灰字", "type": "text", "default": "来，说一句。" }
+  ]
+}

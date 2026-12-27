@@ -1,0 +1,50 @@
+{
+  "formatVersion": 1,
+  "id": "example-two-dots",
+  "name": "就差两点",
+  "description": "AnimaQuill 自己的宣传片，竖屏 2 分 16 秒。说一句“画一条龙”，AI 画好了，就差两只眼睛；你点两下，它活了。大的 AI 做，小地方你动两下，或者框住再说一句，改了马上看见。最后“人”加两点，就是“火”。",
+  "languages": [
+    {
+      "id": "zh-CN",
+      "name": "中文"
+    }
+  ],
+  "formats": [
+    {
+      "id": "vertical",
+      "name": "竖屏",
+      "width": 1080,
+      "height": 1920,
+      "fps": "60",
+      "safeArea": {
+        "top": 0.115,
+        "right": 0.078,
+        "bottom": 0.198,
+        "left": 0.078
+      }
+    }
+  ],
+  "timelines": ["main", "cover"],
+  "cover": {
+    "timeline": "cover",
+    "time": "0"
+  },
+  "credits": [
+    {
+      "role": "画面、歌、音效（全是代码）",
+      "name": "AnimaQuill"
+    },
+    {
+      "role": "软件界面",
+      "name": "AnimaQuill 自己的界面，在 code/ui/"
+    },
+    {
+      "role": "对白和歌里的人声",
+      "name": "电脑合成，用 Qwen3-TTS（Apache-2.0），不是真人的声音"
+    },
+    {
+      "role": "数字和英文字体",
+      "name": "B612，The B612 Project Authors（OFL 1.1）"
+    }
+  ]
+}

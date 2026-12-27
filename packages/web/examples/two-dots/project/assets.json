@@ -1,0 +1,163 @@
+{
+  "assets": {
+    "font-b612-regular": {
+      "name": "B612 Regular",
+      "kind": "font",
+      "path": "assets/fonts/b612-latin-400-normal.woff2",
+      "hash": "sha256-qW5H_q7ED1tTtsjpQeh7p3MteTXUfypVQiNYXzbGeF0=",
+      "size": 21160,
+      "font": {
+        "family": "AQ B612",
+        "weight": [400, 400],
+        "style": "normal"
+      },
+      "license": "OFL-1.1"
+    },
+    "font-b612-bold": {
+      "name": "B612 Bold",
+      "kind": "font",
+      "path": "assets/fonts/b612-latin-700-normal.woff2",
+      "hash": "sha256-lfOdsXRYiDEQDn4yoDKdT5GVKmwo8v2R8geVHjqMZ4g=",
+      "size": 13244,
+      "font": {
+        "family": "AQ B612",
+        "weight": [700, 700],
+        "style": "normal"
+      },
+      "license": "OFL-1.1"
+    },
+    "eyes-screen": {
+      "name": "开头那块软件界面",
+      "kind": "image",
+      "path": "assets/pictures/eyes-screen.webp",
+      "hash": "sha256-ub2-RDdtJJcF6QC5oQ7N4B7m98dyQJT-GFgB6c2gZ1g=",
+      "size": 43920,
+      "info": {
+        "width": 1080,
+        "height": 1920
+      },
+      "license": "AGPL-3.0-only",
+      "credit": "AnimaQuill"
+    },
+    "eyes-pieces": {
+      "name": "飞出来的菜单和面板",
+      "kind": "image",
+      "path": "assets/pictures/eyes-pieces.webp",
+      "hash": "sha256-XTfjaUpzsTYMkKgLwsiCy127IR-Rix4zH8jzok3wHSw=",
+      "size": 75594,
+      "info": {
+        "width": 1080,
+        "height": 1920
+      },
+      "license": "AGPL-3.0-only",
+      "credit": "AnimaQuill"
+    },
+    "film": {
+      "name": "全片缩略图",
+      "kind": "image",
+      "path": "assets/pictures/film.webp",
+      "hash": "sha256-t72381R2guhMREINYKYwUVrtbji-c3EQmEjNda4Vmeg=",
+      "size": 219362,
+      "info": {
+        "width": 1296,
+        "height": 1152
+      },
+      "license": "AGPL-3.0-only",
+      "credit": "AnimaQuill"
+    },
+    "film-cover": {
+      "name": "全片封面",
+      "kind": "image",
+      "path": "assets/pictures/film-cover.webp",
+      "hash": "sha256-I6azmoePrcVB1cZBkJzO1Xtv5UjliCCf6s-Q8TzwpRA=",
+      "size": 54422,
+      "info": {
+        "width": 540,
+        "height": 960
+      },
+      "license": "AGPL-3.0-only",
+      "credit": "AnimaQuill"
+    },
+    "all-atlas": {
+      "name": "拼字用的真界面",
+      "kind": "image",
+      "path": "assets/pictures/all-atlas.webp",
+      "hash": "sha256-4qtzFee94CA1mWpRbtUSukvX9sAe_XEtrKBu5o3G9Yc=",
+      "size": 599508,
+      "info": {
+        "width": 5400,
+        "height": 1920
+      },
+      "license": "AGPL-3.0-only",
+      "credit": "AnimaQuill"
+    },
+    "all-stop": {
+      "name": "演唱会最后一帧",
+      "kind": "image",
+      "path": "assets/pictures/all-stop.webp",
+      "hash": "sha256-vgMuNNXWPVirlo-9jmadEF01l7WawftThmefjfn-MH4=",
+      "size": 166888,
+      "info": {
+        "width": 1080,
+        "height": 1920
+      },
+      "license": "AGPL-3.0-only",
+      "credit": "AnimaQuill"
+    },
+    "voice": {
+      "name": "对白",
+      "kind": "audio",
+      "path": "assets/audio/voice.ogg",
+      "hash": "sha256-WUXRLnDtvFsm1xHc19a2LouWHquH6I8-4l3HLu2IpHA=",
+      "size": 918314,
+      "info": {
+        "duration": "136",
+        "sampleRate": 48000,
+        "channels": 2
+      },
+      "license": "AGPL-3.0-only",
+      "credit": "AnimaQuill"
+    },
+    "song": {
+      "name": "《就差两点》",
+      "kind": "audio",
+      "path": "assets/audio/song.ogg",
+      "hash": "sha256-h36rwzNqkTuZvxyd0_dFZ7zJjSlbxearN_gBGavS3io=",
+      "size": 2196785,
+      "info": {
+        "duration": "136",
+        "sampleRate": 48000,
+        "channels": 2
+      },
+      "license": "AGPL-3.0-only",
+      "credit": "AnimaQuill"
+    },
+    "sfx": {
+      "name": "音效",
+      "kind": "audio",
+      "path": "assets/audio/sfx.ogg",
+      "hash": "sha256-QBhEsYi1jYS7shvUCIvtbolhAsGUaxuJkIfR9wxqUW0=",
+      "size": 1522715,
+      "info": {
+        "duration": "136",
+        "sampleRate": 48000,
+        "channels": 2
+      },
+      "license": "AGPL-3.0-only",
+      "credit": "AnimaQuill"
+    },
+    "film-back": {
+      "name": "往回甩的九张",
+      "kind": "image",
+      "path": "assets/pictures/film-back.webp",
+      "hash": "sha256-xmapsk5JEWVR3CLQlKpFNaS1GY0BbnybR7vCOHEjKX4=",
+      "size": 526076,
+      "info": {
+        "width": 1620,
+        "height": 2880
+      },
+      "license": "AGPL-3.0-only",
+      "credit": "AnimaQuill"
+    }
+  }
+}

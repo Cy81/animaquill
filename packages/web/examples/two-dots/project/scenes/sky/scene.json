@@ -1,0 +1,10 @@
+{
+  "name": "飞到太空",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "one", "name": "太空那句", "type": "text", "default": "一句话。" },
+    { "id": "two", "name": "最后那句", "type": "text", "default": "哪里怪怪的？" },
+    { "id": "clips", "name": "片段的名字", "type": "text", "default": "海底 海面 雷暴 太空" }
+  ]
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../../code/look.css" />
+    <link rel="stylesheet" href="../../code/ui/app.css" />
+    <style>
+      body {
+        background: #070707;
+      }
+      /* 三维的画布在最上面，底是透的：龙压在界面前面 */
+      #sky {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="module" src="./main.js"></script>
+    <canvas id="sky"></canvas>
+  </body>
+</html>

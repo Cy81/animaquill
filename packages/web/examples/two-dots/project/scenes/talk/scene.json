@@ -1,0 +1,24 @@
+{
+  "name": "会说话就行",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "cannot",
+      "name": "三个不会",
+      "type": "text",
+      "default": "可我不会画画。 我不会剪辑。 我不会写代码。"
+    },
+    { "id": "ask", "name": "问一句", "type": "text", "default": "会说话吗？" },
+    { "id": "fine", "name": "答一句", "type": "text", "default": "那就行。" },
+    {
+      "id": "wishes",
+      "name": "四句话",
+      "type": "text",
+      "default": "给我家包子，拍个大片！ 讲明白，人能跳多高。 给娃，讲个睡前故事。 把年终总结，做得热闹点。"
+    },
+    { "id": "bun", "name": "包子广告", "type": "text", "default": "鲜肉。 ¥2.5" },
+    { "id": "sum", "name": "图表标题", "type": "text", "default": "年终总结" },
+    { "id": "yours", "name": "最后一问", "type": "text", "default": "你的呢？" }
+  ]
+}

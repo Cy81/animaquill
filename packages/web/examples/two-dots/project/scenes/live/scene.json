@@ -1,0 +1,18 @@
+{
+  "name": "改了就见",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "ask", "name": "开头的问题", "type": "text", "default": "改一下， 要等多久？" },
+    { "id": "answer", "name": "回答", "type": "text", "default": "改了就见。" },
+    { "id": "count", "name": "改了几处", "type": "text", "default": "改了 23 处，" },
+    { "id": "never", "name": "中间那句", "type": "text", "default": "片子没停过。" },
+    { "id": "note", "name": "小字", "type": "text", "default": "AI 想的时间剪掉了" },
+    {
+      "id": "worlds",
+      "name": "一句换一样",
+      "type": "text",
+      "default": "白天。 下雪。 樱花。 水墨。 像素！ 霓虹！ 糖做的！ 再来九条！ 一万条！"
+    }
+  ]
+}

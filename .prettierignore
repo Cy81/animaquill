@@ -13,3 +13,5 @@ ai-eval-runs
 # The recorded answers replace text of these as they were written.
 scripts/ai-eval/start
 packages/scene-kit/src/templates/
+# The interface in this film: pieces of the app's own pages, as they were taken out of it.
+packages/web/examples/two-dots/project/code/ui

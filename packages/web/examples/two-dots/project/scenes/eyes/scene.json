@@ -1,0 +1,13 @@
+{
+  "name": "画龙，点睛",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "where", "name": "没有眼睛", "type": "text", "default": "眼睛呢？" },
+    { "id": "short", "name": "差什么", "type": "text", "default": "就差两点。" },
+    { "id": "ai", "name": "宣言上句", "type": "text", "default": "AI 画龙，" },
+    { "id": "you", "name": "宣言下句", "type": "text", "default": "你点睛。" },
+    { "id": "brand", "name": "名字", "type": "text", "default": "AnimaQuill" },
+    { "id": "what", "name": "是什么", "type": "text", "default": "AI 视频编辑器" }
+  ]
+}

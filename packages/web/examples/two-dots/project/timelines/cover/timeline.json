@@ -1,0 +1,31 @@
+{
+  "name": "封面",
+  "background": "#171717",
+  "sections": [
+    {
+      "id": "sec_cover",
+      "name": "封面",
+      "duration": "1"
+    }
+  ],
+  "markers": [],
+  "tracks": [
+    {
+      "id": "track_cover",
+      "name": "封面",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "c_cover",
+          "name": "封面",
+          "start": "0",
+          "duration": "1",
+          "source": {
+            "kind": "scene",
+            "scene": "cover"
+          }
+        }
+      ]
+    }
+  ]
+}

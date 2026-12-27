@@ -161,14 +161,18 @@ describe.each(ids)("the example %s", (id) => {
           assets: Record<string, { kind: string; name: string; license?: string; credit?: string }>;
         })
       : { assets: {} };
-    const songs = Object.values(assets).filter(({ kind }) => kind === "audio");
+    // Sound made for the project is under its own license, as the rest of it is.
+    const sounds = Object.values(assets).filter(({ kind }) => kind === "audio");
+    const songs = sounds.filter(({ license }) => license !== "AGPL-3.0-only");
     const notices = readFileSync(SONGS, "utf8")
       .split("\n")
       .filter((line) => line.startsWith(`${id} `));
     expect(notices).toHaveLength(songs.length);
-    for (const { name, license, credit } of songs) {
+    for (const { name, license, credit } of sounds) {
       expect(license, name).toBeTruthy();
       expect(credits.map((each) => each.name)).toContain(credit);
+    }
+    for (const { name } of songs) {
       expect(notices.some((line) => line.includes(` ${name}, by `))).toBe(true);
     }
     // Whoever goes on with the project, AI too, reads there that a song is not free to use elsewhere.

@@ -1,0 +1,1460 @@
+{
+  "name": "就差两点",
+  "background": "#171717",
+  "sections": [
+    {
+      "id": "sec_draw",
+      "name": "它画龙",
+      "duration": "22.4"
+    },
+    {
+      "id": "sec_tune",
+      "name": "你点睛",
+      "duration": "17.6"
+    },
+    {
+      "id": "sec_live",
+      "name": "改了就见",
+      "duration": "25.6"
+    },
+    {
+      "id": "sec_all",
+      "name": "专业那一套",
+      "duration": "19.2"
+    },
+    {
+      "id": "sec_you",
+      "name": "你也行",
+      "duration": "16"
+    },
+    {
+      "id": "sec_fire",
+      "name": "火了",
+      "duration": "35.2"
+    }
+  ],
+  "markers": [
+    {
+      "id": "m_left",
+      "time": "3.2",
+      "name": "点左眼"
+    },
+    {
+      "id": "m_right",
+      "time": "3.6",
+      "name": "点右眼"
+    },
+    {
+      "id": "m_out",
+      "time": "14.4",
+      "name": "出水"
+    },
+    {
+      "id": "m_flip",
+      "time": "23.6",
+      "name": "转过来"
+    },
+    {
+      "id": "m_moon",
+      "time": "26",
+      "name": "月亮变大"
+    },
+    {
+      "id": "m_light",
+      "time": "31.6",
+      "name": "开灯"
+    },
+    {
+      "id": "m_world",
+      "time": "46.4",
+      "name": "一个词一个世界"
+    },
+    {
+      "id": "m_many",
+      "time": "52.8",
+      "name": "一万条"
+    },
+    {
+      "id": "m_show",
+      "time": "59.2",
+      "name": "演唱会"
+    },
+    {
+      "id": "m_one",
+      "time": "107.2",
+      "name": "第一点"
+    },
+    {
+      "id": "m_two",
+      "time": "108.8",
+      "name": "第二点"
+    },
+    {
+      "id": "m_fire",
+      "time": "110.4",
+      "name": "火了"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "track_picture",
+      "name": "画面",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "c_eyes",
+          "name": "画龙，点睛",
+          "start": "0",
+          "duration": "8",
+          "source": {
+            "kind": "scene",
+            "scene": "eyes"
+          }
+        },
+        {
+          "id": "c_sea",
+          "name": "从海底冲出来",
+          "start": "8",
+          "duration": "7.2",
+          "source": {
+            "kind": "scene",
+            "scene": "sea"
+          }
+        },
+        {
+          "id": "c_sky",
+          "name": "飞到太空",
+          "start": "15.2",
+          "duration": "7.2",
+          "source": {
+            "kind": "scene",
+            "scene": "sky"
+          }
+        },
+        {
+          "id": "c_fix",
+          "name": "动两下，框一下",
+          "start": "22.4",
+          "duration": "17.6",
+          "source": {
+            "kind": "scene",
+            "scene": "fix"
+          }
+        },
+        {
+          "id": "c_live",
+          "name": "改了就见",
+          "start": "40",
+          "duration": "16",
+          "source": {
+            "kind": "scene",
+            "scene": "live"
+          }
+        },
+        {
+          "id": "c_three",
+          "name": "开三个",
+          "start": "56",
+          "duration": "9.6",
+          "source": {
+            "kind": "scene",
+            "scene": "three"
+          }
+        },
+        {
+          "id": "c_all",
+          "name": "专业那一套",
+          "start": "65.6",
+          "duration": "12.8",
+          "source": {
+            "kind": "scene",
+            "scene": "all"
+          }
+        },
+        {
+          "id": "c_pair",
+          "name": "对象",
+          "start": "78.4",
+          "duration": "6.4",
+          "source": {
+            "kind": "scene",
+            "scene": "pair"
+          }
+        },
+        {
+          "id": "c_talk",
+          "name": "会说话就行",
+          "start": "84.8",
+          "duration": "16",
+          "source": {
+            "kind": "scene",
+            "scene": "talk"
+          }
+        },
+        {
+          "id": "c_fire",
+          "name": "让它火",
+          "start": "100.8",
+          "duration": "20.8",
+          "source": {
+            "kind": "scene",
+            "scene": "fire"
+          }
+        },
+        {
+          "id": "c_end",
+          "name": "轮到你",
+          "start": "121.6",
+          "duration": "14.4",
+          "source": {
+            "kind": "scene",
+            "scene": "end"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_voice",
+      "name": "对白",
+      "kind": "audio",
+      "role": "voice",
+      "clips": [
+        {
+          "id": "v_hua",
+          "name": "画一条龙。",
+          "start": "0",
+          "duration": "0.9",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_yanjing",
+          "name": "眼睛呢？",
+          "start": "1.95",
+          "duration": "0.7",
+          "offset": "1.95",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_liangdian",
+          "name": "就差两点。",
+          "start": "2.8",
+          "duration": "1.05",
+          "offset": "2.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_hualong",
+          "name": "AI 画龙，",
+          "start": "6.4",
+          "duration": "0.8",
+          "offset": "6.4",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_dianjing",
+          "name": "你点睛。",
+          "start": "7.2",
+          "duration": "0.85",
+          "offset": "7.2",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_paole",
+          "name": "龙，跑了。",
+          "start": "8.05",
+          "duration": "0.75",
+          "offset": "8.05",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_lairen",
+          "name": "来个人，",
+          "start": "8.8",
+          "duration": "0.65",
+          "offset": "8.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_qishang",
+          "name": "骑上去，",
+          "start": "9.6",
+          "duration": "0.75",
+          "offset": "9.6",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_haidi",
+          "name": "从海底，",
+          "start": "10.4",
+          "duration": "0.8",
+          "offset": "10.4",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_taikong",
+          "name": "飞到太空！",
+          "start": "11.2",
+          "duration": "1.15",
+          "offset": "11.2",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_yijuhua",
+          "name": "一句话。",
+          "start": "18.35",
+          "duration": "2.45",
+          "offset": "18.35",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_guaiguai",
+          "name": "哪里怪怪的？",
+          "start": "20.8",
+          "duration": "1.15",
+          "offset": "20.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_zuofan",
+          "name": "头朝下了！",
+          "start": "22.4",
+          "duration": "1.3",
+          "offset": "22.4",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_yueliang",
+          "name": "月亮，小了点。",
+          "start": "24.8",
+          "duration": "1.25",
+          "offset": "24.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_dongliangxia",
+          "name": "小地方，自己动两下。",
+          "start": "28",
+          "duration": "1.6",
+          "offset": "28",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_landedong",
+          "name": "懒得动？",
+          "start": "29.6",
+          "duration": "1.1",
+          "offset": "29.6",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_kaideng",
+          "name": "开灯。",
+          "start": "31.2",
+          "duration": "0.65",
+          "offset": "31.2",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_kuangzhu",
+          "name": "框住，说一句。",
+          "start": "32.75",
+          "duration": "1.4",
+          "offset": "32.75",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_dayidian",
+          "name": "大一点。",
+          "start": "34.4",
+          "duration": "0.75",
+          "offset": "34.4",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_woshuo",
+          "name": "我说的是，变大！",
+          "start": "37.1",
+          "duration": "1.4",
+          "offset": "37.1",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_dengduojiu",
+          "name": "改一下，要等多久？",
+          "start": "40",
+          "duration": "1.3",
+          "offset": "40",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_chongxin",
+          "name": "重新生成中。",
+          "start": "41.3",
+          "duration": "1.35",
+          "offset": "41.3",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_jiujiu",
+          "name": "百分之九十九。",
+          "start": "43.6",
+          "duration": "1.2",
+          "offset": "43.6",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_shibai",
+          "name": "生成失败，请重试。",
+          "start": "44.8",
+          "duration": "0.9",
+          "offset": "44.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_gailejiujian",
+          "name": "改了就见。",
+          "start": "45.7",
+          "duration": "0.7",
+          "offset": "45.7",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_baitian",
+          "name": "白天。",
+          "start": "46.4",
+          "duration": "0.75",
+          "offset": "46.4",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_xiaxue",
+          "name": "下雪。",
+          "start": "47.2",
+          "duration": "0.75",
+          "offset": "47.2",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_yinghua",
+          "name": "樱花。",
+          "start": "48",
+          "duration": "0.75",
+          "offset": "48",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_shuimo",
+          "name": "水墨。",
+          "start": "48.8",
+          "duration": "0.75",
+          "offset": "48.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_xiangsu",
+          "name": "像素！",
+          "start": "49.6",
+          "duration": "0.7",
+          "offset": "49.6",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_nihong",
+          "name": "霓虹！",
+          "start": "50.4",
+          "duration": "0.75",
+          "offset": "50.4",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_tang",
+          "name": "糖做的！",
+          "start": "51.2",
+          "duration": "0.8",
+          "offset": "51.2",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_jiutiao",
+          "name": "再来九条！",
+          "start": "52",
+          "duration": "0.8",
+          "offset": "52",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_yiwan",
+          "name": "一万条！",
+          "start": "52.8",
+          "duration": "1.2",
+          "offset": "52.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_meiting",
+          "name": "片子，没停过。",
+          "start": "54",
+          "duration": "2",
+          "offset": "54",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_yige",
+          "name": "一个不够？",
+          "start": "56",
+          "duration": "0.8",
+          "offset": "56",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_sange",
+          "name": "开三个。",
+          "start": "56.8",
+          "duration": "0.9",
+          "offset": "56.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_zuozhe",
+          "name": "你坐着就行。",
+          "start": "58.3",
+          "duration": "1.1",
+          "offset": "58.3",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_zhuanye",
+          "name": "专业功能呢？",
+          "start": "65.55",
+          "duration": "0.75",
+          "offset": "65.55",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_q-jianji",
+          "name": "剪辑？",
+          "start": "66.3",
+          "duration": "0.5",
+          "offset": "66.3",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_you-1",
+          "name": "有。",
+          "start": "66.8",
+          "duration": "0.3",
+          "offset": "66.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_q-biansu",
+          "name": "变速？",
+          "start": "67.1",
+          "duration": "0.45",
+          "offset": "67.1",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_you-2",
+          "name": "有！",
+          "start": "67.55",
+          "duration": "0.35",
+          "offset": "67.55",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_q-daofang",
+          "name": "倒放？",
+          "start": "67.9",
+          "duration": "0.5",
+          "offset": "67.9",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_you-3b",
+          "name": "有。",
+          "start": "68.4",
+          "duration": "0.3",
+          "offset": "68.4",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_q-guanjian",
+          "name": "关键帧？",
+          "start": "68.7",
+          "duration": "0.5",
+          "offset": "68.7",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_you-4",
+          "name": "有。",
+          "start": "69.2",
+          "duration": "0.3",
+          "offset": "69.2",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_q-zhuanchang",
+          "name": "转场？",
+          "start": "69.5",
+          "duration": "0.5",
+          "offset": "69.5",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_you-5",
+          "name": "有。",
+          "start": "70",
+          "duration": "0.3",
+          "offset": "70",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_q-tiaose",
+          "name": "调色？",
+          "start": "70.3",
+          "duration": "0.5",
+          "offset": "70.3",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_you-6",
+          "name": "有。",
+          "start": "70.8",
+          "duration": "0.3",
+          "offset": "70.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_q-hunyin",
+          "name": "混音？",
+          "start": "71.1",
+          "duration": "0.45",
+          "offset": "71.1",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_you-7",
+          "name": "有。",
+          "start": "71.55",
+          "duration": "0.35",
+          "offset": "71.55",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_q-zimu",
+          "name": "字幕？",
+          "start": "71.9",
+          "duration": "0.5",
+          "offset": "71.9",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_you-3",
+          "name": "有！",
+          "start": "72.4",
+          "duration": "0.7",
+          "offset": "72.4",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_natao",
+          "name": "专业软件那一套，",
+          "start": "76",
+          "duration": "1.2",
+          "offset": "76",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_tayeyou",
+          "name": "它也有。",
+          "start": "77.2",
+          "duration": "1.3",
+          "offset": "77.2",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_duixiang",
+          "name": "对象？",
+          "start": "78.5",
+          "duration": "0.75",
+          "offset": "78.5",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_you-duixiang",
+          "name": "……有。",
+          "start": "79.7",
+          "duration": "0.7",
+          "offset": "79.7",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_kafei",
+          "name": "咖啡？",
+          "start": "81.55",
+          "duration": "0.7",
+          "offset": "81.55",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_meiyou",
+          "name": "没有。",
+          "start": "82.5",
+          "duration": "0.6",
+          "offset": "82.5",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_nenghua",
+          "name": "能画。",
+          "start": "83.3",
+          "duration": "1.05",
+          "offset": "83.3",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_buhuihua",
+          "name": "可我不会画画。",
+          "start": "84.65",
+          "duration": "0.95",
+          "offset": "84.65",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_buhuijian",
+          "name": "我不会剪辑。",
+          "start": "85.6",
+          "duration": "0.8",
+          "offset": "85.6",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_buhuidaima",
+          "name": "我不会写代码。",
+          "start": "86.4",
+          "duration": "0.85",
+          "offset": "86.4",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_huishuohua",
+          "name": "会说话吗？",
+          "start": "87.25",
+          "duration": "0.75",
+          "offset": "87.25",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_najiuxing",
+          "name": "那就行。",
+          "start": "88",
+          "duration": "0.8",
+          "offset": "88",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_baozi",
+          "name": "给我家包子，拍个大片！",
+          "start": "88.8",
+          "duration": "1.6",
+          "offset": "88.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_xianrou",
+          "name": "鲜肉。",
+          "start": "90.8",
+          "duration": "1.2",
+          "offset": "90.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_laoshi",
+          "name": "讲明白，人能跳多高。",
+          "start": "92",
+          "duration": "2",
+          "offset": "92",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_mama",
+          "name": "给娃，讲个睡前故事。",
+          "start": "94.4",
+          "duration": "1.55",
+          "offset": "94.4",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_nianzhong",
+          "name": "把年终总结，做得热闹点。",
+          "start": "96.8",
+          "duration": "1.65",
+          "offset": "96.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_nidene",
+          "name": "你的呢？",
+          "start": "99.4",
+          "duration": "0.6",
+          "offset": "99.4",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_zuihou",
+          "name": "最后一句。",
+          "start": "101.2",
+          "duration": "0.8",
+          "offset": "101.2",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_ranghuo",
+          "name": "让它火。",
+          "start": "102.4",
+          "duration": "0.85",
+          "offset": "102.4",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_zuohao",
+          "name": "做好了。",
+          "start": "104.8",
+          "duration": "0.75",
+          "offset": "104.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_liangdian2",
+          "name": "就差两点。",
+          "start": "105.7",
+          "duration": "1.05",
+          "offset": "105.7",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_huole",
+          "name": "火了！",
+          "start": "112",
+          "duration": "1.2",
+          "offset": "112",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_nishuo",
+          "name": "你说，",
+          "start": "116.8",
+          "duration": "0.8",
+          "offset": "116.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_tahua",
+          "name": "它画。",
+          "start": "117.6",
+          "duration": "0.8",
+          "offset": "117.6",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_nidian",
+          "name": "你点，",
+          "start": "118.4",
+          "duration": "0.8",
+          "offset": "118.4",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_tahuo",
+          "name": "它活！",
+          "start": "119.2",
+          "duration": "1.5",
+          "offset": "119.2",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_zaizher",
+          "name": "全在这儿，",
+          "start": "120.7",
+          "duration": "0.85",
+          "offset": "120.7",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_suishi",
+          "name": "随时能改。",
+          "start": "121.65",
+          "duration": "0.85",
+          "offset": "121.65",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_manyi",
+          "name": "满意了，再导出。",
+          "start": "122.5",
+          "duration": "1.45",
+          "offset": "122.5",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_naozi",
+          "name": "你脑子里那条龙，",
+          "start": "124",
+          "duration": "1.6",
+          "offset": "124",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_shenmeyang",
+          "name": "长什么样？",
+          "start": "125.6",
+          "duration": "1.15",
+          "offset": "125.6",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_aq",
+          "name": "AnimaQuill。",
+          "start": "127.4",
+          "duration": "1.2",
+          "offset": "127.4",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_dakai",
+          "name": "打开浏览器就能用，",
+          "start": "128.6",
+          "duration": "1.2",
+          "offset": "128.6",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_mianfei",
+          "name": "免费，开源。",
+          "start": "129.8",
+          "duration": "0.85",
+          "offset": "129.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_pianzi",
+          "name": "你刚看的这条片子，也在里面。",
+          "start": "130.65",
+          "duration": "2.1",
+          "offset": "130.65",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        },
+        {
+          "id": "v_laishuo",
+          "name": "来，说一句。",
+          "start": "132.8",
+          "duration": "1.6",
+          "offset": "132.8",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "voice"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_song",
+      "name": "歌",
+      "kind": "audio",
+      "role": "music",
+      "clips": [
+        {
+          "id": "a_song",
+          "name": "《就差两点》",
+          "start": "0",
+          "duration": "136",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "song"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_sfx",
+      "name": "音效",
+      "kind": "audio",
+      "role": "effects",
+      "clips": [
+        {
+          "id": "a_sfx",
+          "name": "音效",
+          "start": "0",
+          "duration": "136",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "sfx"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

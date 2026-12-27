@@ -1,0 +1,32 @@
+/* 全片的颜色和字。界面是无色的石墨灰；白是人，荧光绿是 AI，朱红是播放头和时间码。别的彩色只出现在“成片”里。 */
+:root {
+  --bed: #171717;
+  --panel: #252525;
+  --raised: #313131;
+  --sunk: #181818;
+  --control: #393939;
+  --line: #383838;
+  --text: #d6d6d6;
+  --strong: #f7f7f7;
+  --muted: #ababab;
+  --you: #f7f7f7;
+  --ai: #c8e98c;
+  --on-ai: #141414;
+  --now: #ff6a45;
+  --sans: "Noto Sans SC", sans-serif;
+  --slant: "得意黑", "Noto Sans SC", sans-serif;
+  --num: "AQ B612", "Noto Sans SC", sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}

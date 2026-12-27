@@ -1,0 +1,43 @@
+{
+  "name": "开三个",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "words",
+      "name": "大字",
+      "type": "text",
+      "default": "一个不够？ 开三个 AI。 你坐着就行。"
+    },
+    {
+      "id": "jobs",
+      "name": "三个 AI",
+      "type": "text",
+      "default": "配乐 搭台 上字幕"
+    },
+    {
+      "id": "lyrics",
+      "name": "歌词",
+      "type": "text",
+      "default": "说一句，就有了 点两下，就活了 不会画，也不怕 会说话，就○○"
+    },
+    {
+      "id": "fill",
+      "name": "圈里的字",
+      "type": "text",
+      "default": "够了"
+    },
+    {
+      "id": "wish",
+      "name": "中途一句话",
+      "type": "text",
+      "default": "灯再亮点！"
+    },
+    {
+      "id": "sign",
+      "name": "举的牌子",
+      "type": "text",
+      "default": "两点"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "从海底冲出来",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [{ "id": "gone", "name": "开头那句", "type": "text", "default": "龙，跑了。" }]
+}

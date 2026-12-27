@@ -1,0 +1,17 @@
+{
+  "name": "专业那一套",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "open", "name": "开头的话", "type": "text", "default": "专业功能呢？" },
+    {
+      "id": "asks",
+      "name": "八个问题",
+      "type": "text",
+      "default": "剪辑？ 变速？ 倒放？ 关键帧？ 转场？ 调色？ 混音？ 字幕？"
+    },
+    { "id": "last", "name": "收尾的话", "type": "text", "default": "专业软件那一套， 它也有。" },
+    { "id": "brand", "name": "名字", "type": "text", "default": "AnimaQuill" },
+    { "id": "what", "name": "是什么", "type": "text", "default": "AI 视频编辑器" }
+  ]
+}

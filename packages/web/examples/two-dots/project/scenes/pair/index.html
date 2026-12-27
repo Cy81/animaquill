@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../../code/look.css" />
+    <link rel="stylesheet" href="../../code/ui/app.css" />
+    <style>
+      body {
+        background: #0b0b10;
+      }
+      #picture {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+      }
+      /* 人凑在耳边说的小声话 */
+      .whisper {
+        position: absolute;
+        left: 0;
+        top: 0;
+        white-space: nowrap;
+        font: 800 96px/1 var(--sans);
+        color: #f7f7f7;
+      }
+      .whisper {
+        padding: 22px 34px 26px;
+        border-radius: 44px;
+        background: #f7f7f7;
+        color: #141414 !important;
+        transform-origin: 0 100%;
+      }
+      .whisper::after {
+        content: "";
+        position: absolute;
+        left: 10px;
+        bottom: -34px;
+        width: 60px;
+        height: 60px;
+        background: inherit;
+        clip-path: polygon(20% 0, 100% 30%, 0 100%);
+      }
+      .whisper span {
+        display: inline-block;
+      }
+      /* “对象”面板：行是从关键帧面板的列表里搬来的，外面这一圈照软件的选项卡 */
+      .objects {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 250px;
+        transform-origin: 50% 0;
+        border-radius: 6px;
+        overflow: hidden;
+        background: #252525;
+        box-shadow:
+          0 0 0 0.6px #4a4a4a,
+          0 14px 34px #000b;
+      }
+      .objects .tab {
+        height: 25px;
+        padding: 0 12px;
+        background: #171717;
+        font: 700 17px/25px var(--sans);
+        color: #f7f7f7;
+      }
+      .objects .tab b {
+        display: inline-block;
+        padding: 0 9px;
+        margin-left: -9px;
+        background: #252525;
+        border-top: 2px solid #f7f7f7;
+        line-height: 23px;
+      }
+      .objects .rows {
+        position: relative;
+      }
+      .objects [role="treeitem"] {
+        font-size: 15.5px !important;
+        font-weight: 700;
+        color: #f7f7f7;
+        transform-origin: 0 50%;
+      }
+      .objects button {
+        color: inherit;
+      }
+      .objects .mark {
+        position: absolute;
+        left: 0;
+        width: 3px;
+        height: 24px;
+        background: #c8e98c;
+      }
+      .objects .wash {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 24px;
+        background: #c8e98c;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="picture" data-aq-layer="back"></canvas>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

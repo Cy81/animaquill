@@ -1,0 +1,15 @@
+{
+  "name": "动两下，框一下",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    { "id": "back", "name": "头朝下了", "type": "text", "default": "头朝下了！" },
+    { "id": "small", "name": "月亮小了", "type": "text", "default": "月亮，\n小了点。" },
+    { "id": "self", "name": "自己动", "type": "text", "default": "小地方，\n自己动两下。" },
+    { "id": "lazy", "name": "懒得动", "type": "text", "default": "懒得动？" },
+    { "id": "light", "name": "第一句话", "type": "text", "default": "开灯。" },
+    { "id": "frame", "name": "框住", "type": "text", "default": "框住，\n说一句。" },
+    { "id": "big", "name": "第二句话", "type": "text", "default": "大一点。" },
+    { "id": "mean", "name": "第三句话", "type": "text", "default": "我说的是，变大！" }
+  ]
+}
