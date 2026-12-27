@@ -954,6 +954,29 @@ describe("the sound of a video", () => {
     expect(order.filter((kind) => kind === "v")).toHaveLength(750);
   });
 
+  it("measures it again where the graphics card went meanwhile, and goes without in the end", async () => {
+    const soundDelay = vi.fn(async () => (soundDelay.mock.calls.length === 1 ? 0 : 2112));
+    const intact = vi.spyOn(pageGraphics, "intact");
+    intact.mockImplementation(async (make) => {
+      await make();
+      return make();
+    });
+    const context = setup({ soundDelay }, 5, true);
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    expect(soundDelay).toHaveBeenCalledTimes(2);
+    expect(context.writer.sounds.map(({ timestamp }) => timestamp)).toEqual([-LATE]);
+
+    intact.mockRejectedValue(new StillFailed({ reason: "graphics-lost" }));
+    const never = setup({ soundDelay }, 5, true);
+    const again = never.videos.start();
+    await answer(never);
+    await again;
+    expect(never.writer.sounds.map(({ timestamp }) => timestamp)).toEqual([0]);
+    expect(never.writer.finished).toBe(true);
+  });
+
   it("goes earlier by as much where only a part of the timeline is exported", async () => {
     const context = setup({ soundDelay: async () => 2112 }, 20, true);
     context.timeline.hasMarks = true;
@@ -2172,7 +2195,9 @@ describe("an export whose sound encoder breaks", () => {
         close: () => void (own.isClosed = true),
       };
     };
-    const context = setup({ soundEncoder: make, meter }, 30, true);
+    // Measuring how late the encoder is takes one of its own, and time that is none of these waits.
+    const soundDelay = async () => 0;
+    const context = setup({ soundEncoder: make, meter, soundDelay }, 30, true);
     const running = context.videos.start();
     await answer(context);
     return { context, running, count, meters };

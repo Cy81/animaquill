@@ -2871,7 +2871,11 @@ export class VideoExport {
       // The stored packets keep the times the encoder gave them; they move only on the way into the
       // file. So neither going on with an export nor writing it again moves them twice.
       const measure = this.#options.soundDelay ?? soundDelay;
-      const late = sound ? (await measure(sound, signal)) / sound.config.sampleRate : 0;
+      // Encoders of sound break when the graphics card goes, and what cannot be measured is 0.
+      const delay = sound
+        ? await pageGraphics.intact(() => measure(sound, signal)).catch(() => 0)
+        : 0;
+      const late = sound ? delay / sound.config.sampleRate : 0;
       signal.throwIfAborted();
       const tracks: TrackSink = {
         add: (frame) => {
