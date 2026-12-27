@@ -120,7 +120,10 @@ export class ScreenLink {
     } else if (data.type === "origin-retired") this.#options.onRetired(data.origin);
     else if (data.type === "focus-checked") this.#keyboard.checked(data.request);
     else if (data.type === "painted") this.#options.onShown();
-    else if (data.type === "graphics-lost") this.#options.onLost();
+    else if (data.type === "graphics-lost") {
+      pageGraphics.cutOff();
+      this.#options.onLost();
+    }
   };
 
   async #sendFile(id: string): Promise<void> {

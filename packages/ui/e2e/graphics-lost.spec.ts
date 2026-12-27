@@ -525,6 +525,70 @@ test("a scene that gets no WebGL for a while starts over when it is there, and n
   problems.splice(0, problems.length, ...problems.filter((text) => !text.includes("clearColor")));
 });
 
+test("scenes send pictures from memory once compositors were cut off twice, and look the same", async ({
+  page,
+}) => {
+  test.skip(!canCapture, "This browser cannot capture scenes");
+  test.setTimeout(240_000);
+  // Before the runtime takes the real one.
+  await page.addInitScript(() => {
+    if (location.pathname !== "/scene.html") return;
+    Object.assign(window, { fromMemory: 0 });
+    const { transferToImageBitmap } = OffscreenCanvas.prototype;
+    OffscreenCanvas.prototype.transferToImageBitmap = function () {
+      (window as unknown as { fromMemory: number }).fromMemory += 1;
+      return transferToImageBitmap.call(this);
+    };
+  });
+  await page.reload();
+  // One color stays. The other goes with the time.
+  await openScene(
+    page,
+    `<!doctype html><body style="margin:0;background:#00c864">
+    <div id="t" style="position:absolute;left:50vw;top:0;width:50vw;height:100vh"></div>
+    <script>
+      aq.frame((seconds) => {
+        document.getElementById("t").style.background = \`rgb(200, \${Math.round(seconds * 25)}, 0)\`;
+      });
+    </script>`,
+  );
+  const still = [0, 200, 100, 255];
+  const isThere = async () => distance(await colorAt(page, 100, 100), still) < 4;
+  const moving = async () => (await colorAt(page, 1800, 100))[1];
+  const fromMemory = async () => {
+    const around = await findCompositor(page);
+    const scenes = (await sceneFrames(page)).filter((frame) => frame.parentFrame() === around);
+    const counts = scenes.map((frame) =>
+      frame.evaluate(() => (window as unknown as { fromMemory: number }).fromMemory),
+    );
+    return Promise.all(counts).catch(() => []);
+  };
+  await expect.poll(isThere, BACK).toBe(true);
+  await goTo(page, "0:02/00");
+  await expect.poll(moving, BACK).toBe(50);
+  const before = [await colorAt(page, 100, 100), await colorAt(page, 1800, 100)];
+  for (const cut of [1, 2]) {
+    expect(await fromMemory()).toEqual([0]);
+    const cutOff = await findCompositor(page);
+    if (!cutOff) throw new Error("No compositor");
+    // The browser does this to its process while the card is fine, and it notices by itself.
+    await cutOff.evaluate(() => parent.postMessage({ type: "graphics-lost" }, "*"));
+    await expect.poll(async () => (await findCompositor(page)) !== cutOff, BACK).toBe(true);
+    await expect
+      .poll(async () => [await colorAt(page, 100, 100), await colorAt(page, 1800, 100)], BACK)
+      .toEqual(before);
+    // Longer than what counts as one.
+    if (cut === 1) await page.waitForTimeout(1200);
+  }
+  await expect.poll(async () => (await fromMemory())[0] ?? 0, BACK).toBeGreaterThan(0);
+  const [sent = 0] = await fromMemory();
+  await previewButton(page, "播放").click();
+  await expect.poll(moving, BACK).toBeGreaterThan(80);
+  expect(await isThere()).toBe(true);
+  expect((await fromMemory())[0]).toBeGreaterThan(sent);
+  await expect(notices(page)).toHaveCount(0);
+});
+
 test("the keyframes, the handles and the samples of texts look as they did", async ({ page }) => {
   test.setTimeout(240_000);
   await openProject(page);

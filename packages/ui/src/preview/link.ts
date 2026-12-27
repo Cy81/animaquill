@@ -489,6 +489,7 @@ export class PreviewLink {
       this.#watch.pong(data.nonce);
       this.#status.worked();
     } else if (data.type === "graphics-lost") {
+      pageGraphics.cutOff();
       this.#status.lostGraphics();
     } else if (data.type === "focus-checked") {
       this.#keyboard.checked(data.request);

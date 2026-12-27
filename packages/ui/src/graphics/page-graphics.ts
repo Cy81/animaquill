@@ -8,6 +8,11 @@ const MOST_ROUNDS = 3;
  * card twice within two minutes keeps WebGL off until they are over.
  */
 const UNSURE_MS = 3 * 60_000;
+/** What comes within this time of each other has one cause. */
+const SAME_MS = 1000;
+/** Compositors are cut off so many times within so long before scenes send pictures from memory. */
+const MOST_CUTS = 2;
+const CUTS_WITHIN_MS = 10 * 60_000;
 
 type Watch = Pick<GraphicsWatch, "isLost" | "dispose">;
 
@@ -35,6 +40,11 @@ export class PageGraphics {
   #watch: Watch | undefined;
   #losses = 0;
   #lostAt = Number.NEGATIVE_INFINITY;
+  /** When this page lost it, and when compositors said that they did, as far back as that counts. */
+  #lostTimes: readonly number[] = [];
+  #cutTimes: readonly number[] = [];
+  /** It stays that way until the page is closed: what the browser does wrong does not go away. */
+  #picturesInMemory = false;
 
   constructor(options: PageGraphicsOptions = {}) {
     this.#options = options;
@@ -69,8 +79,40 @@ export class PageGraphics {
   }
 
   /** What a compositor that starts now has to know of it, as a part of its setup. */
-  forSetup(): Pick<SceneSetup, "isCardUnsure"> {
-    return this.isUnsure ? { isCardUnsure: true } : {};
+  forSetup(): Pick<SceneSetup, "isCardUnsure" | "picturesInMemory"> {
+    this.#picturesInMemory ||= this.#cutsAlone() >= MOST_CUTS;
+    return {
+      ...(this.isUnsure && { isCardUnsure: true }),
+      ...(this.#picturesInMemory && { picturesInMemory: true }),
+    };
+  }
+
+  /**
+   * A compositor said that its connection to the card is gone. What that means is only worked out for
+   * the next one, in `forSetup`: when the card itself went, this page may hear of it a little later.
+   */
+  cutOff(): void {
+    this.#cutTimes = this.#recent([...this.#cutTimes, this.#now]);
+  }
+
+  /**
+   * How often compositors were cut off while this page kept its connection, so that it was not the
+   * card. All of them share one process, and each says so for itself.
+   */
+  #cutsAlone(): number {
+    const cuts: number[][] = [];
+    for (const at of this.#cutTimes) {
+      const last = cuts.at(-1);
+      if (last && at - (last.at(-1) as number) < SAME_MS) last.push(at);
+      else cuts.push([at]);
+    }
+    const isCard = (at: number) => this.#lostTimes.some((lost) => Math.abs(lost - at) < SAME_MS);
+    return cuts.filter((cut) => !cut.some(isCard)).length;
+  }
+
+  #recent(times: readonly number[]): readonly number[] {
+    const now = this.#now;
+    return times.filter((at) => now - at < CUTS_WITHIN_MS);
   }
 
   /**
@@ -112,6 +154,7 @@ export class PageGraphics {
   #lost = (): void => {
     this.#losses += 1;
     this.#lostAt = this.#now;
+    this.#lostTimes = this.#recent([...this.#lostTimes, this.#lostAt]);
     this.#watch?.dispose();
     // One only ever sees the first loss. Its canvases work at once, also before the others do.
     this.#watch = this.#begin();

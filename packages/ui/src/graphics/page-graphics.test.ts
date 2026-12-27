@@ -1,5 +1,5 @@
 import { StillFailed } from "@animaquill/render";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PageGraphics } from "./page-graphics.ts";
 
 /** A graphics card that a test takes away. As the real one, a watch sees only the first loss. */
@@ -132,4 +132,65 @@ it("knows of a loss before anybody asked for anything, once it watches", () => {
   expect(graphics.isUnsure).toBe(true);
   pass(3 * 60_000);
   expect(graphics.isUnsure).toBe(false);
+});
+
+describe("compositors that are cut off from the card", () => {
+  const MINUTE = 60_000;
+  const IN_MEMORY = { picturesInMemory: true };
+
+  it("has scenes send pictures from memory after the second time, for good", () => {
+    const { graphics, pass } = setup();
+    graphics.watch();
+    expect(graphics.forSetup()).toEqual({});
+    graphics.cutOff();
+    expect(graphics.forSetup()).toEqual({});
+    pass(9 * MINUTE);
+    graphics.cutOff();
+    expect(graphics.forSetup()).toEqual(IN_MEMORY);
+    pass(24 * 60 * MINUTE);
+    expect(graphics.forSetup()).toEqual(IN_MEMORY);
+    graphics.cutOff();
+    expect(graphics.forSetup()).toEqual(IN_MEMORY);
+  });
+
+  it("takes what several say at the same time as one", () => {
+    const { graphics, pass } = setup();
+    for (const ms of [0, 5, 900]) {
+      pass(ms);
+      graphics.cutOff();
+    }
+    expect(graphics.forSetup()).toEqual({});
+    pass(1000);
+    graphics.cutOff();
+    expect(graphics.forSetup()).toEqual(IN_MEMORY);
+  });
+
+  it.each(["before", "after"])("leaves out when this page lost it too, a moment %s", (when) => {
+    const { graphics, lose, pass } = setup();
+    graphics.watch();
+    for (let time = 0; time < 3; time += 1) {
+      if (when === "before") lose();
+      else graphics.cutOff();
+      pass(900);
+      if (when === "before") graphics.cutOff();
+      else lose();
+      expect(graphics.forSetup()).toEqual({ isCardUnsure: true });
+      pass(MINUTE);
+    }
+    // Those that come by themselves count as before.
+    graphics.cutOff();
+    pass(MINUTE);
+    expect(graphics.forSetup()).toEqual({ isCardUnsure: true });
+    graphics.cutOff();
+    expect(graphics.forSetup()).toEqual({ isCardUnsure: true, ...IN_MEMORY });
+  });
+
+  it("forgets one that is more than ten minutes ago", () => {
+    const { graphics, pass } = setup();
+    for (let time = 0; time < 4; time += 1) {
+      graphics.cutOff();
+      expect(graphics.forSetup()).toEqual({});
+      pass(10 * MINUTE);
+    }
+  });
 });

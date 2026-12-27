@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { freshPageGraphics } from "../graphics/page-graphics-support.ts";
+import { pageGraphics } from "../graphics/page-graphics.ts";
 import { CompositorProcess, REST_AFTER_HANG_MS } from "../preview/process.ts";
 import { COMPOSITOR_RULES } from "../preview/watch.ts";
 import { NoHiddenCompositor } from "./hidden-compositor.ts";
@@ -137,6 +139,27 @@ describe("a strip maker whose compositor lost the graphics card", () => {
     const image = {};
     answer({ type: "strip", request: asked()[0]?.request, image });
     expect(await made).toBe(image);
+  });
+
+  it("counts for scenes, which send pictures from memory after the second time", async () => {
+    const { pass } = freshPageGraphics();
+    try {
+      void new StripMaker("/compositor.html").make(new Blob([]), 8);
+      const setups: unknown[] = [];
+      for (let time = 0; time < 2; time += 1) {
+        answer({ type: "ready" });
+        // oxlint-disable-next-line no-await-in-loop -- one after the other
+        await vi.advanceTimersByTimeAsync(0);
+        answer({ type: "graphics-lost" });
+        // oxlint-disable-next-line no-await-in-loop -- see above
+        await vi.advanceTimersByTimeAsync(0);
+        pass(5000);
+        setups.push(pageGraphics.forSetup());
+      }
+      expect(setups).toEqual([{}, { picturesInMemory: true }]);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it("does not ask the one again that lost it while nobody waited", async () => {

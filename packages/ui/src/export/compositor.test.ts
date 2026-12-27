@@ -15,6 +15,7 @@ import {
   ownGlimpse,
   WindowClosed,
 } from "./compositor.ts";
+import { freshPageGraphics } from "../graphics/page-graphics-support.ts";
 import { pageGraphics } from "../graphics/page-graphics.ts";
 import { fakeDocument, isQuestion, type FakePage } from "./compositor-support.ts";
 import { earsFor } from "./scene-troubles.ts";
@@ -656,6 +657,31 @@ describe("an export compositor whose graphics card goes away", () => {
       compositor.dispose();
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("has scenes send pictures from memory after the second time", async () => {
+    const { pass } = freshPageGraphics();
+    try {
+      const { compositor, pages } = opened();
+      const still = compositor.still(1);
+      await settle();
+      for (const index of [0, 1]) {
+        pages[index]?.say(lost);
+        pass(5000);
+        // oxlint-disable-next-line no-await-in-loop -- one after the other
+        await settle();
+      }
+      pages[2]?.say({ type: "still", request: 1, image });
+      expect(await still).toBe(image);
+      const setups = pages.map(({ sent: told }) => told.find(({ type }) => type === "setup"));
+      expect(setups).toHaveLength(3);
+      expect(setups[0]).not.toHaveProperty("picturesInMemory");
+      expect(setups[1]).not.toHaveProperty("picturesInMemory");
+      expect(setups[2]).toMatchObject({ picturesInMemory: true });
+      compositor.dispose();
+    } finally {
+      vi.restoreAllMocks();
     }
   });
 

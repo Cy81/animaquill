@@ -521,8 +521,10 @@ export class ExportCompositor {
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- not every message has them
       page.port = event.ports?.[0];
       this.#hello(page);
-    } else if (data.type === "graphics-lost") this.#lost();
-    else if (data.type === "pong") page.watch.pong(data.nonce);
+    } else if (data.type === "graphics-lost") {
+      pageGraphics.cutOff();
+      this.#lost();
+    } else if (data.type === "pong") page.watch.pong(data.nonce);
     else if (data.type === "focus-checked") page.keyboard.checked(data.request);
     else if (data.type === "needs") void this.#sendFile(data.id);
     else if (data.type === "needs-scene") void this.#sendScene(data.scene, data.revision);

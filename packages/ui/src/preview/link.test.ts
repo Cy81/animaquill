@@ -6,6 +6,7 @@ import type { ProjectLibrary } from "@animaquill/host";
 import { createProject } from "@animaquill/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DiagnosticsRecorder } from "../diagnostics/recorder.ts";
+import { freshPageGraphics } from "../graphics/page-graphics-support.ts";
 import { SceneHandles } from "../overlay/scene-handles.ts";
 import { SceneRegistrations } from "../properties/registrations.ts";
 import type { PropertyWriter } from "../properties/writer.ts";
@@ -224,6 +225,25 @@ it("gets another compositor when this one lost the graphics card", () => {
   hello();
   fromCompositor({ type: "graphics-lost" });
   expect(status.getSnapshot()).toMatchObject({ compositor: "running", generation: 1 });
+});
+
+it("has scenes send pictures from memory after compositors were cut off twice", () => {
+  const { pass } = freshPageGraphics();
+  try {
+    const { hello, fromCompositor, ofType } = setup();
+    for (let time = 0; time < 3; time += 1) {
+      hello();
+      fromCompositor({ type: "graphics-lost" });
+      pass(5000);
+    }
+    expect(ofType("setup").map((message) => message.picturesInMemory)).toEqual([
+      undefined,
+      undefined,
+      true,
+    ]);
+  } finally {
+    vi.restoreAllMocks();
+  }
 });
 
 describe("problems of a scene", () => {

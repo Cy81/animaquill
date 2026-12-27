@@ -1,4 +1,5 @@
 import { StillFailed, type FromCompositor, type ToCompositor } from "@animaquill/render";
+import { pageGraphics } from "../graphics/page-graphics.ts";
 import type { CompositorProcess } from "../preview/process.ts";
 import { sendAway, unseen } from "../preview/send-away.ts";
 import { COMPOSITOR_RULES } from "../preview/watch.ts";
@@ -129,6 +130,7 @@ export class HiddenCompositor {
         if (!this.#options.draws) removeEventListener("message", onMessage);
         onHello();
       } else if (type === "graphics-lost" && this.#options.draws) {
+        pageGraphics.cutOff();
         this.drop({ frame }, new StillFailed({ reason: "graphics-lost" }));
       }
     };
