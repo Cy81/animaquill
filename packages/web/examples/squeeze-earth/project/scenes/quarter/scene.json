@@ -1,0 +1,35 @@
+{
+  "name": "四分之一",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "name",
+      "name": "旁边那颗叫什么",
+      "type": "text",
+      "default": "月亮"
+    },
+    {
+      "id": "crack",
+      "name": "玻璃裂多少（倍）",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 1
+    },
+    {
+      "id": "weight",
+      "name": "你多重（公斤）",
+      "type": "number",
+      "default": 60,
+      "min": 20,
+      "max": 110
+    },
+    {
+      "id": "title",
+      "name": "读数叫什么",
+      "type": "text",
+      "default": "体重"
+    }
+  ]
+}

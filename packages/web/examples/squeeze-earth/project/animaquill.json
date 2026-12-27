@@ -1,0 +1,48 @@
+{
+  "formatVersion": 1,
+  "id": "example-squeeze-earth",
+  "name": "捏地球",
+  "description": "把地球捏成弹珠会怎样？拿一把卡尺，一克不减，一路捏下去：几百米的球、高尔夫球大的地球、慢一半的钟，再捏过一条线，它就自己塌成黑洞。59 秒，横屏，首尾相接。数字全是照公式算的，改一个，全片跟着变。",
+  "languages": [
+    {
+      "id": "zh-CN",
+      "name": "中文"
+    }
+  ],
+  "formats": [
+    {
+      "id": "wide",
+      "name": "横屏",
+      "width": 1920,
+      "height": 1080,
+      "fps": "60"
+    }
+  ],
+  "timelines": ["main"],
+  "cover": {
+    "timeline": "main",
+    "time": "1.4"
+  },
+  "credits": [
+    {
+      "role": "画面",
+      "name": "代码画的，在 scenes/ 和 code/"
+    },
+    {
+      "role": "配乐、音效",
+      "name": "代码写的，在 sounds/score/"
+    },
+    {
+      "role": "云、银河、城市的灯",
+      "name": "AnimaQuill"
+    },
+    {
+      "role": "地球的地貌和海陆",
+      "name": "Natural Earth（公有领域），naturalearthdata.com"
+    },
+    {
+      "role": "数字和英文字体",
+      "name": "B612，The B612 Project Authors（OFL 1.1）"
+    }
+  ]
+}

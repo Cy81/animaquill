@@ -1,0 +1,15 @@
+{
+  "name": "天不亮了",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "city",
+      "name": "城市的灯多亮（倍）",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 2
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "丢一粒米",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "sparks",
+      "name": "溅起多少（倍）",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 2
+    }
+  ]
+}

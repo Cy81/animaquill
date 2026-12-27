@@ -1,0 +1,13 @@
+{
+  "name": "那条线",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "limit",
+      "name": "红线的颜色",
+      "type": "color",
+      "default": "#ff5a2c"
+    }
+  ]
+}

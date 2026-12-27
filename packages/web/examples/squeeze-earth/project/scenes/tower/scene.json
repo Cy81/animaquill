@@ -1,0 +1,21 @@
+{
+  "name": "一座塔那么高",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "name",
+      "name": "塔的名字",
+      "type": "text",
+      "default": "铁塔"
+    },
+    {
+      "id": "high",
+      "name": "塔有多高（米）",
+      "type": "number",
+      "default": 330,
+      "min": 50,
+      "max": 500
+    }
+  ]
+}

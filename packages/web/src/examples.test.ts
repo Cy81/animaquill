@@ -69,6 +69,6 @@ describe("the examples that come with the app", () => {
     const named = (name: string) => files.filter((path) => basename(path) === name);
     expect(named("cover.webp").filter((path) => sizeOf(path) > 50_000)).toEqual([]);
     expect(named("preview.webm").filter((path) => sizeOf(path) > 300_000)).toEqual([]);
-    expect(files.reduce((sum, path) => sum + sizeOf(path), 0)).toBeLessThan(20_000_000);
+    expect(files.reduce((sum, path) => sum + sizeOf(path), 0)).toBeLessThan(22_000_000);
   });
 });

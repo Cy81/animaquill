@@ -1,0 +1,19 @@
+{
+  "name": "看着大一圈",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "name",
+      "name": "光从哪来",
+      "type": "text",
+      "default": "背面"
+    },
+    {
+      "id": "wall",
+      "name": "背景颜色",
+      "type": "color",
+      "default": "#0e3b2a"
+    }
+  ]
+}

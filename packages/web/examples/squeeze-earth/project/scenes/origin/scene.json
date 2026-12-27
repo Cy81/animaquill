@@ -1,0 +1,21 @@
+{
+  "name": "它原本多大",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "name",
+      "name": "旁边那颗叫什么",
+      "type": "text",
+      "default": "月亮"
+    },
+    {
+      "id": "sky",
+      "name": "银河多亮（倍）",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 2
+    }
+  ]
+}

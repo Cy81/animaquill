@@ -1,0 +1,23 @@
+{
+  "name": "黑洞",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "rays",
+      "name": "里面几束光",
+      "type": "number",
+      "default": 40,
+      "min": 0,
+      "max": 120
+    },
+    {
+      "id": "sky",
+      "name": "银河多亮（倍）",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 2
+    }
+  ]
+}

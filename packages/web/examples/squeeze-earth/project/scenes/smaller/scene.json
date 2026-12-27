@@ -1,0 +1,19 @@
+{
+  "name": "再来一轮",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "wall",
+      "name": "背景颜色",
+      "type": "color",
+      "default": "#123a4a"
+    },
+    {
+      "id": "fire",
+      "name": "吸回来的碎光的颜色",
+      "type": "color",
+      "default": "#ffb060"
+    }
+  ]
+}

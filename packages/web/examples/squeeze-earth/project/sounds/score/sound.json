@@ -1,0 +1,17 @@
+{
+  "name": "配乐和音效",
+  "description": "时间轴上的两条就是它算出来的，存成了文件，打开就能听。改了这里的代码，把“配乐”片段的来源换成它的 music、“音效”换成 effects。",
+  "entry": "score.js",
+  "runtime": 1,
+  "outputs": ["music", "effects"],
+  "params": [
+    {
+      "id": "duration",
+      "name": "时长",
+      "type": "number",
+      "default": 59.2,
+      "min": 1,
+      "max": 59.2
+    }
+  ]
+}

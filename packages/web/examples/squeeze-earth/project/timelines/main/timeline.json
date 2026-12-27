@@ -1,0 +1,844 @@
+{
+  "name": "捏地球",
+  "background": "#05070b",
+  "sections": [
+    {
+      "id": "sec_ask",
+      "name": "会出事",
+      "duration": "6.4"
+    },
+    {
+      "id": "sec_far",
+      "name": "从头捏",
+      "duration": "16"
+    },
+    {
+      "id": "sec_let",
+      "name": "松手",
+      "duration": "2.4"
+    },
+    {
+      "id": "sec_near",
+      "name": "越捏越怪",
+      "duration": "14.4"
+    },
+    {
+      "id": "sec_line",
+      "name": "那条线",
+      "duration": "7.2"
+    },
+    {
+      "id": "sec_same",
+      "name": "照转",
+      "duration": "8"
+    },
+    {
+      "id": "sec_dark",
+      "name": "天不亮了",
+      "duration": "4.8"
+    }
+  ],
+  "markers": [
+    {
+      "id": "m_third",
+      "time": "1.6",
+      "name": "第三捏"
+    },
+    {
+      "id": "m_moon",
+      "time": "3.2",
+      "name": "月亮"
+    },
+    {
+      "id": "m_white",
+      "time": "14.4",
+      "name": "白底"
+    },
+    {
+      "id": "m_boom",
+      "time": "23.2",
+      "name": "炸"
+    },
+    {
+      "id": "m_rice",
+      "time": "31.2",
+      "name": "一粒米"
+    },
+    {
+      "id": "m_gold",
+      "time": "34.4",
+      "name": "南美洲"
+    },
+    {
+      "id": "m_cross",
+      "time": "40.4",
+      "name": "捏过红线"
+    },
+    {
+      "id": "m_free",
+      "time": "40.8",
+      "name": "松手"
+    },
+    {
+      "id": "m_hole",
+      "time": "42.4",
+      "name": "黑洞"
+    },
+    {
+      "id": "m_sun",
+      "time": "51.2",
+      "name": "太阳没了"
+    },
+    {
+      "id": "m_dark",
+      "time": "56.4",
+      "name": "天黑"
+    },
+    {
+      "id": "m_on",
+      "time": "58.4",
+      "name": "灯亮，接回开头"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "track_picture",
+      "name": "画面",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "c_pinch",
+          "name": "捏成弹珠",
+          "start": "0",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "pinch"
+          }
+        },
+        {
+          "id": "c_moon",
+          "name": "月亮会掉吗",
+          "start": "3.2",
+          "duration": "1.6",
+          "source": {
+            "kind": "scene",
+            "scene": "moon"
+          }
+        },
+        {
+          "id": "c_origin",
+          "name": "它原本多大",
+          "start": "4.8",
+          "duration": "1.6",
+          "source": {
+            "kind": "scene",
+            "scene": "origin"
+          }
+        },
+        {
+          "id": "c_away",
+          "name": "想飞走",
+          "start": "6.4",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "away"
+          }
+        },
+        {
+          "id": "c_quarter",
+          "name": "四分之一",
+          "start": "9.6",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "quarter"
+          }
+        },
+        {
+          "id": "c_round",
+          "name": "世界在变大",
+          "start": "12.8",
+          "duration": "1.6",
+          "source": {
+            "kind": "scene",
+            "scene": "round"
+          }
+        },
+        {
+          "id": "c_atom",
+          "name": "凭什么能捏",
+          "start": "14.4",
+          "duration": "4.8",
+          "source": {
+            "kind": "scene",
+            "scene": "atom"
+          }
+        },
+        {
+          "id": "c_tower",
+          "name": "一座塔那么高",
+          "start": "19.2",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "tower"
+          }
+        },
+        {
+          "id": "c_release",
+          "name": "松手",
+          "start": "22.4",
+          "duration": "2.4",
+          "source": {
+            "kind": "scene",
+            "scene": "release"
+          }
+        },
+        {
+          "id": "c_smaller",
+          "name": "再来一轮",
+          "start": "24.8",
+          "duration": "1.6",
+          "source": {
+            "kind": "scene",
+            "scene": "smaller"
+          }
+        },
+        {
+          "id": "c_golf",
+          "name": "看着大一圈",
+          "start": "26.4",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "golf"
+          }
+        },
+        {
+          "id": "c_rice",
+          "name": "丢一粒米",
+          "start": "29.6",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "rice"
+          }
+        },
+        {
+          "id": "c_back",
+          "name": "背面绕过来",
+          "start": "32.8",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "back"
+          }
+        },
+        {
+          "id": "c_clock",
+          "name": "时间慢一半",
+          "start": "36",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "clock"
+          }
+        },
+        {
+          "id": "c_line",
+          "name": "那条线",
+          "start": "39.2",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "line"
+          }
+        },
+        {
+          "id": "c_hole",
+          "name": "黑洞",
+          "start": "42.4",
+          "duration": "4",
+          "source": {
+            "kind": "scene",
+            "scene": "hole"
+          }
+        },
+        {
+          "id": "c_answer",
+          "name": "月亮的答案",
+          "start": "46.4",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "answer"
+          }
+        },
+        {
+          "id": "c_sun",
+          "name": "把太阳也捏了",
+          "start": "49.6",
+          "duration": "4.8",
+          "source": {
+            "kind": "scene",
+            "scene": "sun"
+          }
+        },
+        {
+          "id": "c_dark",
+          "name": "天不亮了",
+          "start": "54.4",
+          "duration": "4.8",
+          "source": {
+            "kind": "scene",
+            "scene": "dark"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_read",
+      "name": "读数",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "r_pinch",
+          "name": "捏成弹珠：读数",
+          "start": "0",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "read"
+          },
+          "properties": {
+            "param.shot": "捏成弹珠",
+            "param.name1": "直径"
+          }
+        },
+        {
+          "id": "r_origin",
+          "name": "它原本多大：读数",
+          "start": "4.8",
+          "duration": "1.6",
+          "source": {
+            "kind": "scene",
+            "scene": "read"
+          },
+          "properties": {
+            "param.shot": "它原本多大",
+            "param.name1": ""
+          }
+        },
+        {
+          "id": "r_away",
+          "name": "想飞走：读数",
+          "start": "6.4",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "read"
+          },
+          "properties": {
+            "param.shot": "想飞走",
+            "param.name1": "直径"
+          }
+        },
+        {
+          "id": "r_quarter",
+          "name": "四分之一：读数",
+          "start": "9.6",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "read"
+          },
+          "properties": {
+            "param.shot": "四分之一",
+            "param.name1": "直径"
+          }
+        },
+        {
+          "id": "r_round",
+          "name": "世界在变大：读数",
+          "start": "12.8",
+          "duration": "1.6",
+          "source": {
+            "kind": "scene",
+            "scene": "read"
+          },
+          "properties": {
+            "param.shot": "世界在变大",
+            "param.name1": "直径"
+          }
+        },
+        {
+          "id": "r_atom",
+          "name": "凭什么能捏：读数",
+          "start": "14.4",
+          "duration": "4.8",
+          "source": {
+            "kind": "scene",
+            "scene": "read"
+          },
+          "properties": {
+            "param.shot": "凭什么能捏",
+            "param.name1": "放大"
+          }
+        },
+        {
+          "id": "r_release",
+          "name": "松手：读数",
+          "start": "22.4",
+          "duration": "2.4",
+          "source": {
+            "kind": "scene",
+            "scene": "read"
+          },
+          "properties": {
+            "param.shot": "松手",
+            "param.name1": "直径"
+          }
+        },
+        {
+          "id": "r_smaller",
+          "name": "再来一轮：读数",
+          "start": "24.8",
+          "duration": "1.6",
+          "source": {
+            "kind": "scene",
+            "scene": "read"
+          },
+          "properties": {
+            "param.shot": "再来一轮",
+            "param.name1": "直径",
+            "param.name2": "想飞走，每秒"
+          }
+        },
+        {
+          "id": "r_golf",
+          "name": "看着大一圈：读数",
+          "start": "26.4",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "read"
+          },
+          "properties": {
+            "param.shot": "看着大一圈",
+            "param.name1": "看着"
+          }
+        },
+        {
+          "id": "r_rice",
+          "name": "丢一粒米：读数",
+          "start": "29.6",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "read"
+          },
+          "properties": {
+            "param.shot": "丢一粒米",
+            "param.name1": "离地",
+            "param.name2": "直径"
+          }
+        },
+        {
+          "id": "r_line",
+          "name": "那条线：读数",
+          "start": "39.2",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "read"
+          },
+          "properties": {
+            "param.shot": "那条线",
+            "param.name1": "直径",
+            "param.name2": "想飞走，每秒",
+            "param.name3": "要到光速，每秒"
+          }
+        },
+        {
+          "id": "r_sun",
+          "name": "把太阳也捏了：读数",
+          "start": "49.6",
+          "duration": "4.8",
+          "source": {
+            "kind": "scene",
+            "scene": "read"
+          },
+          "properties": {
+            "param.shot": "把太阳也捏了",
+            "param.name1": "直径"
+          }
+        },
+        {
+          "id": "r_dark",
+          "name": "天不亮了：读数",
+          "start": "54.4",
+          "duration": "4.8",
+          "source": {
+            "kind": "scene",
+            "scene": "read"
+          },
+          "properties": {
+            "param.shot": "天不亮了",
+            "param.name1": "直径",
+            "param.name2": "最后一束阳光，还要走"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_words",
+      "name": "大字",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "w_pinch",
+          "name": "捏成弹珠：大字",
+          "start": "0",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "捏成弹珠",
+            "param.text1": "{片名}",
+            "param.text2": "再捏一下\n会出事"
+          }
+        },
+        {
+          "id": "w_moon",
+          "name": "月亮会掉吗：大字",
+          "start": "3.2",
+          "duration": "1.6",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "月亮会掉吗",
+            "param.text1": "月亮会\n掉下来吗？"
+          }
+        },
+        {
+          "id": "w_origin",
+          "name": "它原本多大：大字",
+          "start": "4.8",
+          "duration": "1.6",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "它原本多大",
+            "param.text1": "它原本\n这么大"
+          }
+        },
+        {
+          "id": "w_away",
+          "name": "想飞走：大字",
+          "start": "6.4",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "想飞走",
+            "param.text1": "想飞走\n要多快？",
+            "param.text2": "每秒 {想飞走} 公里\n才飞得走"
+          }
+        },
+        {
+          "id": "w_quarter",
+          "name": "四分之一：大字",
+          "start": "9.6",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "四分之一",
+            "param.text1": "一克没少",
+            "param.text2": "比月亮还小",
+            "param.text3": "站上去",
+            "param.text4": "你重 {几倍} 倍"
+          }
+        },
+        {
+          "id": "w_round",
+          "name": "世界在变大：大字",
+          "start": "12.8",
+          "duration": "1.6",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "世界在变大",
+            "param.text1": "谷神星",
+            "param.text2": "火卫一",
+            "param.text3": "珠峰",
+            "param.text4": "凭什么\n还能捏？"
+          }
+        },
+        {
+          "id": "w_atom",
+          "name": "凭什么能捏：大字",
+          "start": "14.4",
+          "duration": "4.8",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "凭什么能捏",
+            "param.text1": "凭什么\n还能捏？",
+            "param.text2": "质量几乎\n全在核里",
+            "param.text3": "把电子压进原子核"
+          }
+        },
+        {
+          "id": "w_tower",
+          "name": "一座塔那么高：大字",
+          "start": "19.2",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "一座塔那么高",
+            "param.text1": "整个地球\n{压实后} 米",
+            "param.text2": "1 厘米\n见方",
+            "param.text3": "抵得上\n全人类"
+          }
+        },
+        {
+          "id": "w_release",
+          "name": "松手：大字",
+          "start": "22.4",
+          "duration": "2.4",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "松手",
+            "param.text1": "这时\n松手呢？",
+            "param.text2": "炸开！",
+            "param.text3": "捏过一道线\n才往里塌"
+          }
+        },
+        {
+          "id": "w_smaller",
+          "name": "再来一轮：大字",
+          "start": "24.8",
+          "duration": "1.6",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "再来一轮",
+            "param.text1": "蓝鲸那么长",
+            "param.text2": "和你一样高",
+            "param.text3": "篮球",
+            "param.text4": "网球"
+          }
+        },
+        {
+          "id": "w_golf",
+          "name": "看着大一圈：大字",
+          "start": "26.4",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "看着大一圈",
+            "param.text1": "高尔夫球，一样大",
+            "param.text2": "怎么看着大一圈？",
+            "param.text3": "背面的光，拐进你眼里"
+          }
+        },
+        {
+          "id": "w_rice",
+          "name": "丢一粒米：大字",
+          "start": "29.6",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "丢一粒米",
+            "param.text1": "丢一粒米\n试试",
+            "param.text2": "{炸药} 吨\n炸药",
+            "param.text3": "盯住\n它的边缘"
+          }
+        },
+        {
+          "id": "w_back",
+          "name": "背面绕过来：大字",
+          "start": "32.8",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "背面绕过来",
+            "param.text1": "把南美洲\n转到背面",
+            "param.text2": "它绕成了\n一整圈"
+          }
+        },
+        {
+          "id": "w_clock",
+          "name": "时间慢一半：大字",
+          "start": "36",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "时间慢一半",
+            "param.text1": "地面的钟，慢一半",
+            "param.text2": "这里一天，月亮上两天"
+          }
+        },
+        {
+          "id": "w_line",
+          "name": "那条线：大字",
+          "start": "39.2",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "那条线",
+            "param.text1": "捏过红线\n再松手呢？",
+            "param.text2": "它自己\n往里塌"
+          }
+        },
+        {
+          "id": "w_hole",
+          "name": "黑洞：大字",
+          "start": "42.4",
+          "duration": "4",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "黑洞",
+            "param.text1": "{黑洞}\n毫米",
+            "param.text2": "地球\n成了黑洞",
+            "param.text3": "真身，只有弹珠大",
+            "param.text4": "里面的光，出不来"
+          }
+        },
+        {
+          "id": "w_answer",
+          "name": "月亮的答案：大字",
+          "start": "46.4",
+          "duration": "3.2",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "月亮的答案",
+            "param.text1": "那月亮呢？",
+            "param.text2": "照转不误",
+            "param.text3": "{月亮一圈} 天一圈，没变",
+            "param.text4": "引力只看多重、多远"
+          }
+        },
+        {
+          "id": "w_sun",
+          "name": "把太阳也捏了：大字",
+          "start": "49.6",
+          "duration": "4.8",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "把太阳也捏了",
+            "param.text1": "那把太阳\n也捏了呢？",
+            "param.text2": "也成了\n黑洞",
+            "param.text3": "地球会\n掉进去吗？",
+            "param.text4": "地球照转",
+            "param.text5": "一圈，{一年}"
+          }
+        },
+        {
+          "id": "w_dark",
+          "name": "天不亮了：大字",
+          "start": "54.4",
+          "duration": "4.8",
+          "source": {
+            "kind": "scene",
+            "scene": "words"
+          },
+          "properties": {
+            "param.shot": "天不亮了",
+            "param.text1": "天，\n再也不亮了",
+            "param.text2": "{片名}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_music",
+      "name": "配乐",
+      "kind": "audio",
+      "role": "music",
+      "clips": [
+        {
+          "id": "a_music",
+          "name": "配乐",
+          "start": "0",
+          "duration": "59.2",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "music"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_sfx",
+      "name": "音效",
+      "kind": "audio",
+      "role": "effects",
+      "clips": [
+        {
+          "id": "a_sfx",
+          "name": "音效",
+          "start": "0",
+          "duration": "59.2",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "sfx"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

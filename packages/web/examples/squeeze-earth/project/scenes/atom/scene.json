@@ -1,0 +1,21 @@
+{
+  "name": "凭什么能捏",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "name",
+      "name": "圈出来的是什么",
+      "type": "text",
+      "default": "原子核"
+    },
+    {
+      "id": "spin",
+      "name": "核转多快（倍）",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 4
+    }
+  ]
+}

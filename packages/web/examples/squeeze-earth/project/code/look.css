@@ -1,0 +1,72 @@
+/* 全片的颜色和字 */
+:root {
+  --bone: #f3f0e8;
+  --num: "AQ B612", "Noto Sans SC", sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  color: var(--bone);
+  font-family: "Noto Sans SC", sans-serif;
+}
+/* 铺满画面的一层 */
+canvas,
+.over,
+.layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  display: block;
+  overflow: visible;
+  transform-origin: 0 0;
+}
+.word {
+  position: absolute;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.word > div {
+  width: max-content;
+}
+/* 读数：小字名字，大号等宽数字，单位 */
+.gauge {
+  position: absolute;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+}
+.gauge b,
+.tag b {
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.gauge b {
+  letter-spacing: -0.03em;
+}
+.gauge .name {
+  font-size: 0.42em;
+  margin-right: 0.5em;
+  opacity: 0.72;
+}
+.gauge .unit {
+  font-size: 0.5em;
+  margin-left: 0.28em;
+}
+/* 贴在东西旁边的小字 */
+.tag {
+  position: absolute;
+  font-weight: 700;
+  font-size: 46px;
+  line-height: 1.2;
+  white-space: nowrap;
+}

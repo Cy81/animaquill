@@ -49,7 +49,7 @@ npx animaquill
   </tr>
 </table>
 
-The start page has seven examples: four hand-drawn animated shorts, the two promos of AnimaQuill itself, and a film on why the sky is blue. Open one, take it apart and change it: in the hand-drawn ones you can drag the characters, change their faces, and rewrite what is on a phone or a blackboard; in the promos, “还是用第一版吧” (let's go with the first version) and “就差两点” (just two dots short), pictures, music and sound effects are all code: drag the dragon, drag and rewrite every big line. The first version of “天空为什么是蓝的” (why the sky is blue) was made by AI in AnimaQuill, from one message.
+The start page has seven examples: “捏地球” (squeeze the Earth), on what happens if you squeeze it down to a marble, four hand-drawn animated shorts, and the two promos of AnimaQuill itself. Open one, take it apart and change it: every number in “捏地球” comes from a formula, so make the Earth heavier and the pictures, the words and the readings all follow; in the hand-drawn ones you can drag the characters, change their faces, and rewrite what is on a phone or a blackboard; in the promos, “还是用第一版吧” (let's go with the first version) and “就差两点” (just two dots short), pictures, music and sound effects are all code: drag the dragon, drag and rewrite every big line.
 
 ## Connect Claude Code or Codex
 

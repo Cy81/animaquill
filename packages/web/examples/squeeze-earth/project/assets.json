@@ -1,0 +1,110 @@
+{
+  "assets": {
+    "land": {
+      "name": "地貌",
+      "kind": "image",
+      "path": "assets/land.webp",
+      "hash": "sha256-VJ6d1U1A5ik1oFy96LYiIjB_twSsk1slMmEb-gdJFyc=",
+      "size": 493116,
+      "info": {
+        "width": 4096,
+        "height": 2048
+      },
+      "license": "公有领域",
+      "credit": "Natural Earth（公有领域）"
+    },
+    "water": {
+      "name": "海陆",
+      "kind": "image",
+      "path": "assets/water.webp",
+      "hash": "sha256-Qk1b9ysV6DpCVtRnQgGvdMxWDJ0zU2lUu2bhnDR2sdQ=",
+      "size": 108808,
+      "info": {
+        "width": 4096,
+        "height": 2048
+      },
+      "license": "公有领域",
+      "credit": "Natural Earth（公有领域）"
+    },
+    "clouds": {
+      "name": "云",
+      "kind": "image",
+      "path": "assets/clouds.webp",
+      "hash": "sha256-e4IlP6qaiIm9iaNv-XTyYR6A274FpI7qC6pxmxEkI-w=",
+      "size": 325404,
+      "info": {
+        "width": 4096,
+        "height": 2048
+      },
+      "license": "AGPL-3.0-only",
+      "credit": "AnimaQuill"
+    },
+    "lights": {
+      "name": "城市的灯",
+      "kind": "image",
+      "path": "assets/lights.webp",
+      "hash": "sha256-pMPZIMkgpbNfs39LZnNm9XKuCrk-Aq9vIk99eT1_yLY=",
+      "size": 64888,
+      "info": {
+        "width": 4096,
+        "height": 2048
+      },
+      "license": "AGPL-3.0-only",
+      "credit": "AnimaQuill"
+    },
+    "galaxy": {
+      "name": "银河",
+      "kind": "image",
+      "path": "assets/galaxy.webp",
+      "hash": "sha256-dlpleypJJTdb8fLY51qCRgHezRzqCALJxNUvaow-ehE=",
+      "size": 31982,
+      "info": {
+        "width": 4096,
+        "height": 1024
+      },
+      "license": "AGPL-3.0-only",
+      "credit": "AnimaQuill"
+    },
+    "font-b612-bold": {
+      "name": "B612 Bold",
+      "kind": "font",
+      "path": "assets/fonts/b612-latin-700-normal.woff2",
+      "hash": "sha256-lfOdsXRYiDEQDn4yoDKdT5GVKmwo8v2R8geVHjqMZ4g=",
+      "size": 13244,
+      "font": {
+        "family": "AQ B612",
+        "weight": [700, 700],
+        "style": "normal"
+      },
+      "license": "OFL-1.1"
+    },
+    "music": {
+      "name": "配乐",
+      "kind": "audio",
+      "path": "assets/audio/music.ogg",
+      "hash": "sha256-7PWSwgKQ0jtGqq2hMD-ihNJTS-AUz1yCtn20JDio2X0=",
+      "size": 458116,
+      "info": {
+        "duration": "59.2",
+        "sampleRate": 48000,
+        "channels": 2
+      },
+      "license": "AGPL-3.0-only",
+      "credit": "AnimaQuill"
+    },
+    "sfx": {
+      "name": "音效",
+      "kind": "audio",
+      "path": "assets/audio/sfx.ogg",
+      "hash": "sha256-b3b0JxU4hfNVobX7UpCesIEL53ukMMwFGWTXzqWBBY8=",
+      "size": 456125,
+      "info": {
+        "duration": "59.2",
+        "sampleRate": 48000,
+        "channels": 2
+      },
+      "license": "AGPL-3.0-only",
+      "credit": "AnimaQuill"
+    }
+  }
+}

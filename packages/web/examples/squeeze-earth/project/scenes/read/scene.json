@@ -1,0 +1,53 @@
+{
+  "name": "读数",
+  "description": "一镜一个片段。数是画面里真在用的那个，这里只改名字。",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "shot",
+      "name": "哪一镜",
+      "type": "choice",
+      "default": "捏成弹珠",
+      "options": [
+        "捏成弹珠",
+        "它原本多大",
+        "想飞走",
+        "四分之一",
+        "世界在变大",
+        "凭什么能捏",
+        "松手",
+        "再来一轮",
+        "看着大一圈",
+        "丢一粒米",
+        "那条线",
+        "把太阳也捏了",
+        "天不亮了"
+      ]
+    },
+    {
+      "id": "name1",
+      "name": "名字一",
+      "type": "text",
+      "default": "直径"
+    },
+    {
+      "id": "name2",
+      "name": "名字二",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "id": "name3",
+      "name": "名字三",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "id": "color",
+      "name": "数的颜色",
+      "type": "color",
+      "default": "#f3f0e8"
+    }
+  ]
+}

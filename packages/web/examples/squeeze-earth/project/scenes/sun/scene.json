@@ -1,0 +1,21 @@
+{
+  "name": "把太阳也捏了",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "hot",
+      "name": "太阳多烫（倍）",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 2
+    },
+    {
+      "id": "orbit",
+      "name": "轨道的颜色",
+      "type": "color",
+      "default": "#9ed1ff"
+    }
+  ]
+}

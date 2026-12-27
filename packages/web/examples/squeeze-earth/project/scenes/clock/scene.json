@@ -1,0 +1,31 @@
+{
+  "name": "时间慢一半",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "here",
+      "name": "左边小字",
+      "type": "text",
+      "default": "直径"
+    },
+    {
+      "id": "there",
+      "name": "右边小字",
+      "type": "text",
+      "default": "离地"
+    },
+    {
+      "id": "gold",
+      "name": "左边表的颜色",
+      "type": "color",
+      "default": "#f2a65a"
+    },
+    {
+      "id": "silver",
+      "name": "右边表的颜色",
+      "type": "color",
+      "default": "#c3cbd3"
+    }
+  ]
+}

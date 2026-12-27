@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../../code/look.css" />
+    <style>
+      /* 光速条 */
+      .speed {
+        position: absolute;
+        left: 1010px;
+        top: 1030px;
+        width: 814px;
+        height: 8px;
+        border-radius: 4px;
+        background: rgb(243 240 232 / 0.25);
+      }
+      .speed i {
+        display: block;
+        height: 8px;
+        border-radius: 4px;
+        background: #ff5a2c;
+      }
+      .speed b {
+        position: absolute;
+        right: 0;
+        top: -14px;
+        width: 5px;
+        height: 36px;
+        background: var(--bone);
+      }
+      .speed span {
+        position: absolute;
+        right: -2px;
+        top: -72px;
+        font-weight: 900;
+        font-size: 40px;
+        line-height: 1.2;
+      }
+      /* 阳光还要走多久 */
+      .left {
+        left: 100px;
+        top: 270px;
+        font-size: 80px;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+      }
+      .clock {
+        left: 96px;
+        top: 380px;
+        font-size: 190px;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+        transform-origin: 0 50%;
+      }
+      .clock b {
+        display: inline-block;
+        font-size: 1.12em;
+        line-height: 1;
+        letter-spacing: -0.04em;
+        margin-right: 0.04em;
+      }
+      .clock span {
+        font-size: 0.62em;
+      }
+      .clock b:nth-of-type(2) {
+        margin-left: 0.14em;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="layer"></div>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

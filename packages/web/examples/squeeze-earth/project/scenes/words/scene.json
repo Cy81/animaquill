@@ -1,0 +1,71 @@
+{
+  "name": "大字",
+  "description": "一镜一个片段。一行写不下就换行；花括号里是算出来的数，见 code/facts.js。",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "shot",
+      "name": "哪一镜",
+      "type": "choice",
+      "default": "捏成弹珠",
+      "options": [
+        "捏成弹珠",
+        "月亮会掉吗",
+        "它原本多大",
+        "想飞走",
+        "四分之一",
+        "世界在变大",
+        "凭什么能捏",
+        "一座塔那么高",
+        "松手",
+        "再来一轮",
+        "看着大一圈",
+        "丢一粒米",
+        "背面绕过来",
+        "时间慢一半",
+        "那条线",
+        "黑洞",
+        "月亮的答案",
+        "把太阳也捏了",
+        "天不亮了"
+      ]
+    },
+    {
+      "id": "text1",
+      "name": "第一句",
+      "type": "text",
+      "default": "{片名}"
+    },
+    {
+      "id": "text2",
+      "name": "第二句",
+      "type": "text",
+      "default": "再捏一下\n会出事"
+    },
+    {
+      "id": "text3",
+      "name": "第三句",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "id": "text4",
+      "name": "第四句",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "id": "text5",
+      "name": "第五句",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "id": "color",
+      "name": "字的颜色",
+      "type": "color",
+      "default": "#f3f0e8"
+    }
+  ]
+}

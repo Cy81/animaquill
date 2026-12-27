@@ -1,0 +1,19 @@
+{
+  "name": "月亮的答案",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "note",
+      "name": "角上的小字",
+      "type": "text",
+      "default": "轨道没按比例画"
+    },
+    {
+      "id": "thread",
+      "name": "银线的颜色",
+      "type": "color",
+      "default": "#c3cbd3"
+    }
+  ]
+}

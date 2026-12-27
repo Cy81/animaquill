@@ -1,0 +1,21 @@
+{
+  "name": "背面绕过来",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "name",
+      "name": "指着哪",
+      "type": "text",
+      "default": "南美洲"
+    },
+    {
+      "id": "clouds",
+      "name": "云有多厚（倍）",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 4
+    }
+  ]
+}

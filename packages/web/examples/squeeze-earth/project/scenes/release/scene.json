@@ -1,0 +1,21 @@
+{
+  "name": "松手",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "sparks",
+      "name": "碎光多少（倍）",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 2
+    },
+    {
+      "id": "fire",
+      "name": "爆炸的颜色",
+      "type": "color",
+      "default": "#ffb060"
+    }
+  ]
+}

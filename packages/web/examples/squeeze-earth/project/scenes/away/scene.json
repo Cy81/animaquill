@@ -1,0 +1,23 @@
+{
+  "name": "想飞走",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "slow",
+      "name": "第一次多快（公里每秒）",
+      "type": "number",
+      "default": 3,
+      "min": 1,
+      "max": 10.9
+    },
+    {
+      "id": "fast",
+      "name": "第二次多快（公里每秒）",
+      "type": "number",
+      "default": 8,
+      "min": 1,
+      "max": 10.9
+    }
+  ]
+}
