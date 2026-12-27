@@ -476,9 +476,15 @@ test("a scene that gets no WebGL for a while starts over when it is there, and n
   await expect(wrong).toHaveCount(0);
   // Longer than until it looks for the first time. Compositors get WebGL all along, which says
   // nothing of scenes: it does not start over for that.
-  const without = await sceneFrames(page);
+  // Only of the preview: what small pictures are made from comes and goes.
+  const scenes = async () => {
+    const around = await findCompositor(page);
+    return (await sceneFrames(page)).filter((frame) => frame.parentFrame() === around);
+  };
+  const without = await scenes();
+  expect(without).toHaveLength(1);
   await page.waitForTimeout(5000);
-  expect(await sceneFrames(page)).toEqual(without);
+  expect(await scenes()).toEqual(without);
   expect(await isGreen()).toBe(false);
   await expect(wrong).toHaveCount(0);
   await giveBack();

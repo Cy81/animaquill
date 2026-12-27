@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Frame, Page } from "@playwright/test";
 
 /**
  * How to start a browser with a graphics card that the processor stands in for. Without one, as the
@@ -15,6 +15,9 @@ export const emulatedCard = {
     "--enable-accelerated-2d-canvas",
     // Some tests take it away more often than people ever see: the browser would go without one.
     "--disable-gpu-process-crash-limit",
+    // One browser runs many tests, and holds WebGL back for up to two minutes after the card went twice
+    // within two: the next test with a scene would wait for that. See `holdBackWebGl` for it.
+    "--disable-domain-blocking-for-3d-apis",
   ],
   ...(process.env["AQ_CHROME"] && { executablePath: process.env["AQ_CHROME"] }),
 };
@@ -59,10 +62,12 @@ export async function holdBackWebGl(page: Page): Promise<() => Promise<void>> {
     const end = () => void Object.assign(globalThis, { isWebGlHeld: false });
     await context.addInitScript(end);
     // One can be on its way out.
-    const scenes = context
-      .pages()
-      .flatMap((one) => one.frames())
-      .filter((frame) => frame.url().endsWith("/scene.html"));
-    await Promise.all(scenes.map((frame) => frame.evaluate(end).catch(() => {})));
+    const endIn = async (frame: Frame) => {
+      if (frame.url().endsWith("/scene.html")) await frame.evaluate(end).catch(() => {});
+    };
+    // One that is just opening got its scripts before this one was among them, and does not have its
+    // address yet. It would go without for good.
+    for (const one of context.pages()) one.on("framenavigated", (frame) => void endIn(frame));
+    await Promise.all(context.pages().flatMap((one) => one.frames().map(endIn)));
   };
 }
