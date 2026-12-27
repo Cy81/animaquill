@@ -185,6 +185,27 @@ describe("compositors that are cut off from the card", () => {
     expect(graphics.forSetup()).toEqual({ isCardUnsure: true, ...IN_MEMORY });
   });
 
+  it.each(["before", "after"])(
+    "still leaves those out when this page alone loses it much later, a moment %s",
+    (when) => {
+      const { graphics, lose, pass } = setup();
+      graphics.watch();
+      for (let time = 0; time < 2; time += 1) {
+        if (when === "before") lose();
+        graphics.cutOff();
+        if (when === "after") lose();
+        pass(3 * MINUTE);
+      }
+      pass(8 * MINUTE);
+      lose();
+      expect(graphics.forSetup()).toEqual({ isCardUnsure: true });
+      // Nor do they add to the first that comes by itself.
+      pass(MINUTE);
+      graphics.cutOff();
+      expect(graphics.forSetup()).toEqual({ isCardUnsure: true });
+    },
+  );
+
   it("forgets one that is more than ten minutes ago", () => {
     const { graphics, pass } = setup();
     for (let time = 0; time < 4; time += 1) {

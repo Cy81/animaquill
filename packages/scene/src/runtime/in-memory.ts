@@ -11,16 +11,24 @@ type Copy = (canvas: HTMLCanvasElement) => ImageBitmap;
 export function memoryCopies(): Copy {
   const Canvas = OffscreenCanvas;
   const { getContext, transferToImageBitmap } = Canvas.prototype;
-  const { drawImage } = OffscreenCanvasRenderingContext2D.prototype;
+  const context2d = OffscreenCanvasRenderingContext2D.prototype;
+  const { drawImage } = context2d;
+  const composite = Object.getOwnPropertyDescriptor(context2d, "globalCompositeOperation")?.set;
+  // Without a prototype, where the project could put settings that are not given here, as `alpha`.
+  const settings: CanvasRenderingContext2DSettings = Object.assign(Object.create(null), {
+    willReadFrequently: true,
+  });
 
   const make = (width: number, height: number) => {
     const canvas = new Canvas(width, height);
-    const context = getContext.call(canvas, "2d", {
-      willReadFrequently: true,
-    }) as OffscreenCanvasRenderingContext2D | null;
+    const context = getContext.call(
+      canvas,
+      "2d",
+      settings,
+    ) as OffscreenCanvasRenderingContext2D | null;
     if (!context) throw new Error("No canvas in memory");
     // What a picture that failed left there would show through the next one otherwise.
-    context.globalCompositeOperation = "copy";
+    composite?.call(context, "copy");
     return { canvas, context, width, height };
   };
   let made: ReturnType<typeof make> | undefined;

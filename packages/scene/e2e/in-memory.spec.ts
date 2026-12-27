@@ -91,13 +91,27 @@ test("code of the project cannot get in the way of that, and is not blamed for i
       OffscreenCanvas.prototype.getContext = () => null;
       OffscreenCanvas.prototype.transferToImageBitmap = () => null;
       OffscreenCanvasRenderingContext2D.prototype.drawImage = () => {};
+      Object.defineProperty(OffscreenCanvasRenderingContext2D.prototype, "globalCompositeOperation", {
+        set() { throw new Error("Not for the runtime"); },
+      });
+      Object.prototype.alpha = false;
       OffscreenCanvas = undefined;
-    </script></head><body style="background:#f80">`,
+    </script><style>
+      body { margin: 0 }
+      div { width: 60vw; height: 60vh; background: #f80 }
+    </style></head><body><div></div>`,
     { inMemory: true },
   );
   await scene.seek(5);
   const { pictures, problems, noWebGl, failures } = await scene.info();
-  expect(pictures.at(-1)?.middle).toEqual([255, 136, 0, 255]);
+  expect(pictures.at(-1)).toMatchObject({
+    middle: [255, 136, 0, 255],
+    // What is see-through stays so.
+    corners: [
+      [255, 136, 0, 255],
+      [0, 0, 0, 0],
+    ],
+  });
   expect({ problems, noWebGl, failures }).toEqual({ problems: [], noWebGl: [], failures: [] });
 });
 
