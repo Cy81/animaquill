@@ -5,14 +5,29 @@ import {
   MessageBudget,
 } from "@animaquill/scene";
 
-/**
- * How often a sender gets reported. Everything it wrote before it is gone arrives here too, and an
- * index that gets said a second time can be the frame next to it by then.
- */
-const REPORT_EVERY_MS = 1000;
+/** How long until a sender gets reported again where nothing seems to have come of it. */
+const REPORT_AGAIN_MS = 1000;
 
 /** Where a message without a sender counts. */
 const UNKNOWN = {};
+
+/** Which frame of the compositor has to go. */
+export interface Eviction {
+  readonly index: number;
+  /** How many there are: with others that came or went on the way there, this is another one. */
+  readonly frames: number;
+  /**
+   * Counts those that had to go, from 1 on. What one wrote before it was gone goes on arriving here,
+   * for seconds if it is a lot, and until then its frame seems to be there still. It gets reported
+   * again meanwhile, and this tells the compositor that it is the same one.
+   */
+  readonly sender: number;
+}
+
+/** What the compositor was told of a sender last. */
+interface Report extends Eviction {
+  readonly at: number;
+}
 
 /**
  * Everything but the compositor that writes to this page. Nothing has any business doing that, and a
@@ -24,18 +39,15 @@ const UNKNOWN = {};
  */
 export class ForeignMessages {
   readonly #budgets = new WeakMap<object, MessageBudget>();
-  readonly #reported = new WeakMap<object, number>();
+  readonly #reported = new WeakMap<object, Report>();
   readonly #compositor: () => Window | null;
-  readonly #evict: (index: number, frames: number) => void;
+  readonly #evict: (eviction: Eviction) => void;
   readonly #page: Window | undefined;
+  #senders = 0;
 
-  /**
-   * `evict` gets the index of the frame in the compositor, and how many frames it has: frames that
-   * came or went on the way there would make that another one.
-   */
   constructor(
     compositor: () => Window | null,
-    evict: (index: number, frames: number) => void,
+    evict: (eviction: Eviction) => void,
     page: Window | undefined = globalThis.window,
   ) {
     this.#compositor = compositor;
@@ -61,11 +73,15 @@ export class ForeignMessages {
       this.#budgets.set(key, budget);
     }
     if (budget.admit(now) === "ok") return;
-    const reported = this.#reported.get(key);
-    if (reported !== undefined && now - reported < REPORT_EVERY_MS) return;
     const index = page && scene ? childFrameIndex(page, scene) : undefined;
     if (!page || index === undefined) return;
-    this.#reported.set(key, now);
-    this.#evict(index, page.length);
+    const { length: frames } = page;
+    const last = this.#reported.get(key);
+    // With frames that came or went since, the one that was meant may not have been found.
+    const isNews = !last || last.index !== index || last.frames !== frames;
+    if (!isNews && now - last.at < REPORT_AGAIN_MS) return;
+    const eviction = { index, frames, sender: last?.sender ?? (this.#senders += 1) };
+    this.#reported.set(key, { ...eviction, at: now });
+    this.#evict(eviction);
   }
 }

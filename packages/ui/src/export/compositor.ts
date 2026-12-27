@@ -9,6 +9,7 @@ import type { ProjectLibrary } from "@animaquill/host";
 import {
   SCENE_CORNER,
   StillFailed,
+  isHarm,
   type EncodedChunk,
   type FrameToEncode,
   type FullPicture,
@@ -17,6 +18,7 @@ import {
   type LookSpec,
   type SceneSetup,
   type SceneStatus,
+  type SceneVersion,
   type ToCompositor,
   type GlimpseAnswer,
 } from "@animaquill/render";
@@ -24,8 +26,8 @@ import type { SceneProblem } from "@animaquill/scene";
 import { inMemory } from "../graphics/memory.ts";
 import { pageGraphics } from "../graphics/page-graphics.ts";
 import { sceneContent } from "../preview/content.ts";
-import { ForeignMessages } from "../preview/foreign.ts";
 import { KeyboardKeeper } from "../preview/keyboard.ts";
+import { CompositorLine } from "../preview/line.ts";
 import type { CompositorProcess } from "../preview/process.ts";
 import type { PreviewStatus } from "../preview/status.ts";
 import { sendAway, unseen as farewell } from "../preview/send-away.ts";
@@ -47,6 +49,8 @@ export interface ExportCompositorOptions {
   readonly media: (hash: string) => Promise<Blob | undefined>;
   /** Scenes must stay away from there, also in the preview. */
   readonly onRetired?: (origin: string) => void;
+  /** A scene was taken away for what it did, see `isHarm`. Whoever ran it, that is its own doing. */
+  readonly onHarm?: (scene: SceneVersion, status: SceneStatus) => void;
   /** What it shares with all other compositors of the page. */
   readonly process?: CompositorProcess;
   /**
@@ -62,7 +66,8 @@ export interface ExportCompositorOptions {
 /** What scenes in a compositor say: what their code did wrong, and how they are doing. */
 export interface SceneEars {
   problem(layer: string, revision: string, problem: SceneProblem): void;
-  status(layer: string, status: SceneStatus): void;
+  /** `ran` is what ran for that, if anything did, see `scene-status`. */
+  status(layer: string, status: SceneStatus, ran?: SceneVersion): void;
 }
 
 /** What gets asked and answered by request. */
@@ -90,24 +95,15 @@ const MOST_AGAIN = 3;
 /** One page of a compositor, from its first message to its last. */
 interface OpenPage {
   readonly frame: HTMLIFrameElement;
-  readonly foreign: ForeignMessages;
+  /**
+   * Everything it is told goes ahead, see `CompositorLine`, which keeps it in order as well. Written
+   * from this page, a message to a frame in a window of its own does not come from that window, and
+   * the compositor would not take it. A port does not say where it is from.
+   */
+  readonly line: CompositorLine;
   readonly keyboard: KeyboardKeeper;
   readonly watch: CompositorWatch;
   saidHello: boolean;
-  /** What the compositor said hello with, if anything. */
-  port: MessagePort | undefined;
-}
-
-function sendTo({ port, frame }: OpenPage, message: ToCompositor): void {
-  if (port) {
-    // A port goes to whoever has the other end, and has no origin to name.
-    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- see above
-    port.postMessage(message);
-    return;
-  }
-  // The sandbox has no origin of its own to name.
-  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- see above
-  frame.contentWindow?.postMessage(message, "*");
 }
 
 const stoppedAnswering = () => new StillFailed({ reason: "compositor" });
@@ -299,10 +295,9 @@ export class ExportCompositor {
       frame.name = unseen;
       frame.setAttribute("aria-hidden", "true");
     }
-    const foreign = new ForeignMessages(
-      () => frame.contentWindow,
-      (index, frames) => this.#send({ type: "evict", index, frames }),
-    );
+    const line = new CompositorLine(frame, (data) => {
+      if (this.#page === page) this.#onMessage(page, data);
+    });
     const keyboard = new KeyboardKeeper(
       frame,
       (request) => {
@@ -326,13 +321,13 @@ export class ExportCompositor {
       undefined,
       () => mount,
     );
-    const page: OpenPage = { frame, foreign, keyboard, watch, saidHello: false, port: undefined };
+    const page: OpenPage = { frame, line, keyboard, watch, saidHello: false };
     this.#page = page;
     this.#pages += 1;
     const begin = () => {
       if (this.#page !== page) return;
       // It says hello once it has loaded, so this has to listen first.
-      this.#window.addEventListener("message", this.#onMessage);
+      line.listen(this.#window);
       frame.src = url;
       mount.body.append(frame);
     };
@@ -481,11 +476,11 @@ export class ExportCompositor {
     if (!page) return;
     this.#page = undefined;
     page.watch.dispose();
-    this.#window.removeEventListener("message", this.#onMessage);
+    page.line.stopListening();
     sendAway({
       frame: page.frame,
       farewell,
-      send: isFine && page.saidHello ? (message) => sendTo(page, message) : undefined,
+      send: isFine && page.saidHello ? (message) => page.line.sendAhead(message) : undefined,
       process: this.#options.process,
       gone: () => {
         page.keyboard.dispose();
@@ -493,8 +488,7 @@ export class ExportCompositor {
         this.#noteOut();
       },
     });
-    // What it was told is on its way, and it has nothing to say on this line.
-    page.port?.close();
+    page.line.dispose();
   }
 
   #noteOut(): void {
@@ -502,26 +496,13 @@ export class ExportCompositor {
   }
 
   #send(message: ToCompositor): void {
-    if (this.#page) sendTo(this.#page, message);
+    this.#page?.line.sendAhead(message);
   }
 
-  /** Reading `data` is what builds a message, so that only happens for what comes from the frame. */
-  #onMessage = (event: MessageEvent<FromCompositor>): void => {
-    const { source } = event;
-    const page = this.#page;
-    if (!page) return;
-    if (source !== page.frame.contentWindow) {
-      page.foreign.note(source);
-      return;
-    }
-    const { data } = event;
-    if (data.type === "ready") {
-      // Written from this page, a message to a frame in a window of its own does not come from
-      // that window, and the compositor would not take it. A port does not say where it is from.
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- not every message has them
-      page.port = event.ports?.[0];
-      this.#hello(page);
-    } else if (data.type === "graphics-lost") {
+  /** What the compositor says. */
+  #onMessage(page: OpenPage, data: FromCompositor): void {
+    if (data.type === "ready") this.#hello(page);
+    else if (data.type === "graphics-lost") {
       pageGraphics.cutOff();
       this.#lost();
     } else if (data.type === "pong") page.watch.pong(data.nonce);
@@ -533,7 +514,7 @@ export class ExportCompositor {
       this.#options.onRetired?.(data.origin);
     } else if (data.type === "scene-problem")
       this.#options.heard?.problem(data.layer, data.revision, data.problem);
-    else if (data.type === "scene-status") this.#options.heard?.status(data.layer, data.status);
+    else if (data.type === "scene-status") this.#noteScene(data);
     else if (data.type === "still") this.#answer(data);
     else if (data.type === "look") this.#answerLook(data);
     else if (data.type === "encode-answer") this.#answerEncoding(data);
@@ -542,7 +523,13 @@ export class ExportCompositor {
       if (typeof chunk === "string") this.#onWrong?.(chunk);
       else this.#onChunk?.(chunk);
     }
-  };
+  }
+
+  #noteScene({ layer, status, ran }: Extract<FromCompositor, { type: "scene-status" }>): void {
+    const { heard, onHarm } = this.#options;
+    heard?.status(layer, status, ran);
+    if (ran && isHarm(status)) onHarm?.(ran, status);
+  }
 
   #answerEncoding({
     request,
@@ -683,14 +670,15 @@ export function exportCompositorOptions(
     state,
     media: (hash) => media.get(hash),
     onRetired: (origin) => preview.noteRetired(origin),
+    onHarm: (scene, status) => preview.noteOutcome(scene, status),
     process: preview.process,
   };
 }
 
 /**
- * The same for pictures that nobody started: scenes that hung in this page do not run again for
- * them, and one that hangs now does not start over. An export runs them, and starts them over, since
- * people asked for it and what held a scene up may be over.
+ * The same for pictures that nobody started: scenes that hung or did harm in this page do not run
+ * again for them, and one that hangs now does not start over. An export runs them, and starts them
+ * over, since people asked for it and what held a scene up may be over.
  */
 export const withoutHung = (
   preview: PreviewStatus,

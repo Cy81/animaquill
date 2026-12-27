@@ -123,9 +123,9 @@
 - 改路径要走 `CodeDocuments.moving`，否则看起来是文件没了。
 - 没保存的代码由 `CodeDrafts` 存到 `Host.drafts`，和试改一样一个窗口一个位置，写入用 `workbench/keeper.ts` 的 `PlaceKeeper`。找回时只回到选项卡里，不写项目；文件变了或没了按冲突处理，所以项目照常能打开。
 - 素材面板是找东西、看东西、管东西的唯一地方：一边是项目里的，一边是编辑器自带的。自带的每一类在 `src/panels/BuiltInLibrary.tsx` 的 `CATEGORIES` 里占一行，里面没东西的类自己不出现；加新的一类只加一行，不另开面板。选中了什么、详情看的是哪一个在 `src/resources/library-state.ts`（`LibraryState`）：详情在属性栏显示，时间轴上一选中东西就让位（`Workbench.#followLibrary`）；普通点击是放上时间轴，不打开详情。
-- 单独试听、试看都走 `src/audition/`：把一个素材、场景或声音做成只有一个片段的时间轴（`plan.ts`），画面用一个单独的合成器 iframe，声音用和预览一样的混音，不在编辑器页解视频，不动预览的播放头。同一时刻只有一个在响：都经过 `Workbench.audition`，它开播就停时间轴，时间轴开播就停它；只有鼠标停在场景卡片上自己动起来的例外（`play(true)`），它没声音，不停别的。卡片上放的离开那张卡就停（`src/resources/card-audition.ts`），卡片被搜掉、删掉也算离开。
+- 单独试听、试看都走 `src/audition/`：把一个素材、场景或声音做成只有一个片段的时间轴（`plan.ts`），画面用一个单独的合成器 iframe，声音用和预览一样的混音，不在编辑器页解视频，不动预览的播放头。同一时刻只有一个在响：都经过 `Workbench.audition`，它开播就停时间轴，时间轴开播就停它；只有鼠标停在场景卡片上自己动起来的例外（`play(true)`），它没声音，不停别的。卡片上放的离开那张卡就停（`src/resources/card-audition.ts`），卡片被搜掉、删掉也算离开。场景跑不了或者停了，都从 `PlayerSnapshot.stopped` 知道，用 `describeNotRunning` 说；指针停在卡片上的试播先问 `PreviewStatus.runsByItself`；人按播放的，只要这里能跑场景就跑（`ScreenLink.retry`）。试播的项目带着原来全部的时间轴（`plan.ts`）：片段给场景的参数会算进它的修订，少了就成了另一个场景，在预览里卡死过、把页面带崩过的都认不出来。跑场景的来源从 `Workbench.auditionOrigins` 拿，别和预览、别的试播挤在一个上。
 - 文件不管从哪儿进来（导入、拖、粘贴、从网页拖图），都走 `MediaLibrary.importBatch`，一批只出一份 `ImportReport`，由 `import-report.ts` 说成一句话；读不了的原因在 `packages/media/src/unreadable.ts`（`Unreadable`）分，加一种原因要同时给它一句话。
-- 转场、效果列表的小图是当前片段的画面（`src/resources/current-pictures.ts`，另开一个看不见的合成器画一次）：效果和入、出转场用 `clip`，只有衔接转场用 `from`、`to`。列表不在页面上时不画。素材里场景的小图是 `ClipPictures.stripOfScene`，和时间轴片段的画面同一个合成器排队，时间轴的先画。
+- 转场、效果列表的小图是当前片段的画面（`src/resources/current-pictures.ts`，另开一个看不见的合成器画一次）：效果和入、出转场用 `clip`，只有衔接转场用 `from`、`to`。列表不在页面上时不画。素材里场景的小图是 `ClipPictures.stripOfScene`，和时间轴片段的画面同一个合成器排队，时间轴的先画。都等预览起来再画（`PreviewStatus.isComingUp`），不然播放头那里的场景同时开两遍，预览反而出得晚；加一种不急的小图，也照着等。
 - 小图走 `drawSoon` 一张一张画，着色器用不等编译的 `Shaders({ patient: true })`，不能卡住界面。
 - 拖着转场或效果停在时间轴上时，预览画的是试算出来的项目（`TimelineEditor.tried`，`dryRun`），松手才写。
 - “代码”选项卡的面板类型是 `code`，存下的布局按它认，不要改。里面的标签由 `resources/pages.ts`（`ResourcePages`）排：代码文件跟着 `CodeDocuments`，另外还有两个版本对照的页。打开代码走 `Workbench.showCode`，打开资源走 `Workbench.openResource`。
@@ -183,7 +183,14 @@
 - 断开后浏览器可能有两分钟不给 WebGL，那不是“没有打开图形加速”：说画不了之前先看 `pageGraphics.isUnsure`。用 `previewShaders` 画的、问 `cannotDraw…` 的组件都调 `useShaderTimes`，WebGL 回来了会重画，不要自己定时再试。
 - 合成器的 iframe（预览、试播、做小图的、导出和出图的）不再要了，用 `src/preview/send-away.ts` 的 `sendAway` 拿掉，显卡断开过的也一样：直接 `remove()`，里面的场景还在路上的画面会让同一个进程里别的合成器再断一次。卡死的、没打过招呼的（`send` 不给）当场拿掉。所以 iframe 要自己造，不交给 React：它外面的元素要跟着没了的，带 `move`，在 `useLayoutEffect` 的清理里叫（那时还在页面里）；键盘看守管到 `gone` 为止。导出的小窗一关，里面的页面当场就没了，所以关它走 `ExportWindow.close(left)`，等 `ExportCompositor.gone`。
 
+## 场景写来的消息
+
+- 场景的代码能给任何一页写消息，谁也拦不住。消息在有人读 `event.data` 时才在那一页里建起来，一条大的就让整个编辑器停住，所以陌生人写的只数、不读。和跑场景的合成器来往只走 `src/preview/line.ts` 的 `CompositorLine`：听、数、赶人都在里面，自己另写一个监听就漏了。
+- 叫合成器拿掉场景的那句话走它给的端口（`sendAhead`），不排在刷屏的后面。预览和试播别的话走窗口（`send`）：合成器画之前靠窗口上的先后知道前面的都听完了（`heard`），计划和跳转搬到端口上，忙的时候就画过时的位置。导出那类不边听边画，全走端口。
+- `guardPage`（`scene/src/page-messages.ts`）在 `mountEditor` 一开头装好：每条消息先交给经 `listenToPage` 听的，别处写来的到此为止，后面装的监听听不到（Monaco 会读每一条）。要数场景写来的消息，只用 `listenToPage`，不要自己在 `window` 上装：Chrome 按装的先后叫，写成捕获的也排在它后面，一条也数不到。Node 里的 `EventTarget` 也按先后，单元测试看不出浏览器之间的差别，改了跑 `e2e/scene-abuse.spec.ts`。
+- 被拿掉过的场景（render 的 `isHung`：卡死、刷屏、抢键盘、乱发、反复重来）记在 `PreviewStatus`（`noteOutcome`），不是人要它跑的地方就不再跑：每拿掉一次，这个页面就少一个能跑场景的来源，一共 8 个。人再试时调 `retryHung`，等它跑起来没事才忘掉。新做一个跑场景的合成器，发现了要报回去，打开时要带上 `hung`。记的是 `scene-status` 的 `ran`，也就是跑的那一版，不是片段现在的代码：旧代码可能在改好的那版刚打开时才被拿掉。没有 `ran` 的没跑，只是照着 `hung` 说它停了，不算又坏了一次。导出那类只报捣乱的（`onHarm`），那里卡死可能只是机器忙；给 AI 看的画面另有 `FrameLooks` 的 `stopped`，卡死的也报。
+
 ## 安全模式
 
 - 场景开始跑之前，窗口先在 `localStorage` 记下 `场景@修订`（`src/preview/opening-record.ts`）；停下来、合成器正常答话 10 秒，或页面正常离开才删。下次打开（`ProjectSession` 的 `beforeOpen`，项目的东西出现之前）有记录、它的窗口锁又没人拿着，这些场景就先不跑。代码改了修订就变，自己恢复。
-- 清单在 `PreviewStatus` 的 `skip`，**每个跑场景的合成器都要带上**（导出那类走 `exportCompositorOptions`），否则看不见的合成器会再卡一次。让合成器多跑场景的改动，要先经 `PreviewLink` 的 `#noteStarting` 记下再发。
+- 清单在 `PreviewStatus` 的 `skip`，**每个跑场景的合成器都要带上**（导出那类走 `exportCompositorOptions`，试播走 `Workbench` 的 `sceneSetup`），否则看不见的合成器会再卡一次。让合成器多跑场景的改动，要先经 `PreviewLink` 的 `#noteStarting` 记下再发。

@@ -38,6 +38,7 @@ import {
   type PlayBase,
   type SceneSetup,
   type SceneStatus,
+  type SceneVersion,
   type ToCompositor,
   hungKey,
   isHung,
@@ -194,8 +195,8 @@ interface SceneContent {
 /** A scene that was started for a layer, in one state of the project. */
 interface Run {
   readonly key: string;
-  /** Of the code it runs. */
-  readonly revision: string;
+  /** What it runs. Its clip can have another one since. */
+  readonly source: SceneSource;
   readonly host: Host;
   /** How many pixels of its pictures a unit of the world should take now. */
   capture: number;
@@ -235,6 +236,8 @@ interface Entry {
   /** How many pictures of different frames came, for how well it keeps up. */
   pictures: number;
   status: SceneStatus;
+  /** What it was `ready` or `stopped` with, if anything ran for that. */
+  ran: Run | undefined;
   stopLingering: (() => void) | undefined;
   /** The frame the scene last said it got to, as long as nothing else was asked since. */
   reached: number | undefined;
@@ -269,6 +272,12 @@ const heldBack = () => new StillFailed({ reason: "graphics", heldBack: true });
 
 const isScene = (layer: RenderLayer): layer is RenderLayer & { source: SceneSource } =>
   layer.source.kind === "scene";
+
+const versionOf = ({ scene, revision, params }: SceneSource): SceneVersion => ({
+  scene,
+  revision,
+  params,
+});
 
 const contentKey = ({ scene, revision }: Pick<SceneSource, "scene" | "revision">) =>
   `${scene}\n${revision}`;
@@ -429,8 +438,10 @@ export class SceneLayers {
   /** What was asked for, and on which plan. An answer can stay away, see `#contentOf`. */
   readonly #asked = new Map<string, RenderPlan | undefined>();
   readonly #failed = new Map<string, Failed>();
-  /** Scenes that hung, here or in the page before, by `hungKey`. */
+  /** Scenes that hung or did harm, here or in the page before, by `hungKey`, see `isHung`. */
   readonly #hung = new Map<string, SceneStatus>();
+  /** What was reported to write to the editor and got taken away for it, see `#evict`. */
+  readonly #evicted = new Set<string>();
   #setup: SceneSetup | undefined;
   #origins: OriginPool | undefined;
   /** How long scenes take on this computer, which each of them shows for the others. */
@@ -485,7 +496,7 @@ export class SceneLayers {
         this.#retry(message.layer);
         return true;
       case "evict":
-        this.#evict(message.index, message.frames);
+        this.#evict(message);
         return true;
       case "play":
         this.#play(message);
@@ -761,21 +772,35 @@ export class SceneLayers {
     return farewell.empty();
   }
 
-  /** When frames came or went since, this is another one now. It gets reported again if it goes on. */
-  #evict(index: number, frames: number): void {
-    if (window.length !== frames) return;
+  /**
+   * When frames came or went since, this is another one now. It gets reported again if it goes on.
+   * One that is gone gets reported again as well, as long as what it wrote before that goes on
+   * arriving in the editor, and another frame can be in its place by then.
+   */
+  #evict({ index, frames, sender }: Extract<ToCompositor, { type: "evict" }>): void {
+    const report = `${sender} ${index} ${frames}`;
+    if (window.length !== frames || this.#evicted.has(report)) return;
     const source = (window as unknown as Record<number, Window | undefined>)[index];
     if (!source) return;
-    for (const run of this.#runs()) run.host.evict(source, "flood");
-    farewell.evict(source);
+    let isGone = farewell.evict(source);
+    for (const run of this.#runs()) isGone = run.host.evict(source, "flood") || isGone;
+    if (isGone) this.#evicted.add(report);
   }
 
-  #setStatus(entry: Entry, status: SceneStatus): void {
+  /** `run` is what is `ready` or `stopped`, unless that is for another reason than how it went. */
+  #setStatus(entry: Entry, status: SceneStatus, run?: Run): void {
     const { state, reason, message, skipped } = entry.status;
     const same = state === status.state && reason === status.reason && message === status.message;
-    if (same && skipped === status.skipped) return;
+    // That another one went the same way is news, such as with new code.
+    if (same && skipped === status.skipped && (!run || run === entry.ran)) return;
     entry.status = status;
-    this.#options.send({ type: "scene-status", layer: entry.layer.id, status });
+    entry.ran = run;
+    this.#options.send({
+      type: "scene-status",
+      layer: entry.layer.id,
+      status,
+      ...(run && { ran: versionOf(run.source) }),
+    });
     if (this.#isOut(entry)) this.#endExact(entry, this.#notRunning(entry));
   }
 
@@ -966,10 +991,13 @@ export class SceneLayers {
         entry.next.host.close();
         entry.next = undefined;
       }
+      // Or after that one stopped, which is over with this. No new picture has to come to say so.
+      if (entry.status.state === "stopped" && entry.current.host.state === "ready")
+        this.#setStatus(entry, { state: "ready" }, entry.current);
       return;
     }
     if (entry.next?.key === key) return;
-    // Another clip of it hung, or it did somewhere else in this page.
+    // Another clip of it hung or did harm, or it did so somewhere else in this page.
     const hung = this.#hung.get(hungKey(layer.source));
     if (hung) {
       entry.next?.host.close();
@@ -997,6 +1025,7 @@ export class SceneLayers {
       picture: undefined,
       pictures: 0,
       status: { state: "opening" },
+      ran: undefined,
       stopLingering: undefined,
       reached: undefined,
       exact: undefined,
@@ -1055,7 +1084,8 @@ export class SceneLayers {
   #sayCover(entry: Entry): void {
     const { layer, current, picture, covered } = entry;
     if (this.#base || !this.#handlesFor.has(layer.id) || current?.frame === undefined) return;
-    const { revision, frame } = current;
+    const { frame } = current;
+    const { revision } = current.source;
     const say = (cover: PictureCover | undefined) =>
       this.#options.send({ type: "scene-cover", layer: layer.id, revision, frame, cover });
     const isThere = entry.reached === frame;
@@ -1211,10 +1241,9 @@ export class SceneLayers {
       },
     };
     const host = (this.#options.makeHost ?? ((all) => new SceneHost(all)))(options);
-    const { revision } = source;
     const started: Run = {
       key,
-      revision,
+      source,
       host,
       capture,
       frame: undefined,
@@ -1409,16 +1438,19 @@ export class SceneLayers {
     run.ahead = true;
   }
 
-  /** The same scene with more of what it needs. Each clip of it gets a new run, which takes over. */
+  /**
+   * The same scene with more of what it needs. Each clip of it gets a new run, which takes over: of
+   * the code it has now, also where that stopped before and what shows is older. It may go well now.
+   */
   #renew(key: string, content: SceneContent): void {
     const plan = this.#plan;
     if (!plan) return;
     for (const entry of this.#entries.values()) {
-      const { current } = entry;
-      if (!current || entry.stopLingering || !isScene(entry.layer)) continue;
+      if (!entry.current || entry.stopLingering || !isScene(entry.layer)) continue;
       if (contentKey(entry.layer.source) !== key) continue;
       entry.next?.host.close();
-      entry.next = this.#start(entry, current.key, content, plan);
+      this.#failed.delete(entry.layer.id);
+      entry.next = this.#start(entry, this.#keyOf(entry.layer, plan), content, plan);
     }
   }
 
@@ -1444,9 +1476,9 @@ export class SceneLayers {
 
   #onState(entry: Entry, run: Run, state: SceneHostState): void {
     if (state === "ready") {
-      if (run === entry.current) this.#setStatus(entry, { state: "ready" });
       // Nothing else is coming to say that it got there.
       if (run === entry.next && this.#setup?.stage === "plain") this.#takeOver(entry, run);
+      if (run === entry.current) this.#sayReady(entry);
     } else if (state === "unsupported") {
       this.#canCapture = false;
       for (const other of this.#entries.values()) {
@@ -1480,7 +1512,7 @@ export class SceneLayers {
     if (entry.picture?.frame !== picture.frame) entry.pictures += 1;
     if (entry.picture !== picture) entry.picture?.replace();
     entry.picture = picture;
-    if (entry.status.state !== "ready") this.#setStatus(entry, { state: "ready" });
+    this.#sayReady(entry);
     const wait = entry.exact;
     if (wait && this.#lacksWebGl(entry)) this.#endExact(entry, heldBack());
     else if (
@@ -1494,6 +1526,19 @@ export class SceneLayers {
     }
     this.#options.redraw();
     this.#sayCover(entry);
+  }
+
+  /** What shows is fine. That says nothing of newer code of the clip that stopped: this is from before. */
+  #sayReady(entry: Entry): void {
+    if (!this.#isBehind(entry)) this.#setStatus(entry, { state: "ready" }, entry.current);
+  }
+
+  /** Whether the clip has newer code than what shows, and that stopped, here or elsewhere. */
+  #isBehind({ layer, current, status }: Entry): boolean {
+    if (status.state !== "stopped" || !this.#plan || !isScene(layer)) return false;
+    const key = this.#keyOf(layer, this.#plan);
+    if (current?.key === key) return false;
+    return this.#failed.get(layer.id)?.key === key || this.#hung.has(hungKey(layer.source));
   }
 
   #takeOver(entry: Entry, run: Run): void {
@@ -1521,8 +1566,8 @@ export class SceneLayers {
     }
     const status: SceneStatus = { state: "stopped", ...details };
     this.#failed.set(entry.layer.id, { key: run.key, status });
-    if (isHung(status) && isScene(entry.layer)) this.#hung.set(hungKey(entry.layer.source), status);
-    this.#setStatus(entry, status);
+    if (isHung(status)) this.#hung.set(hungKey(run.source), status);
+    this.#setStatus(entry, status, run);
     // What was there before an update failed is still the best picture there is.
     if (run === entry.next) {
       entry.next = undefined;
@@ -1534,7 +1579,8 @@ export class SceneLayers {
   #confirm(entry: Entry, run: Run): void {
     if (run.frame === undefined) return;
     void this.#goTo(entry, run, run.frame).then((reached) => {
-      if (reached && entry.status.state === "retrying") this.#setStatus(entry, { state: "ready" });
+      if (reached && entry.status.state === "retrying")
+        this.#setStatus(entry, { state: "ready" }, run);
     });
   }
 

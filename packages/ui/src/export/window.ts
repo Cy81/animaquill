@@ -66,6 +66,9 @@ export function pictureInPictureWindows(fill: FillWindow): ExportWindows {
         console.warn("No window for the export", error);
         return undefined;
       }
+      // Whatever runs in there finds this page through it, and could write to it as much as it
+      // likes: scenes can, and what counts their messages listens in their own window.
+      opened.opener = null;
       const page = opened.document;
       // The same look as here: the colors are variables of the editor.
       for (const sheet of document.querySelectorAll('style, link[rel="stylesheet"]')) {

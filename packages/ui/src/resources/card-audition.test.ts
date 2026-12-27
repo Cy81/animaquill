@@ -1,3 +1,4 @@
+import type { SceneStatus } from "@animaquill/render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuditionTarget } from "../audition/plan.ts";
 import type { AuditionPlayer } from "../audition/player.ts";
@@ -18,24 +19,40 @@ const scene = resource("scene", "scene");
 describe("playing the cards of the assets tab", () => {
   const play = vi.fn<(id: string, aside: boolean) => void>();
   const dispose = vi.fn<(id: string) => void>();
+  const said = vi.fn<(resource: string, status: SceneStatus) => void>();
   let cards: CardAuditions;
+  /** Scenes that only run when people say so. */
+  let waiting: ReadonlySet<string>;
+  /** What the player that was opened last hears of its scene. */
+  let noteScene: (status: SceneStatus) => void;
 
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
+    waiting = new Set();
     const open = ({ id }: AuditionTarget) => {
       let playing = false;
+      let stopped: SceneStatus | undefined;
+      const listeners: (() => void)[] = [];
+      noteScene = (status) => {
+        [playing, stopped] = [false, status];
+        for (const listener of listeners) listener();
+      };
       return {
+        subscribe: (listener: () => void) => listeners.push(listener),
         play: (aside = false) => {
           playing = true;
           play(id, aside);
         },
         pause: () => (playing = false),
         dispose: () => dispose(id),
-        getSnapshot: () => ({ playing, waiting: false, failed: false }),
+        getSnapshot: () => ({ playing, waiting: false, failed: false, stopped }),
       } as unknown as AuditionPlayer;
     };
-    cards = new CardAuditions(projectCards({ open } as never));
+    cards = new CardAuditions(
+      projectCards({ open } as never, (id) => !waiting.has(id)),
+      ({ id }, status) => said(id, status),
+    );
   });
   afterEach(() => vi.useRealTimers());
 
@@ -63,6 +80,49 @@ describe("playing the cards of the assets tab", () => {
     expect(play).toHaveBeenLastCalledWith("scene", false);
     cards.hover(undefined);
     expect(cards.getSnapshot()).toBeUndefined();
+  });
+
+  it("leaves a scene alone that does not run by itself, until people play it", () => {
+    waiting = new Set(["scene"]);
+    cards.hover(scene);
+    vi.advanceTimersByTime(REST_MS * 2);
+    expect(play).not.toHaveBeenCalled();
+    // The first click plays it: nothing is there that it could pause.
+    cards.toggle(scene, "pointer");
+    expect(play.mock.calls).toEqual([["scene", false]]);
+  });
+
+  const FLOOD: SceneStatus = { state: "stopped", reason: "flood" };
+
+  it("gives a card its own picture back when its scene stops, and says why if people played it", () => {
+    cards.hover(scene);
+    vi.advanceTimersByTime(REST_MS);
+    noteScene(FLOOD);
+    expect(cards.getSnapshot()).toBeUndefined();
+    expect(dispose).toHaveBeenCalledWith("scene");
+    expect(said).not.toHaveBeenCalled();
+    cards.toggle(scene, "pointer");
+    noteScene(FLOOD);
+    expect(cards.getSnapshot()).toBeUndefined();
+    expect(said.mock.calls).toEqual([[scene.id, FLOOD]]);
+  });
+
+  it("says why as well once people go on with what the pointer started", () => {
+    cards.hover(scene);
+    vi.advanceTimersByTime(REST_MS);
+    cards.toggle(scene, "pointer");
+    cards.toggle(scene, "pointer");
+    noteScene(FLOOD);
+    expect(said).toHaveBeenCalledOnce();
+  });
+
+  it("does not hear of a scene whose card people have left", () => {
+    cards.toggle(scene, "keys");
+    const late = noteScene;
+    cards.toggle(song, "keys");
+    late(FLOOD);
+    expect(cards.getSnapshot()?.resource).toBe(song.id);
+    expect(said).not.toHaveBeenCalled();
   });
 
   it("lets what the keys play go on as the pointer passes", () => {

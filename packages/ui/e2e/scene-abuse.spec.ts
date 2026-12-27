@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import type { Frame, Page } from "@playwright/test";
+import { openFile } from "./code-support.ts";
 import {
   clickFirstClip,
   compositor,
@@ -85,7 +86,7 @@ const expectCompositorWorks = async (page: Page) => {
   expect(seen).toBe(true);
 };
 
-/** Keeps count of what got read of messages from anybody but a child of this page. */
+/** Keeps count of what got read of messages from anybody but this page and its children. */
 const countForeignReads = (page: Page) =>
   // It only takes effect with the next page, which `start` goes to.
   page.addInitScript(() => {
@@ -93,12 +94,18 @@ const countForeignReads = (page: Page) =>
     const read = Object.getOwnPropertyDescriptor(MessageEvent.prototype, "data")?.get;
     const state = { reads: 0 };
     Object.assign(window, { foreign: state });
+    // Asked as they come: a compositor that says it left is out of the page before the last one hears.
+    const own = new WeakSet<MessageEvent>();
+    const note = (event: MessageEvent) => {
+      const frames = [...document.querySelectorAll("iframe")];
+      const isChild = frames.some((frame) => frame.contentWindow === event.source);
+      if (event.source === window || isChild) own.add(event);
+    };
+    for (const type of ["message", "messageerror"] as const) addEventListener(type, note, true);
     Object.defineProperty(MessageEvent.prototype, "data", {
       get(this: MessageEvent) {
-        const frames = [...document.querySelectorAll("iframe")];
-        const isChild = frames.some((frame) => frame.contentWindow === this.source);
         // A web socket has messages too, and they come from nowhere.
-        if (this.target === window && !isChild) state.reads += 1;
+        if (this.target === window && !own.has(this)) state.reads += 1;
         return read?.call(this);
       },
     });
@@ -106,6 +113,26 @@ const countForeignReads = (page: Page) =>
 
 const foreignReads = (page: Page) =>
   page.evaluate(() => (window as unknown as { foreign: { reads: number } }).foreign.reads);
+
+/** Counts what comes to this page from anybody but itself and its children, without a look in it. */
+const countStrangers = (page: Page) =>
+  page.addInitScript(() => {
+    if (window !== window.top) return;
+    const state = { came: 0 };
+    Object.assign(window, { arrived: state });
+    addEventListener(
+      "message",
+      ({ source }) => {
+        const frames = [...document.querySelectorAll("iframe")];
+        const isChild = frames.some((frame) => frame.contentWindow === source);
+        if (source !== window && !isChild) state.came += 1;
+      },
+      true,
+    );
+  });
+
+const strangers = (page: Page) =>
+  page.evaluate(() => (window as unknown as { arrived: { came: number } }).arrived.came);
 
 const notice = (page: Page, text: string) => content(page, "preview").getByText(text);
 
@@ -131,6 +158,11 @@ const flood = (target: string, message: string) => `<!doctype html><script>
     port2.postMessage(0);
   };
   port2.postMessage(0);
+</script>`;
+
+/** Writes far more to a page than anything may, all of it before it is even there. */
+const writesALot = (target: string, message: string) => `<!doctype html><script>
+  for (let i = 0; i < 40; i += 1) ${target}.postMessage(${message}, "*");
 </script>`;
 
 /** One large message after the other. */
@@ -273,6 +305,102 @@ test.describe("too many messages", () => {
     await expectEditorWorks(page);
     problems.splice(0);
   });
+
+  test("to the editor get read by nobody, also once the code editor is there", async ({
+    page,
+    problems,
+  }) => {
+    test.setTimeout(90000);
+    await countForeignReads(page);
+    await countStrangers(page);
+    // Fewer than what gets it thrown out, when it is told to.
+    const html = `<!doctype html><script>
+      window.write = () => { for (let i = 0; i < 6; i += 1) top.postMessage(0, "*"); };
+    </script>`;
+    await openOne(page, html);
+    // It reads all that comes to the page, from when it is there on.
+    await openFile(page, "index.html");
+    await ran(page, "write");
+    await (
+      await sceneFrames(page)
+    )[0]?.evaluate(() => (window as unknown as { write: () => void }).write());
+    await expect.poll(() => strangers(page)).toBe(6);
+    expect(await foreignReads(page)).toBe(0);
+    problems.splice(0);
+  });
+
+  // Such as a module of WebAssembly, which only works in the process it comes from.
+  for (const [target, words] of [
+    ["top", "发的消息太多"],
+    ["parent", "发了不该发的数据"],
+  ] as const) {
+    test(`to ${target} that cannot be read there take the scene away as well`, async ({
+      page,
+      problems,
+    }) => {
+      const message = "new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]))";
+      const victim = await openNextToVictim(page, writesALot(target, message));
+      await expect(notice(page, words)).toBeVisible({ timeout: 20000 });
+      await expect.poll(async () => (await sceneFrames(page)).length).toBe(1);
+      await expectAlive(victim);
+      problems.splice(0);
+    });
+  }
+
+  test("from a scene on its card take it away, and after that only people run it", async ({
+    page,
+    problems,
+  }) => {
+    await countForeignReads(page);
+    await start(page);
+    // On no clip, so that nothing but the card runs it.
+    await importFolder(page, projectFolder({ bad: { "index.html": writesALot("top", "0") } }, []));
+    await showTab(page, "assets");
+    const card = resourcesIn(page, "assets").filter({ hasText: "场景 bad" });
+    const audition = page.locator('iframe[data-compositor="audition"]');
+    const why = content(page, "assets").getByText("“场景 bad”发的消息太多");
+    await card.hover();
+    await expect(audition).toHaveCount(1);
+    // Nobody asked for it, so nobody hears of it.
+    await expect(audition).toHaveCount(0, { timeout: 20000 });
+    await expect(why).toHaveCount(0);
+
+    await page.mouse.move(700, 200);
+    await card.hover();
+    // Longer than the pointer has to rest there.
+    await page.waitForTimeout(1500);
+    await expect(audition).toHaveCount(0);
+
+    await card.getByRole("button", { name: "播放", exact: true }).click();
+    await expect(audition).toHaveCount(1);
+    await expect(why).toBeVisible({ timeout: 20000 });
+    await expect(audition).toHaveCount(0);
+    expect(await foreignReads(page)).toBe(0);
+    await expectEditorWorks(page);
+    problems.splice(0);
+  });
+
+  test("from a scene in its details take it away, which says why until people play it again", async ({
+    page,
+    problems,
+  }) => {
+    await start(page);
+    await importFolder(page, projectFolder({ bad: { "index.html": writesALot("top", "0") } }, []));
+    await showTab(page, "assets");
+    await resourcesIn(page, "assets")
+      .filter({ hasText: "场景 bad" })
+      .click({ modifiers: ["ControlOrMeta"] });
+    await page.mouse.move(700, 200);
+    const details = content(page, "properties").getByRole("region", { name: "素材的详细信息" });
+    const why = details.getByRole("status").filter({ hasText: "“场景 bad”发的消息太多" });
+    await expect(why).toBeVisible({ timeout: 20000 });
+    await expect.poll(async () => (await sceneFrames(page)).length).toBe(0);
+    await details.getByRole("button", { name: "播放", exact: true }).click();
+    await expect(why).toHaveCount(0);
+    await expect(why).toBeVisible({ timeout: 20000 });
+    await expect(details.getByRole("button", { name: "播放", exact: true })).toBeVisible();
+    problems.splice(0);
+  });
 });
 
 test.describe("a page inside a scene", () => {
@@ -316,15 +444,56 @@ test.describe("a page inside a scene", () => {
 test.describe("large messages", () => {
   test.setTimeout(90000);
 
+  /**
+   * Keeps what the editor tells the compositor, by which way: the types of what the editor sends by
+   * a port, and of what the compositor gets at its window from the page around.
+   */
+  const recordTold = (page: Page) =>
+    page.addInitScript(() => {
+      const types: string[] = [];
+      const keep = (message: unknown) => {
+        const type = (message as { type?: unknown } | null)?.type;
+        if (typeof type === "string") types.push(type);
+      };
+      if (window === window.top) {
+        Object.assign(window, { byPort: types });
+        const { postMessage } = MessagePort.prototype;
+        MessagePort.prototype.postMessage = function (this: MessagePort, ...args: unknown[]) {
+          keep(args[0]);
+          Reflect.apply(postMessage, this, args);
+        };
+      } else if (location.pathname.endsWith("/compositor.html")) {
+        Object.assign(window, { byWindow: types });
+        addEventListener(
+          "message",
+          (event) => {
+            if (event.source === parent) keep(event.data);
+          },
+          true,
+        );
+      }
+    });
+
   test("to the editor never get read, and the tab stays", async ({ page, problems }) => {
     const crashes: string[] = [];
     page.on("crash", () => crashes.push("crash"));
     await countForeignReads(page);
+    await recordTold(page);
     await openOne(page, bigMessages("top"));
     await expect(notice(page, "发的消息太多")).toBeVisible({ timeout: 40000 });
     await expectEditorWorks(page);
     expect(crashes).toEqual([]);
     expect(await foreignReads(page)).toBe(0);
+    // The word to take it away does not wait behind what the scene writes: it goes by the port.
+    expect(await page.evaluate(() => (window as unknown as { byPort: string[] }).byPort)).toContain(
+      "evict",
+    );
+    const byWindow = await (
+      await compositor(page)
+    ).evaluate(() => (window as unknown as { byWindow: string[] }).byWindow);
+    // It does hear what comes that way.
+    expect(byWindow).toContain("setup");
+    expect(byWindow).not.toContain("evict");
     problems.splice(0);
   });
 

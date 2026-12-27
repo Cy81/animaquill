@@ -4,7 +4,7 @@ import {
   type ProjectState,
   type RenderPlan,
 } from "@animaquill/core";
-import { StillFailed, type LookSpec, type SceneStatus } from "@animaquill/render";
+import { sceneKey, StillFailed, type LookSpec, type SceneStatus } from "@animaquill/render";
 import { createProject } from "@animaquill/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -106,8 +106,13 @@ function setup(store: ProjectStore, files = new Map<string, Blob>()) {
     losses: 0,
     hang: new Set<string>(),
     noOrigin: false,
-    skip: [] as readonly string[],
+    /** By `sceneKey`: what does not run without people asking for it. */
+    waits: [] as readonly string[],
     preview: new Map<string, SceneStatus>() as ReadonlyMap<string, SceneStatus>,
+    /** The preview has yet to show its first picture. */
+    comingUp: false,
+    /** What happens while a picture gets made. */
+    during: undefined as (() => void) | undefined,
   };
   const starting: string[] = [];
   const plans: RenderPlan[] = [];
@@ -126,6 +131,7 @@ function setup(store: ProjectStore, files = new Map<string, Blob>()) {
       return {
         async look(spec) {
           looks.push(spec);
+          state.during?.();
           const at = spec.cells[0]?.seconds ?? 0;
           const layer = plan.layers.find(({ start, end }) => start <= at && at < end);
           if (layer && state.fail.has(layer.id)) throw new Error("broken");
@@ -146,8 +152,9 @@ function setup(store: ProjectStore, files = new Map<string, Blob>()) {
       };
     },
     isBusy: () => state.busy,
+    isComingUp: () => state.comingUp,
     scenes: () => state.preview,
-    skip: () => state.skip,
+    runsByItself: ({ scene, revision }) => !state.waits.includes(sceneKey(scene, revision)),
     starting: (scene) => starting.push(scene),
     shrink: async () => pictureOf("image"),
     decode: async (file) => pictureOf(await file.text()),
@@ -321,21 +328,134 @@ describe("the pictures of scenes", () => {
     expect(looks).toHaveLength(1);
   });
 
-  it("leave out a scene that took the page down before, and say which one runs", async () => {
+  it("wait for the preview to come up, and come once it is there", async () => {
+    const store = projectWithScenes(2);
+    const { pictures, state, looks, plans } = setup(store);
+    state.comingUp = true;
+    const ask = () => ["c0", "c1"].map((id) => pictures.stripOf(clipOf(store, id)));
+    ask();
+    for (let round = 0; round < 3; round++) await wait();
+    pictures.giveWay();
+    await wait();
+    expect(plans).toHaveLength(0);
+    state.comingUp = false;
+    pictures.giveWay();
+    await wait();
+    expect(looks).toHaveLength(2);
+    expect(ask().every(Boolean)).toBe(true);
+  });
+
+  it("show what this browser kept while the preview comes up, and render only the rest", async () => {
+    const store = projectWithScenes(2);
+    const first = setup(store);
+    first.pictures.stripOf(clipOf(store, "c0"));
+    await wait();
+    const { pictures, state, looks } = setup(store, first.files);
+    state.comingUp = true;
+    const ask = () => ["c0", "c1"].map((id) => pictures.stripOf(clipOf(store, id)) !== undefined);
+    ask();
+    await wait();
+    expect(ask()).toEqual([true, false]);
+    expect(looks).toHaveLength(0);
+    state.comingUp = false;
+    pictures.giveWay();
+    await wait();
+    expect(looks).toHaveLength(1);
+    expect(ask()).toEqual([true, true]);
+  });
+
+  it("still make what was asked for last first after waiting for the preview", async () => {
+    const store = projectWithScenes(3);
+    const order = async (waits: boolean) => {
+      const { pictures, state, plans } = setup(store);
+      state.comingUp = waits;
+      for (const id of ["c0", "c1", "c2"]) pictures.stripOf(clipOf(store, id));
+      await wait();
+      if (waits) {
+        expect(plans).toHaveLength(0);
+        state.comingUp = false;
+        pictures.giveWay();
+        await wait();
+      }
+      return plans.map(({ layers }) => layers[0]?.id);
+    };
+    const without = await order(false);
+    expect(without).toEqual(["c2", "c1", "c0"]);
+    expect(await order(true)).toEqual(without);
+  });
+
+  it("keep those in line that were about to be made when the preview started over", async () => {
+    const store = projectWithScenes(2);
+    const { pictures, state, looks } = setup(store);
+    state.during = () => {
+      state.comingUp = true;
+    };
+    const ask = () => ["c0", "c1"].map((id) => pictures.stripOf(clipOf(store, id)));
+    ask();
+    await wait();
+    await wait();
+    expect(looks).toHaveLength(1);
+    state.during = undefined;
+    state.comingUp = false;
+    pictures.giveWay();
+    await wait();
+    expect(looks).toHaveLength(2);
+    expect(ask().every(Boolean)).toBe(true);
+  });
+
+  it("wait for the preview on the cards of scenes too", async () => {
+    const store = projectWithScenes(1);
+    runOn(store, "clip.remove", { timeline: "main", clips: ["c0"] });
+    const { pictures, state, looks } = setup(store);
+    state.comingUp = true;
+    pictures.stripOfScene("s0");
+    await wait();
+    expect(looks).toHaveLength(0);
+    state.comingUp = false;
+    pictures.giveWay();
+    await wait();
+    expect(looks).toHaveLength(1);
+    expect(pictures.stripOfScene("s0")).toBeDefined();
+  });
+
+  it("are all that waits for the preview: images show at once", async () => {
+    const store = projectWithScenes(0);
+    const hash = `sha256-${"a".repeat(64)}`;
+    const info = { width: 16, height: 9 };
+    runOn(store, "asset.add", {
+      id: "photo",
+      asset: { kind: "image", path: "assets/photo", hash, info },
+    });
+    runOn(store, "clip.add", {
+      timeline: "main",
+      track: videoTrackOf(store),
+      id: "i",
+      start: "0",
+      duration: "4",
+      source: { kind: "image", media: { asset: "photo" } },
+    });
+    const { pictures, state } = setup(store, new Map([[hash, new Blob(["pixels"])]]));
+    state.comingUp = true;
+    pictures.stripOf(clipOf(store, "i"));
+    await settle();
+    expect(pictures.stripOf(clipOf(store, "i"))).toBeDefined();
+  });
+
+  it("leave out a scene that only runs once people ask for it, and say which one runs", async () => {
     const store = projectWithScenes();
     const { pictures, looks, starting, state } = setup(store);
     const revision = (id: string) =>
       buildRenderPlan(store.getState(), "main")!.layers.flatMap(({ source }) =>
         source.kind === "scene" && source.scene === id ? [`${id}@${source.revision}`] : [],
       );
-    state.skip = revision("s0");
+    state.waits = revision("s0");
     for (const id of ["c0", "c1"]) pictures.stripOf(clipOf(store, id));
     await wait();
     expect(looks).toHaveLength(1);
     expect(starting).toEqual(revision("s1"));
 
-    // People opened it again.
-    state.skip = [];
+    // People ran it again.
+    state.waits = [];
     pictures.giveWay();
     await wait();
     expect(starting).toEqual([...revision("s1"), ...revision("s0")]);

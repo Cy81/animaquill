@@ -1,4 +1,4 @@
-import { ProjectStore, buildMixPlan, buildRenderPlan } from "@animaquill/core";
+import { ProjectStore, buildMixPlan, buildRenderPlan, sceneSourceOf } from "@animaquill/core";
 import { createProject } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import { AUDITION_SECONDS, auditionPlan, auditionScale, auditionVersion } from "./plan.ts";
@@ -104,6 +104,35 @@ describe("something of the project on its own", () => {
       picture: undefined,
       hasSound: true,
     });
+  });
+
+  it("is the same scene as in the project, also with a font that only a clip there names", () => {
+    const store = projectStore();
+    const revision = () => sceneSourceOf(store.getState(), "title")?.revision;
+    const plain = revision();
+    const clip = {
+      id: "one",
+      track: "v1",
+      start: "0",
+      duration: "5",
+      source: { kind: "scene", scene: "title" },
+      properties: { "param.font": "得意黑" },
+    };
+    for (const [type, params] of [
+      ["track.add", { timeline: "main", id: "v1", kind: "video" }],
+      ["clip.add", { timeline: "main", ...clip }],
+    ] as const) {
+      const done = store.execute({ type, params } as never);
+      if (!done.ok) throw new Error(JSON.stringify(done.error));
+    }
+    expect(revision()).not.toBe(plain);
+    const plan = auditionPlan(store.getState(), { kind: "scene", id: "title" });
+    if (!plan) throw new Error("No plan");
+    const [layer, ...others] = buildRenderPlan(plan.state, plan.timeline)?.layers ?? [];
+    expect(layer?.source).toMatchObject({ kind: "scene", scene: "title", revision: revision() });
+    // Nothing else of the project plays there.
+    expect(others).toEqual([]);
+    expect(plan.state.manifest.timelines).toEqual([plan.timeline]);
   });
 
   it("plays a scene for a while and a sound made by code for as long as it says", () => {

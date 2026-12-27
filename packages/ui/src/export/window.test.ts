@@ -7,6 +7,8 @@ function browser() {
   const opened = Object.assign(new EventTarget(), {
     document: { documentElement: {}, head: { append: () => {} } },
     close,
+    /** The page that asked for it, which whatever runs in it would find. */
+    opener: {} as unknown,
   });
   vi.stubGlobal("documentPictureInPicture", { requestWindow: async () => opened });
   vi.stubGlobal("document", { documentElement: { lang: "zh-CN" }, querySelectorAll: () => [] });
@@ -18,6 +20,15 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe("the window of an export", () => {
+  it("has no way back to the page that opened it", async () => {
+    const { opened, windows } = browser();
+    expect(opened.opener).not.toBeNull();
+    await windows.open();
+    expect(opened.opener).toBeNull();
+  });
 });
 
 describe("the window of an export that is over", () => {

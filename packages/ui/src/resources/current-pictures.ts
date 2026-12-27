@@ -55,6 +55,8 @@ export interface WhereNow {
   readonly selection: ReadonlySet<string>;
   /** Where the playhead is, in seconds. */
   readonly seconds: number;
+  /** Nothing is drawn yet, and not for a while: the preview comes first. */
+  readonly waits?: boolean;
 }
 
 /** What to draw of which clips: a plan with only those, and the moment of each. */
@@ -208,10 +210,11 @@ export class CurrentPictures {
     if (!where) return;
     const wanted = picturesPlan(where);
     if (wanted?.key === this.#key) return;
-    this.#key = wanted?.key;
+    this.#key = where.waits ? undefined : wanted?.key;
     clearTimeout(this.#again);
-    if (!wanted) {
-      // The clip they were of is gone, or its project is closed: the samples again.
+    if (!wanted || where.waits) {
+      // The clip they were of is gone, or its project is closed, or they are of another one than
+      // people are at, and would be for a while: the samples again.
       this.#show(NONE);
       return;
     }

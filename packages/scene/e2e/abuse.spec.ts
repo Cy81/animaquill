@@ -69,7 +69,8 @@ test.describe("a scene that talks too much to the compositor", () => {
 
   test("does not get one more message read than it was allowed", async ({ page }) => {
     const scene = await pageScene(page, FLOOD("parent", `{ type: "pong", nonce: 1 }`, 200), {
-      messageRules: { burstMessages: 60, messagesPerSecond: 1 },
+      // No more with time: where the machine is busy, finding out can take longer than a second.
+      messageRules: { burstMessages: 60, messagesPerSecond: 0 },
     });
     await attack(scene);
     await expectGone(scene, "flood");

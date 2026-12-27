@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { sceneSourceOf } from "@animaquill/core";
 import { Farewell, sendsNoPictures } from "@animaquill/scene";
 import { useSession, useWorkbench } from "../app/context.ts";
 import { openAgain } from "../graphics/open-again.ts";
@@ -30,24 +31,34 @@ function newFrame(): HTMLIFrameElement {
  */
 export function AuditionScreen({ player }: { readonly player: AuditionPlayer }) {
   const workbench = useWorkbench();
+  const { preview } = workbench;
   const { store } = useSession();
   const holder = useRef<HTMLDivElement>(null);
+  const scene = useMemo(() => {
+    const { plan, target } = player;
+    return target.kind === "scene" ? sceneSourceOf(plan.state, target.id) : undefined;
+  }, [player]);
+  // Once people run it again in the preview, it does here as well.
+  const heldBack = useSyncExternalStore(preview.subscribe, () => scene && preview.heldBack(scene));
 
   // Before the card is out of the page: a frame that was out of it once would load again.
   useLayoutEffect(() => {
     const place = holder.current;
     if (!place || !store) return;
     const files = workbench.projects.media(projectKeyOf(store));
-    const { process } = workbench.preview;
+    const { process } = preview;
     const open = (onLost: () => void) => {
       const frame = newFrame();
+      const spot = scene && workbench.auditionOrigins.take(preview.retiredOrigins);
       const link = new ScreenLink({
         frame,
-        setup: workbench.sceneSetup(),
+        setup: workbench.sceneSetup(spot?.origins),
+        ...(heldBack && { heldBack }),
         plan: player.plan,
         media: (hash) => files.get(hash),
         standIn: (hash) => workbench.proxies?.standInFor(hash),
-        onRetired: (origin) => workbench.preview.noteRetired(origin),
+        preview,
+        onScene: (status) => player.noteScene(status),
         onShown: () => (frame.dataset["shown"] = ""),
         onLost,
         onLateFocus: () => farewell.drop(frame),
@@ -60,11 +71,15 @@ export function AuditionScreen({ player }: { readonly player: AuditionPlayer }) 
         detach();
         // Its card goes away with everything in it.
         const send = link.leave();
-        sendAway({ frame, farewell, send, process, move: true, gone: () => link.dispose() });
+        const gone = () => {
+          link.dispose();
+          spot?.give(link.isInDoubt);
+        };
+        sendAway({ frame, farewell, send, process, move: true, gone });
       };
     };
     return process.keep(() => openAgain(open));
-  }, [player, store, workbench]);
+  }, [heldBack, player, preview, scene, store, workbench]);
 
   return <div ref={holder} className={styles.holder} />;
 }

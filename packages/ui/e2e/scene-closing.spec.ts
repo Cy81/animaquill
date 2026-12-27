@@ -11,7 +11,7 @@ import {
   sceneFrames,
   test,
 } from "./scene-support.ts";
-import { chooseFromMenu } from "./support.ts";
+import { chooseFromMenu, type HearsFirst } from "./support.ts";
 
 /**
  * What happens to a scene once its clip is over. The browser ends the process of a page as it goes,
@@ -139,12 +139,16 @@ test("a scene stops with its clip, and goes on where people go back to it", asyn
   await expect.poll(drew).toBeGreaterThan(0);
   const time = page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" });
   await previewButton(page, "播放").click();
-  await expect(time).toContainText(/0:0[2-9]\//u, { timeout: 20_000 });
+  // It stays for three seconds after its clip, and all of this has to fit in there: looking only
+  // once a second would take one of them.
+  await expect
+    .poll(() => time.innerText(), { intervals: [100], timeout: 20_000 })
+    .toMatch(/0:0[2-9]\//u);
   // The picture it was at may still come.
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(400);
   const before = (await drew()) ?? 0;
-  expect(before).toBeGreaterThan(5);
-  await page.waitForTimeout(1200);
+  expect(before).toBeGreaterThan(2);
+  await page.waitForTimeout(800);
   expect(await drew()).toBe(before);
 
   await previewButton(page, "暂停").click();
@@ -152,7 +156,7 @@ test("a scene stops with its clip, and goes on where people go back to it", asyn
   await expect.poll(drew).toBeGreaterThan(before);
   const back = (await drew()) ?? 0;
   await previewButton(page, "播放").click();
-  await expect.poll(drew).toBeGreaterThan(back + 5);
+  await expect.poll(drew).toBeGreaterThan(back + 2);
   // It never went: this is the page it was in all along.
   expect(await sceneFrames(page)).toEqual([frame]);
 });
@@ -180,18 +184,14 @@ const watchPreview = (page: Page) =>
       const now = find();
       return now && now !== old ? boxOf(now) : undefined;
     };
+    (window as HearsFirst).hears = ({ source, data }) => {
+      if (source !== contentWindow || data?.type !== "left") return;
+      // It stays as large as it was, so that nothing in it has to be laid out again.
+      const [, , width, height] = boxOf(old);
+      const { visibility } = getComputedStyle(old);
+      steps.push(`left ${visibility} ${width}x${height}`);
+    };
     Object.assign(window, { away: { steps, before: boxOf(old), after } });
-    addEventListener(
-      "message",
-      ({ source, data }) => {
-        if (source !== contentWindow || data?.type !== "left") return;
-        // It stays as large as it was, so that nothing in it has to be laid out again.
-        const [, , width, height] = boxOf(old);
-        const { visibility } = getComputedStyle(old);
-        steps.push(`left ${visibility} ${width}x${height}`);
-      },
-      true,
-    );
     new MutationObserver((records) => {
       for (const { type, target, removedNodes } of records) {
         if (type === "attributes" && target === old) steps.push("leaving");

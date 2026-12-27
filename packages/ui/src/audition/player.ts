@@ -1,4 +1,5 @@
 import type { ProjectState } from "@animaquill/core";
+import type { SceneStatus } from "@animaquill/render";
 import { Emitter } from "../workbench/emitter.ts";
 import { auditionPlan, type AuditionPlan, type AuditionTarget } from "./plan.ts";
 import type { ScreenLink } from "./screen-link.ts";
@@ -19,9 +20,19 @@ export interface PlayerSnapshot {
   readonly waiting: boolean;
   /** Code did not make the sound. */
   readonly failed: boolean;
+  /** The scene does not run, or not any more, and nothing moves: how it is doing. */
+  readonly stopped?: SceneStatus | undefined;
 }
 
 const STILL: PlayerSnapshot = { playing: false, waiting: false, failed: false };
+
+/** How a scene is that has no picture and is not going to get one by itself. */
+const NOT_RUNNING: ReadonlySet<SceneStatus["state"]> = new Set([
+  "stopped",
+  "off",
+  "too-new",
+  "unsupported",
+]);
 
 /** What plays something on its own. Where it is in it has listeners of its own: it moves a lot. */
 export interface AuditionPlayer {
@@ -41,6 +52,8 @@ export interface AuditionPlayer {
   seek(seconds: number): void;
   /** Gives it a picture to show it on. Resolves to taking it away again. */
   attach(link: ScreenLink): () => void;
+  /** How the scene is doing that it shows, as its picture says. */
+  noteScene(status: SceneStatus): void;
   dispose(): void;
 }
 
@@ -73,6 +86,8 @@ class Player implements AuditionPlayer {
   #since: { readonly seconds: number; readonly at: number } | undefined;
   #frame: number | undefined;
   #starting: AbortController | undefined;
+  /** People play it, and what shows it is only about to come, as on a card. */
+  #isAsked = false;
 
   constructor(options: PlayerOptions) {
     this.#options = options;
@@ -95,12 +110,26 @@ class Player implements AuditionPlayer {
 
   attach(link: ScreenLink): () => void {
     this.#links.add(link);
+    if (this.#isAsked) link.retry();
+    this.#isAsked = false;
     link.show(this.#shown, this.#snapshot.playing, true);
     return () => this.#links.delete(link);
   }
 
+  noteScene(status: SceneStatus): void {
+    if (NOT_RUNNING.has(status.state)) {
+      this.pause();
+      this.#set({ ...STILL, stopped: status });
+    } else if (this.#snapshot.stopped) this.#set({ ...this.#snapshot, stopped: undefined });
+  }
+
   play(aside = false): void {
     if (this.#snapshot.playing || this.#starting) return;
+    if (!aside) {
+      this.#isAsked = this.#links.size === 0;
+      // Where that is no use, it goes on saying why.
+      if ([...this.#links].map((link) => link.retry()).includes(false)) return;
+    }
     if (!aside || this.plan.hasSound) this.#options.starting(this);
     if (this.#seconds >= this.plan.seconds - AT_THE_END) this.#seconds = 0;
     const starting = new AbortController();
@@ -159,6 +188,7 @@ class Player implements AuditionPlayer {
     this.#starting = undefined;
     const was = this.#snapshot;
     if (!was.playing && !was.waiting) return;
+    this.#isAsked = false;
     if (this.#frame !== undefined)
       (this.#options.frames ?? globalThis).cancelAnimationFrame(this.#frame);
     this.#frame = undefined;

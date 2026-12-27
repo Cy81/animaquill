@@ -7,7 +7,6 @@ import {
   type ProjectProblem,
   withId,
   sceneSourceOf,
-  type SceneSource,
 } from "@animaquill/core";
 import type { ChatImageStore } from "@animaquill/host";
 import {
@@ -18,6 +17,7 @@ import {
   type StillFailure,
   type LookedCell,
   type SceneStatus,
+  type SceneVersion,
 } from "@animaquill/render";
 import {
   LOOK_SIDES,
@@ -76,10 +76,7 @@ export interface FrameLooksOptions {
   /** The code of a scene ran here, at a revision, and what it did wrong. */
   readonly heard?: (scene: string, revision: string, problem?: ProjectProblem) => void;
   /** A scene stopped with nothing next to it, so because of its own code, see `isHung`. */
-  readonly stopped?: (
-    scene: Pick<SceneSource, "scene" | "revision" | "params">,
-    status: SceneStatus,
-  ) => void;
+  readonly stopped?: (scene: SceneVersion, status: SceneStatus) => void;
   /** A scene ran by itself from its first frame to its last, see `run`. */
   readonly checked?: (scene: string, revision: string) => void;
   /** Makes a sound of the project, for `run`: resolves to why it could not be made. */
@@ -225,7 +222,7 @@ class Heard implements SceneEars {
     this.#tell?.(source.scene, revision, said);
   };
 
-  status: SceneEars["status"] = (id, status) => {
+  status: SceneEars["status"] = (id, status, ran) => {
     const shown = this.sceneOf(id);
     if (!shown || (status.state !== "ready" && status.state !== "stopped")) return;
     const { source } = shown;
@@ -236,7 +233,7 @@ class Heard implements SceneEars {
     }
     const { problem, seconds } = this.#stopped(shown, status);
     this.#add(problem, seconds);
-    this.#stoppedItself?.(source, status);
+    if (ran) this.#stoppedItself?.(ran, status);
     // One that hangs takes those next to it along, and they are not to blame for good.
     if (this.#isAlone) this.#tell?.(source.scene, source.revision, problem);
   };

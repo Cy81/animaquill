@@ -8,6 +8,7 @@ import {
   type ProjectStore,
   type RenderLayer,
   type RenderPlan,
+  type SceneSource,
   type TrackState,
 } from "@animaquill/core";
 import type { MediaStore } from "@animaquill/host";
@@ -111,10 +112,18 @@ export interface ClipPicturesOptions {
   ) => ScenePictures | undefined;
   /** People need the computer, or scenes may not run or draw now: nothing is rendered meanwhile. */
   readonly isBusy: () => boolean;
+  /**
+   * The preview gets to its first picture, see `PreviewStatus.isComingUp`. Scenes wait for that,
+   * and what this browser kept of them shows meanwhile.
+   */
+  readonly isComingUp?: () => boolean;
   /** How the scenes in the preview are doing, by clip, but for those that are fine. */
   readonly scenes?: () => ReadonlyMap<string, Pick<SceneStatus, "state">>;
-  /** Scenes that must not run, by `sceneKey`: they took the page down before, see `OpeningRecord`. */
-  readonly skip?: () => readonly string[];
+  /**
+   * Whether a scene runs without anybody asking for it, see `PreviewStatus.runsByItself`. One that
+   * does not is left out until it does, and not one that failed.
+   */
+  readonly runsByItself?: (scene: SceneSource) => boolean;
   /** A scene is about to run, by `sceneKey`: should it take the page down, the next opening knows. */
   readonly starting?: (scene: string) => void;
   /** A small picture of an image file, or undefined when it cannot be read. */
@@ -304,7 +313,7 @@ export class ClipPictures {
   /** Clips came into view since the last picture: what is running stops after what it has. */
   #moving = false;
   #running: Running | undefined;
-  /** Clips left out for now because of how their scene does in the preview. */
+  /** Clips left out for now, because of how the preview does or their scene in it. */
   readonly #leftOut = new Set<string>();
   /** What the preview said last, and the scenes in it that are not running, by `sceneKey`. */
   #scenes: ReturnType<NonNullable<ClipPicturesOptions["scenes"]>> | undefined;
@@ -354,7 +363,8 @@ export class ClipPictures {
       running.stopped = true;
       running.compositor.dispose();
     }
-    for (const id of this.#leftOut) {
+    // The last in the row comes first when they are rendered, so this goes backwards to keep it.
+    for (const id of [...this.#leftOut].toReversed()) {
       const layer = this.#layers.get(id) ?? this.#cards.get(id)?.layer;
       if (layer && this.#isLeftOut(layer)) continue;
       this.#leftOut.delete(id);
@@ -371,15 +381,18 @@ export class ClipPictures {
   }
 
   /**
-   * The preview found out that a scene hangs, or is about to, or the scene waits for people because
-   * it took the page down before: that does not have to happen twice.
+   * The preview is not there yet, or it found out that a scene hangs, or is about to, or the scene
+   * waits for people because it hung or took the page down before: that does not have to happen
+   * twice.
    */
   #isLeftOut(layer: RenderLayer): boolean {
+    const { isComingUp, runsByItself } = this.#options;
     const scene = sceneOf(layer);
     return (
+      isComingUp?.() === true ||
       this.#stopped.has(scene) ||
       this.#notRunning.has(scene) ||
-      this.#options.skip?.().includes(scene) === true
+      (layer.source.kind === "scene" && runsByItself?.(layer.source) === false)
     );
   }
 

@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
+import { describeNotRunning } from "../preview/problems.ts";
 import type { AuditionPlayer } from "./player.ts";
 import styles from "./AuditionControls.module.css";
 
@@ -71,9 +72,11 @@ const STEP = 1 / 30;
  */
 export function AuditionBar({
   player,
+  name,
   asset,
 }: {
   readonly player: AuditionPlayer;
+  readonly name: string;
   readonly asset?: string | undefined;
 }) {
   const { t } = useTranslation();
@@ -208,9 +211,9 @@ export function AuditionBar({
           )}
         </span>
       )}
-      {snapshot.failed && (
+      {(snapshot.failed || snapshot.stopped) && (
         <span className={styles.failed} role="status">
-          {t("audition.failed")}
+          {snapshot.stopped ? describeNotRunning(t, name, snapshot.stopped) : t("audition.failed")}
         </span>
       )}
     </div>

@@ -22,6 +22,7 @@ import {
   goTo,
   importFolder,
   openAnyway,
+  previewButton,
   projectFolder,
   sceneFrames,
   tab,
@@ -501,6 +502,48 @@ test.describe("saving a scene", () => {
     await expect(listed).toBeHidden();
     await expect(content(page, "preview").getByText(/SyntaxError/)).toBeHidden();
     // The error of the scene is its own, and it gets logged as such.
+    logged.splice(0);
+  });
+
+  test("goes on saying that code does not parse while the one before plays, until it is taken back", async ({
+    page,
+    problems: logged,
+  }) => {
+    const moving = `<!doctype html><style>
+      body { background: #f00 }
+      div { width: 100px; height: 100px; background: #fff; animation: slide 10s linear both }
+      @keyframes slide { to { transform: translateX(900px) } }
+    </style><div></div><script src="main.js"></script>`;
+    await openWith(page, { "index.html": moving, "main.js": "const fine = 1;\n" });
+    await expect.poll(() => isColor(page, RED)).toBe(true);
+    await page.keyboard.press("Alt+Shift+3");
+    await openFile(page, "main.js");
+    await replaceAll(page, "const = 1;\n");
+    await save(page);
+    const preview = content(page, "preview");
+    await expect(preview.getByText(/SyntaxError/)).toBeVisible();
+
+    await previewButton(page, "播放").click();
+    // Each frame that comes now is of the code before.
+    const seen = await preview.evaluate(async (panel) => {
+      const until = performance.now() + 2000;
+      const frames = { with: 0, without: 0 };
+      while (performance.now() < until) {
+        await new Promise((next) => requestAnimationFrame(next));
+        frames[panel.textContent.includes("SyntaxError") ? "with" : "without"] += 1;
+      }
+      return frames;
+    });
+    await previewButton(page, "暂停").click();
+    test.info().annotations.push({ type: "seen", description: JSON.stringify(seen) });
+    expect(seen.with).toBeGreaterThan(2);
+    expect(seen.without).toBe(0);
+    await page.waitForTimeout(300);
+    await expect(preview.getByText(/SyntaxError/)).toBeVisible();
+
+    // Nothing moves now, so no other picture comes.
+    await page.getByRole("button", { name: "撤销", exact: true }).click();
+    await expect(preview.getByText(/SyntaxError/)).toBeHidden();
     logged.splice(0);
   });
 

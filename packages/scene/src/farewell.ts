@@ -1,6 +1,7 @@
 import { childFrameOf, FOREIGN_MESSAGE_RULES, MessageBudget } from "./budget.ts";
 import { cardCaughtUp } from "./card.ts";
 import { randomNonce } from "./nonce.ts";
+import { listenToPage } from "./page-messages.ts";
 import { isRegistration } from "./protocol.ts";
 import { WATCHDOG_RULES } from "./watchdog.ts";
 
@@ -48,7 +49,7 @@ export interface LeavingPage {
 interface Waiting {
   readonly page: LeavingPage;
   readonly view: Window | null;
-  readonly onMessage: (event: MessageEvent) => void;
+  readonly stopListening: (() => void) | undefined;
   readonly nonce: number;
   /** For its own messages, and for those of what is in it. */
   readonly own: MessageBudget;
@@ -105,18 +106,16 @@ export class Farewell {
     element.style.pointerEvents = "none";
     element.style.visibility = "hidden";
     const view = element.ownerDocument.defaultView;
-    const onMessage = (event: MessageEvent) => this.#heard(waiting, event);
     const waiting: Waiting = {
       page,
       view,
-      onMessage,
+      stopListening: view ? listenToPage(view, (event) => this.#heard(waiting, event)) : undefined,
       nonce,
       own: budget ?? new MessageBudget(now),
       inner: budget ?? new MessageBudget(now, FOREIGN_MESSAGE_RULES),
       timer: setTimeout(() => this.drop(element), patienceMs),
     };
     this.#waiting.set(element, waiting);
-    view?.addEventListener("message", onMessage);
     this.#makeRoom();
   }
 
@@ -126,7 +125,7 @@ export class Farewell {
     if (!waiting) return;
     this.#waiting.delete(element);
     clearTimeout(waiting.timer);
-    waiting.view?.removeEventListener("message", waiting.onMessage);
+    waiting.stopListening?.();
     element.remove();
     waiting.page.gone();
     if (this.#waiting.size > 0) return;
@@ -148,11 +147,17 @@ export class Farewell {
     }
   }
 
-  /** Somebody else found out that what sends this has to go: a scene can write to any page. */
-  evict(source: MessageEventSource | null): void {
+  /**
+   * Somebody else found out that what sends this has to go: a scene can write to any page. Says
+   * whether it was one of those here.
+   */
+  evict(source: MessageEventSource | null): boolean {
     for (const [element, { view }] of this.#waiting) {
-      if (view && isIn(element, view, source)) this.drop(element);
+      if (!view || !isIn(element, view, source)) continue;
+      this.drop(element);
+      return true;
     }
+    return false;
   }
 
   /** The one that waits longest is the most likely to hang. */

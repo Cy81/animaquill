@@ -444,7 +444,8 @@ describe("running code for a check", () => {
           if (!isCrowded) alone.push(id);
           if (isCrowded || id === "clip_b") {
             const status = { state: "stopped", reason: "silent", target: 45 } as const;
-            ears?.status(id, status);
+            const { source } = plan.layers[0] ?? {};
+            ears?.status(id, status, source?.kind === "scene" ? source : undefined);
             throw new StillFailed({ reason: "scene", layer: id, status } as never);
           }
           return {
@@ -484,5 +485,30 @@ describe("running code for a check", () => {
     // The list of problems hears of the one that is to blame, and only that.
     expect(heard.mock.calls.map(([scene]) => scene)).toEqual(["b"]);
     expect(stopped.mock.calls.map(([source]) => source.scene)).toEqual(["b"]);
+  });
+
+  it("says of a scene that stopped before in this page how it did, and that it did is no news", async () => {
+    const stopped = vi.fn();
+    const status = { state: "stopped", reason: "flood" } as const;
+    const { looks } = setUp({
+      stopped,
+      compositor: (_, plan, _full, ears) => ({
+        look: async () => {
+          const id = plan.layers[0]?.id as string;
+          ears?.status(id, status);
+          throw new StillFailed({ reason: "scene", layer: id, status } as never);
+        },
+        dispose: () => {},
+      }),
+    });
+    const [a] = await looks.run({
+      state: withScenes(),
+      scenes: [run("a", 0)],
+      sounds: [],
+      within: 5,
+      check: {},
+    });
+    expect(a?.problems).toMatchObject([{ problem: { params: { reason: "flood" } } }]);
+    expect(stopped).not.toHaveBeenCalled();
   });
 });

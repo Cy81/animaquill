@@ -8,6 +8,7 @@ import {
 import { farewell } from "./farewell.ts";
 import { randomNonce } from "./nonce.ts";
 import { OriginPool } from "./origins.ts";
+import { listenToPage } from "./page-messages.ts";
 import { PictureSizes } from "./picture-sizes.ts";
 import { SCENE_PAGE_PATH, SCENE_SANDBOX } from "./policy.ts";
 import {
@@ -222,6 +223,7 @@ export class SceneHost {
   #replayWaiting: Frame | undefined;
   #opened: PromiseWithResolvers<void> | undefined;
   #watching: ReturnType<typeof setInterval> | undefined;
+  #stopListening: (() => void) | undefined;
 
   constructor(options: SceneHostOptions) {
     this.#options = options;
@@ -269,7 +271,7 @@ export class SceneHost {
     this.#replays = this.#replayBucket();
     this.#problems.clear();
     this.#opened = Promise.withResolvers<void>();
-    addEventListener("message", this.#onMessage);
+    this.#stopListening = listenToPage(globalThis, this.#onMessage);
     this.#watching = setInterval(this.#watch, WATCH_EVERY_MS);
     this.#setState("opening");
     this.#current = this.#start();
@@ -284,7 +286,7 @@ export class SceneHost {
 
   /** Whatever is going on, it is over. */
   #end(): void {
-    removeEventListener("message", this.#onMessage);
+    this.#stopListening?.();
     clearInterval(this.#watching);
     this.#remove(this.#current);
     this.#remove(this.#next);
@@ -441,10 +443,14 @@ export class SceneHost {
     return this.#senderOf(source) !== undefined;
   }
 
-  /** Somebody else found out that this scene has to go: a scene can write to any page. */
-  evict(source: MessageEventSource | null, reason: "flood"): void {
+  /**
+   * Somebody else found out that this scene has to go: a scene can write to any page. Says whether
+   * that was one of this.
+   */
+  evict(source: MessageEventSource | null, reason: "flood"): boolean {
     const frame = this.#senderOf(source);
     if (frame) this.#fail(frame, reason);
+    return frame !== undefined;
   }
 
   #setState(state: SceneHostState): void {
@@ -557,6 +563,11 @@ export class SceneHost {
     }
     // A scene can write to this page from a frame of its own, which counts, and means nothing.
     if (event.source !== frame.element.contentWindow) return;
+    // Nothing the protocol has is beyond this page, and how large it was there is no telling.
+    if (event.type === "messageerror") {
+      this.#fail(frame, "oversized");
+      return;
+    }
     const data: unknown = event.data;
     const picture = readPicture(data);
     if (picture === "malformed") {

@@ -1,19 +1,30 @@
-import { GLIMPSE_SIZE, type ProjectState, type RenderPlan } from "@animaquill/core";
 import {
+  GLIMPSE_SIZE,
+  type ProjectState,
+  type RenderPlan,
+  type SceneSource,
+} from "@animaquill/core";
+import {
+  hungKey,
   SCENE_CORNER,
   StillFailed,
   type EncodedChunk,
+  type SceneStatus,
   type ToCompositor,
 } from "@animaquill/render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COMPOSITOR_PATIENCE_MS } from "../preview/send-away.ts";
 import { CompositorProcess, REST_AFTER_HANG_MS } from "../preview/process.ts";
+import { PreviewStatus } from "../preview/status.ts";
 import {
   ExportCompositor,
+  exportCompositorOptions,
   MAX_DESCRIPTION_BYTES,
   ownChunk,
   ownGlimpse,
+  withoutHung,
   WindowClosed,
+  type ExportSite,
 } from "./compositor.ts";
 import { freshPageGraphics } from "../graphics/page-graphics-support.ts";
 import { pageGraphics } from "../graphics/page-graphics.ts";
@@ -42,6 +53,17 @@ const clip = (file: string): RenderPlan["layers"][number] => ({
   fit: "contain",
   channels: {},
 });
+
+const sceneSource = {
+  kind: "scene",
+  scene: "s",
+  revision: "r",
+  params: [],
+} as unknown as SceneSource;
+
+/** A clip of a scene, and one of an image. */
+const withScene = (): RenderPlan =>
+  plan([{ ...clip("a"), id: "scene", source: sceneSource }, clip("a")]);
 
 const noScene: ProjectState = { files: {}, scenes: {} } as unknown as ProjectState;
 
@@ -207,6 +229,115 @@ describe("an export compositor", () => {
     expect(sent()).toEqual([]);
     compositor.dispose();
     expect(port.close).toHaveBeenCalled();
+  });
+
+  it("is left by the port as well, which closes only after it was told to", () => {
+    vi.useFakeTimers();
+    try {
+      const compositor = open();
+      const port = { postMessage: vi.fn(), close: vi.fn() };
+      for (const listener of listeners) {
+        listener({ source: frame.contentWindow, data: { type: "ready" }, ports: [port] });
+      }
+      compositor.dispose();
+      const leave = port.postMessage.mock.calls.findIndex(([message]) => message.type === "leave");
+      expect(leave).toBeGreaterThanOrEqual(0);
+      expect(port.postMessage.mock.invocationCallOrder[leave]).toBeLessThan(
+        port.close.mock.invocationCallOrder[0] as number,
+      );
+      expect(sent()).toEqual([]);
+      vi.advanceTimersByTime(COMPOSITOR_PATIENCE_MS);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("has a scene that writes to this page on and on taken away, told by the port", () => {
+    const compositor = open();
+    const port = { postMessage: vi.fn(), close: vi.fn() };
+    for (const listener of listeners) {
+      listener({ source: frame.contentWindow, data: { type: "ready" }, ports: [port] });
+    }
+    // The only frame in the compositor, which is where the scene is.
+    const scene = { parent: frame.contentWindow };
+    Object.assign(frame.contentWindow, { length: 1, 0: scene });
+    for (let count = 0; count < 20; count += 1) say("noise", scene);
+    const evicts = port.postMessage.mock.calls
+      .map(([message]) => message as ToCompositor)
+      .filter(({ type }) => type === "evict");
+    expect(evicts).toEqual([{ type: "evict", index: 0, frames: 1, sender: 1 }]);
+    expect(sent()).toEqual([]);
+    compositor.dispose();
+  });
+
+  it.each(["flood", "focus", "oversized", "replay"] as const)(
+    "tells which scene of the plan was taken away for %s",
+    (reason) => {
+      const onHarm = vi.fn();
+      const status = vi.fn();
+      const compositor = open({
+        plan: withScene(),
+        onHarm,
+        heard: { problem: () => {}, status },
+      });
+      say({ type: "ready" });
+      const stopped: SceneStatus = { state: "stopped", reason, phase: "running" };
+      say({ type: "scene-status", layer: "scene", status: stopped, ran: sceneSource });
+      expect(onHarm.mock.calls).toEqual([[sceneSource, stopped]]);
+      expect(status).toHaveBeenCalledWith("scene", stopped, sceneSource);
+      compositor.dispose();
+    },
+  );
+
+  it("tells nothing of harm for a scene that failed or went silent, or that did not run now", () => {
+    const onHarm = vi.fn();
+    const status = vi.fn();
+    const compositor = open({ plan: withScene(), onHarm, heard: { problem: () => {}, status } });
+    say({ type: "ready" });
+    const tell = (state: SceneStatus) =>
+      say({ type: "scene-status", layer: "scene", status: state, ran: sceneSource });
+    tell({ state: "stopped", reason: "failed", phase: "running" });
+    tell({ state: "stopped", reason: "silent", phase: "running" });
+    tell({ state: "ready" });
+    // The page knew that before this was there, see `withoutHung`.
+    const flood = { state: "stopped", reason: "flood", phase: "running" } as const;
+    say({ type: "scene-status", layer: "scene", status: flood });
+    expect(onHarm).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledTimes(4);
+    compositor.dispose();
+  });
+
+  it("has the preview remember a scene that did harm, which nothing unasked runs again", () => {
+    vi.stubGlobal("document", {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      baseURI: "https://box.example/",
+    });
+    const preview = new PreviewStatus({
+      problem: () => {},
+      stopped: () => {},
+      revisions: () => {},
+      restarted: () => {},
+    });
+    const site: ExportSite = {
+      projects: {
+        media: () => ({ get: async () => undefined }),
+      } as unknown as ExportSite["projects"],
+      preview,
+      compositorUrl: "/compositor.html",
+      sceneOrigins: ["https://scene.example"],
+      sceneStage: undefined,
+    };
+    const options = () => exportCompositorOptions(site, noScene, "project", withScene());
+    const compositor = open({ ...options(), document: mount });
+    say({ type: "ready" });
+    const stopped: SceneStatus = { state: "stopped", reason: "flood", phase: "running" };
+    say({ type: "scene-status", layer: "scene", status: stopped, ran: sceneSource });
+    expect([...preview.hungScenes]).toEqual([[hungKey(sceneSource), stopped]]);
+    expect([...(withoutHung(preview, options()).setup.hung ?? [])]).toEqual([
+      [hungKey(sceneSource), stopped],
+    ]);
+    compositor.dispose();
   });
 
   it("gets nothing that is only being tried: there is one plan, and no way to add to it", () => {

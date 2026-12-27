@@ -17,9 +17,9 @@ function pages() {
 
 const limit = FOREIGN_MESSAGE_RULES.burstMessages;
 
-function flood(foreign: ForeignMessages, source: Window, count: number) {
+function flood(foreign: ForeignMessages, source: Window, count: number, now = 0) {
   for (let message = 0; message < count; message += 1) {
-    foreign.note(source as unknown as MessageEventSource, 0);
+    foreign.note(source as unknown as MessageEventSource, now);
   }
 }
 
@@ -35,7 +35,7 @@ describe("messages from anybody but the compositor", () => {
     const { compositor, second } = pages();
     const evict = vi.fn();
     flood(new ForeignMessages(() => compositor, evict), second, limit + 1);
-    expect(evict).toHaveBeenCalledWith(1, 2);
+    expect(evict).toHaveBeenCalledWith({ index: 1, frames: 2, sender: 1 });
   });
 
   it("get a frame reported once, or the next one at that index would go too", () => {
@@ -45,15 +45,75 @@ describe("messages from anybody but the compositor", () => {
     expect(evict).toHaveBeenCalledTimes(1);
   });
 
-  it("get it reported again if that came to nothing", () => {
+  it("get it reported again if that came to nothing, but not before a second", () => {
     const { compositor, second } = pages();
     const evict = vi.fn();
     const foreign = new ForeignMessages(() => compositor, evict);
     flood(foreign, second, limit * 3);
-    for (let message = 0; message < 3; message += 1) {
-      foreign.note(second as unknown as MessageEventSource, 1100);
-    }
-    expect(evict).toHaveBeenCalledTimes(2);
+    flood(foreign, second, limit * 3, 999);
+    expect(evict).toHaveBeenCalledTimes(1);
+    flood(foreign, second, 2, 1000);
+    expect(evict.mock.calls).toEqual([
+      [{ index: 1, frames: 2, sender: 1 }],
+      [{ index: 1, frames: 2, sender: 1 }],
+    ]);
+  });
+
+  it("get it reported again at once when the number of frames changed", () => {
+    const { compositor, second } = pages();
+    const evict = vi.fn();
+    const foreign = new ForeignMessages(() => compositor, evict);
+    flood(foreign, second, limit + 1);
+    (compositor as { length: number }).length = 3;
+    flood(foreign, second, 2);
+    expect(evict.mock.calls).toEqual([
+      [{ index: 1, frames: 2, sender: 1 }],
+      [{ index: 1, frames: 3, sender: 1 }],
+    ]);
+  });
+
+  it("get it reported again at once when its index changed", () => {
+    const { compositor, first, second } = pages();
+    const evict = vi.fn();
+    const foreign = new ForeignMessages(() => compositor, evict);
+    flood(foreign, second, limit + 1);
+    compositor[0] = second;
+    compositor[1] = first;
+    flood(foreign, second, 2);
+    expect(evict.mock.calls).toEqual([
+      [{ index: 1, frames: 2, sender: 1 }],
+      [{ index: 0, frames: 2, sender: 1 }],
+    ]);
+  });
+
+  it("say which sender it is, so that it can be told from one that takes its place", () => {
+    const { compositor, first, second } = pages();
+    const evict = vi.fn();
+    const foreign = new ForeignMessages(() => compositor, evict);
+    flood(foreign, second, limit + 1);
+    flood(foreign, first, limit + 1);
+    // What it goes on writing arrives while its frame seems to be there still.
+    flood(foreign, second, 2, 1000);
+    expect(evict.mock.calls).toEqual([
+      [{ index: 1, frames: 2, sender: 1 }],
+      [{ index: 0, frames: 2, sender: 2 }],
+      [{ index: 1, frames: 2, sender: 1 }],
+    ]);
+  });
+
+  it("that are still on their way from a frame that is gone take nothing else away", () => {
+    const { compositor, first, second } = pages();
+    const evict = vi.fn();
+    const foreign = new ForeignMessages(() => compositor, evict);
+    flood(foreign, first, limit + 1);
+    // Taken away: the one next to it has its index now, and nothing is around it any more.
+    compositor[0] = second;
+    delete compositor[1];
+    (compositor as { length: number }).length = 1;
+    (first as { parent: Window | null }).parent = null;
+    flood(foreign, first, limit * 3);
+    flood(foreign, first, limit * 3, 60_000);
+    expect(evict.mock.calls).toEqual([[{ index: 0, frames: 2, sender: 1 }]]);
   });
 
   it("count for the frame of the scene, however deep inside of it they come from", () => {
@@ -62,7 +122,7 @@ describe("messages from anybody but the compositor", () => {
     for (let depth = 0; depth < 40; depth += 1) deepest = { parent: deepest } as unknown as Window;
     const evict = vi.fn();
     flood(new ForeignMessages(() => compositor, evict), deepest, limit + 1);
-    expect(evict).toHaveBeenCalledWith(1, 2);
+    expect(evict).toHaveBeenCalledWith({ index: 1, frames: 2, sender: 1 });
   });
 
   it("get no new allowance from a new frame inside the same scene", () => {
@@ -73,7 +133,7 @@ describe("messages from anybody but the compositor", () => {
       const fresh = { parent: second } as unknown as Window;
       foreign.note(fresh as unknown as MessageEventSource, 0);
     }
-    expect(evict).toHaveBeenCalledWith(1, 2);
+    expect(evict).toHaveBeenCalledWith({ index: 1, frames: 2, sender: 1 });
   });
 
   it("from nowhere in particular share one allowance, and take nothing away", () => {
@@ -89,7 +149,7 @@ describe("messages from anybody but the compositor", () => {
     const { compositor, inner } = pages();
     const evict = vi.fn();
     flood(new ForeignMessages(() => compositor, evict), inner, limit + 1);
-    expect(evict).toHaveBeenCalledWith(1, 2);
+    expect(evict).toHaveBeenCalledWith({ index: 1, frames: 2, sender: 1 });
   });
 
   it("are counted per sender, so that nobody uses up what a neighbour has", () => {

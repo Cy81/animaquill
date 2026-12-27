@@ -25,7 +25,8 @@ export interface AuditionPlan {
   readonly hasSound: boolean;
 }
 
-export const AUDITION_TIMELINE = "audition";
+/** Nothing that a timeline of a project can be called. */
+export const AUDITION_TIMELINE = "_audition";
 /** How long what has no length of its own plays, such as a scene: what a new clip of it takes. */
 export const AUDITION_SECONDS = 5;
 
@@ -104,7 +105,10 @@ export function auditionPlan(
         timelines: [AUDITION_TIMELINE],
         ...(picture && format && { formats: [{ ...format, ...picture }] }),
       },
-      timelines: { [AUDITION_TIMELINE]: timeline },
+      // Those of the project play no part. But what their clips say to a scene, such as which font,
+      // goes into its revision, and it has to be the same scene here: one that hung in the preview,
+      // or took the page down, is known by that.
+      timelines: { ...project.timelines, [AUDITION_TIMELINE]: timeline },
     },
     timeline: AUDITION_TIMELINE,
     seconds,

@@ -11,6 +11,7 @@ import {
   useContext,
 } from "react";
 import { useTranslation } from "react-i18next";
+import type { SceneStatus } from "@animaquill/render";
 import { PopupMenu, type MenuItem } from "../parts/Menu.tsx";
 import { useWorkbench } from "../app/context.ts";
 import { NO_PROGRESS } from "../folder/assets.ts";
@@ -36,6 +37,7 @@ import type { LibrarySide } from "../resources/library-state.ts";
 import { placeable, usePlacing } from "../resources/placing.ts";
 import { useResourceActions } from "../resources/resource-actions.ts";
 import { useStable } from "../resources/stable.ts";
+import { describeNotRunning } from "../preview/problems.ts";
 import { FADE_TYPES, TRANSITION_TYPES } from "../resources/transitions.ts";
 import type { MediaPick } from "../timeline/editor.ts";
 import { BuiltInLibrary } from "./BuiltInLibrary.tsx";
@@ -163,7 +165,14 @@ function ProjectLibraryView() {
   const [notice, say] = useNotice();
   const actions = useResourceActions();
   const { picks, place } = usePlacing();
-  const [card] = useState(() => new CardAuditions(projectCards(workbench.audition)));
+  const cardSays = useStable({
+    stopped: (resource: Resource<ResourceItem>, status: SceneStatus) =>
+      say(resource.id, describeNotRunning(t, resource.name, status), true),
+  });
+  const [card] = useState(() => {
+    const cards = projectCards(workbench.audition, (scene) => workbench.runsByItself(scene));
+    return new CardAuditions(cards, cardSays.stopped);
+  });
   useEffect(() => () => card.stop(), [card]);
   // What `,` and `.` put on the timeline goes with the tab: closed, it is no longer chosen, unless
   // its details still show in the properties.

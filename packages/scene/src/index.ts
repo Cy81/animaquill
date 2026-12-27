@@ -13,6 +13,8 @@ export type { LeavingPage } from "./farewell.ts";
 export { SceneHost } from "./host.ts";
 export type { SceneFailure, SceneFailureReason, SceneHostOptions, SceneHostState } from "./host.ts";
 export { OriginPool } from "./origins.ts";
+export { guardPage, listenToPage } from "./page-messages.ts";
+export type { PageAround } from "./page-messages.ts";
 export {
   compositorFrameSource,
   SCENE_PAGE_PATH,

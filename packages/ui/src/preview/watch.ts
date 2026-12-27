@@ -15,7 +15,7 @@ export const COMPOSITOR_RULES: WatchdogRules = {
 };
 
 /** A number that only something that read the message can know. */
-const randomNonce = () => crypto.getRandomValues(new Uint32Array(1))[0] as number;
+export const randomNonce = (): number => crypto.getRandomValues(new Uint32Array(1))[0] as number;
 
 /**
  * Keeps an eye on the compositor. Scenes run below it, and in a browser that does not keep them

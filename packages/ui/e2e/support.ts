@@ -279,6 +279,15 @@ async function watchOutside(
 }
 
 /**
+ * What a test sets on the window of the editor to hear each message to it before the editor does.
+ * Whoever starts to listen later hears nothing of strangers, and of a compositor that says it left
+ * only when it is out of the page: see `guardPage` in the scene package.
+ */
+export interface HearsFirst {
+  hears?: ((event: MessageEvent) => void) | undefined;
+}
+
+/**
  * Opens the editor for every test, with a project unless the test says otherwise, and fails the
  * test when anything was logged as an error.
  */
@@ -370,6 +379,8 @@ export const test = base.extend<{
         document.addEventListener("securitypolicyviolation", (event) => {
           console.error(`CSP violation: ${event.violatedDirective} ${event.blockedURI}`);
         });
+        if (window !== window.top) return;
+        addEventListener("message", (event) => (window as HearsFirst).hears?.(event), true);
       });
       if (!folders) {
         await page.addInitScript(() => {

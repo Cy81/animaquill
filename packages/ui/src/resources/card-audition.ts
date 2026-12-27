@@ -1,3 +1,4 @@
+import type { SceneStatus } from "@animaquill/render";
 import type { Audition, AuditionPlayer } from "../audition/player.ts";
 import { Emitter } from "../workbench/emitter.ts";
 import type { ResourceItem } from "./catalog.ts";
@@ -34,27 +35,43 @@ export interface CardsThatPlay<T> {
   rests(resource: Resource<T>): "aside" | "heard" | undefined;
 }
 
-/** What is in the project: a scene moves under the pointer, and the rest plays when people say so. */
-export const projectCards = (audition: Pick<Audition, "open">): CardsThatPlay<ResourceItem> => ({
+/**
+ * What is in the project: a scene moves under the pointer, and the rest plays when people say so, as
+ * a scene does that does not run by itself, see `PreviewStatus.runsByItself`.
+ */
+export const projectCards = (
+  audition: Pick<Audition, "open">,
+  runsByItself: (scene: string) => boolean,
+): CardsThatPlay<ResourceItem> => ({
   plays,
   open: ({ data }, aside) => {
     if (data.kind !== "project") return undefined;
     const { kind, id } = data.item;
     return audition.open({ kind, id }, { loop: aside });
   },
-  rests: ({ data }) =>
-    data.kind === "project" && data.item.kind === "scene" && !reducedMotion() ? "aside" : undefined,
+  rests: ({ data }) => {
+    if (data.kind !== "project" || data.item.kind !== "scene" || reducedMotion()) return undefined;
+    return runsByItself(data.item.id) ? "aside" : undefined;
+  },
 });
 
 /** Playing one card of the panel at a time, until the pointer or the keyboard goes elsewhere. */
 export class CardAuditions<T = ResourceItem> {
   readonly #cards: CardsThatPlay<T>;
+  readonly #stopped: ((resource: Resource<T>, status: SceneStatus) => void) | undefined;
   readonly #emitter = new Emitter();
   #playing: Playing | undefined;
+  /** People said so, and it did not start by itself. */
+  #isAsked = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(cards: CardsThatPlay<T>) {
+  /** `stopped` hears why a scene that people play does not run, or not any more. */
+  constructor(
+    cards: CardsThatPlay<T>,
+    stopped?: (resource: Resource<T>, status: SceneStatus) => void,
+  ) {
     this.#cards = cards;
+    this.#stopped = stopped;
   }
 
   subscribe = this.#emitter.subscribe;
@@ -69,8 +86,10 @@ export class CardAuditions<T = ResourceItem> {
     if (!this.#cards.plays(resource)) return;
     const player = this.playerOf(resource.id);
     if (!player) this.#start(resource, by, false);
-    else if (!player.getSnapshot().playing) player.play();
-    else if (by === "keys") this.stop();
+    else if (!player.getSnapshot().playing) {
+      this.#isAsked = true;
+      player.play();
+    } else if (by === "keys") this.stop();
     else player.pause();
   }
 
@@ -108,6 +127,15 @@ export class CardAuditions<T = ResourceItem> {
     const player = this.#cards.open(resource, aside);
     if (!player) return;
     this.#playing = { resource: resource.id, player, by };
+    this.#isAsked = !aside;
+    player.subscribe(() => {
+      const { stopped } = player.getSnapshot();
+      if (!stopped || this.#playing?.player !== player) return;
+      // Nothing moves any more, so the card gets its own picture back.
+      const isAsked = this.#isAsked;
+      this.stop();
+      if (isAsked) this.#stopped?.(resource, stopped);
+    });
     this.#emitter.emit();
     player.play(aside);
   }

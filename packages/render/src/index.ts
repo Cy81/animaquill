@@ -108,8 +108,8 @@ export interface SceneSetup {
    */
   readonly skip?: readonly string[];
   /**
-   * Scenes that hung in this page as they are now, by `hungKey`: they do not start again by
-   * themselves, and count as stopped the way they did.
+   * Scenes that hung in this page as they are now, or that had to be taken away for what they did,
+   * by `hungKey`: they do not start again by themselves, and count as stopped the way they did.
    */
   readonly hung?: ReadonlyMap<string, SceneStatus>;
   /**
@@ -139,17 +139,33 @@ export interface SceneSetup {
   readonly picturesInMemory?: boolean;
 }
 
-/** A scene as far as its code can tell, which hangs again if it did: with other code or parameters it may not. */
-export const hungKey = ({
-  scene,
-  revision,
-  params,
-}: Pick<SceneSource, "scene" | "revision" | "params">): string =>
+/** A scene as far as its code can tell. */
+export type SceneVersion = Pick<SceneSource, "scene" | "revision" | "params">;
+
+/**
+ * Tells versions of scenes apart. One that hung hangs again, or does the same harm again: with
+ * other code or parameters it may not.
+ */
+export const hungKey = ({ scene, revision, params }: SceneVersion): string =>
   JSON.stringify([scene, revision, params]);
 
-/** Whether a scene stopped because its code hung, which it would do again. */
-export const isHung = ({ state, reason, phase }: SceneStatus): boolean =>
-  state === "stopped" && (reason === "silent" || reason === "stuck") && phase !== "hello";
+/** What nothing but the code of a scene does, and nothing next to it can make it do. */
+const HARM: ReadonlySet<SceneStatus["reason"]> = new Set(["flood", "focus", "oversized", "replay"]);
+
+/** Whether a scene was taken away for what its code did to the page around. */
+export const isHarm = ({ state, reason }: SceneStatus): boolean =>
+  state === "stopped" && HARM.has(reason);
+
+/**
+ * Whether a scene stopped because its code hung, or did harm. It would do so again, and each time
+ * costs an origin, of which a page has few, see `OriginPool`: nothing that starts by itself runs it
+ * another time.
+ */
+export const isHung = (status: SceneStatus): boolean => {
+  const { state, reason, phase } = status;
+  const hangs = state === "stopped" && (reason === "silent" || reason === "stuck");
+  return isHarm(status) || (hangs && phase !== "hello");
+};
 
 /** How a scene is doing, for showing that to people. */
 export interface SceneStatus {
@@ -403,8 +419,16 @@ export type ToCompositor =
   | { readonly type: "sound-cancel"; readonly request: number }
   /** The samples of a sound have been read, so what made them can go. */
   | { readonly type: "sound-release"; readonly request: number }
-  /** The frame with this index, out of this many, keeps writing to the editor. */
-  | { readonly type: "evict"; readonly index: number; readonly frames: number }
+  /**
+   * The frame with this index, out of this many, keeps writing to the editor. `sender` is its number
+   * among those that did. The editor can go on saying this for a while after the frame is gone.
+   */
+  | {
+      readonly type: "evict";
+      readonly index: number;
+      readonly frames: number;
+      readonly sender: number;
+    }
   /** A frame in here took the keyboard. Only while it still has it can this page tell which one. */
   | { readonly type: "focus-taken"; readonly request: number }
   /** Whether this page is still there. */
@@ -462,7 +486,17 @@ export type FromCompositor =
   | { readonly type: "stand-in-failed"; readonly id: string; readonly serial: number }
   /** It needs this scene, in this state. */
   | { readonly type: "needs-scene"; readonly scene: string; readonly revision: string }
-  | { readonly type: "scene-status"; readonly layer: string; readonly status: SceneStatus }
+  /**
+   * `ran` is what is `ready` or `stopped`, if anything ran for it here. The clip can have other code
+   * or parameters by now, and this says nothing of those. One that stopped without it did not run:
+   * it is known to have hung or done harm before, see `SceneSetup.hung`, or there is no way to.
+   */
+  | {
+      readonly type: "scene-status";
+      readonly layer: string;
+      readonly status: SceneStatus;
+      readonly ran?: SceneVersion;
+    }
   /** With the state of the scene it came from: a newer one may have nothing wrong with it. */
   | {
       readonly type: "scene-problem";

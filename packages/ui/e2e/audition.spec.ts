@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { reopenForScenes } from "./scene-support.ts";
+import { canCapture, reopenForScenes } from "./scene-support.ts";
 import { content, expect, needsDevPage, newAsset, resourcesIn, showTab, test } from "./support.ts";
 
 /** Seeing and hearing what a project has before it is used, and bringing files in. */
@@ -138,7 +138,10 @@ async function playTimeline(page: Page) {
 
 test("the timeline goes on while a scene moves under the pointer, and while the space bar has nothing to play", async ({
   page,
+  devPage,
 }) => {
+  test.skip(!canCapture && !devPage, needsDevPage("?sceneStage=plain"));
+  await reopenForScenes(page);
   await bringIn(page, sound("长.wav", 60), {
     name: "图.png",
     mimeType: "image/png",
@@ -294,21 +297,42 @@ test("a list has room for the names, also in a narrow panel", async ({ page }) =
   await assets(page).screenshot(shot("list-wide.png"));
 });
 
-test("a video plays right on its card, and a scene moves under the pointer", async ({ page }) => {
+test("a video plays right on its card", async ({ page }) => {
   await bringIn(page, video);
   const card = item(page, "红蓝.webm");
   await card.hover();
   await play(page, "红蓝.webm").click();
   await expect(card.locator('iframe[data-compositor="audition"][data-shown]')).toBeVisible();
   await expect(clips(page)).toHaveCount(0);
+});
 
+test("a scene moves on its card under the pointer", async ({ page, devPage }) => {
+  test.skip(!canCapture && !devPage, needsDevPage("?sceneStage=plain"));
   await newAsset(page, "场景");
+  await reopenForScenes(page);
+  await showTab(page, "assets");
   await item(page, "场景 1").hover();
   await expect(
     item(page, "场景 1").locator('iframe[data-compositor="audition"][data-shown]'),
   ).toBeVisible();
   await page.mouse.move(700, 200);
   await expect(assets(page).locator("iframe")).toHaveCount(0);
+});
+
+test("a card keeps its own picture where scenes cannot be drawn, and says so when people play it", async ({
+  page,
+}) => {
+  test.skip(canCapture, "This browser draws scenes");
+  await newAsset(page, "场景");
+  const card = item(page, "场景 1");
+  await card.hover();
+  await expect(card.locator("iframe")).toHaveCount(1);
+  await expect(card.locator("iframe")).toHaveCount(0);
+  await expect(assets(page)).not.toContainText("这个浏览器画不出场景");
+  await play(page, "场景 1").click();
+  await expect(assets(page)).toContainText("这个浏览器画不出场景");
+  await expect(card.locator("iframe")).toHaveCount(0);
+  await assets(page).screenshot(shot("card-unsupported.png"));
 });
 
 test("marks in the details choose the part that goes on the timeline, also when dragged", async ({

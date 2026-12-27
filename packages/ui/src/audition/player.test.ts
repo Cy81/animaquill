@@ -150,7 +150,7 @@ describe("playing something on its own", () => {
   it("tells the picture where it is, and that time goes on", async () => {
     const show = vi.fn<(seconds: number, playing: boolean, jump: boolean) => void>();
     const player = open("one");
-    const detach = player.attach({ show } as never);
+    const detach = player.attach({ show, retry: () => true } as never);
     expect(show).toHaveBeenLastCalledWith(0, false, true);
     player.play();
     await ready();
@@ -161,5 +161,113 @@ describe("playing something on its own", () => {
     show.mockClear();
     clock.pass(500);
     expect(show).not.toHaveBeenCalled();
+  });
+
+  /** What shows a scene, and how often people asked it for another try. */
+  const screen = (canRun = true) => {
+    const retry = vi.fn<() => boolean>(() => canRun);
+    return { retry, link: { show: () => {}, retry } as never };
+  };
+  const openScene = () => {
+    const player = audition.open({ kind: "scene", id: "scene" }, { loop: true });
+    if (!player) throw new Error("Nothing to play");
+    return player;
+  };
+
+  it("asks what shows it to try again when people play it", async () => {
+    const player = openScene();
+    const { retry, link } = screen();
+    player.attach(link);
+    expect(retry).not.toHaveBeenCalled();
+    player.play();
+    await ready();
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it("asks what only comes after they pressed play, and only once", async () => {
+    const player = openScene();
+    player.play();
+    const first = screen();
+    const second = screen();
+    player.attach(first.link);
+    player.attach(second.link);
+    await ready();
+    expect(first.retry).toHaveBeenCalledOnce();
+    expect(second.retry).not.toHaveBeenCalled();
+  });
+
+  it("never asks for the pointer that only passes, whether it is there yet or not", async () => {
+    const there = openScene();
+    const before = screen();
+    there.attach(before.link);
+    there.play(true);
+    const coming = openScene();
+    coming.play(true);
+    const after = screen();
+    coming.attach(after.link);
+    await ready();
+    expect(before.retry).not.toHaveBeenCalled();
+    expect(after.retry).not.toHaveBeenCalled();
+  });
+
+  it("takes it back when people pause before there is anything to ask", () => {
+    const player = openScene();
+    player.play();
+    player.pause();
+    const { retry, link } = screen();
+    player.attach(link);
+    expect(retry).not.toHaveBeenCalled();
+  });
+
+  const FLOOD = { state: "stopped", reason: "flood" } as const;
+
+  it("stops with its scene, says how that is doing, and plays from there once asked again", async () => {
+    const player = openScene();
+    player.attach(screen().link);
+    player.play();
+    await ready();
+    player.noteScene({ state: "ready" });
+    clock.pass(1500);
+    player.noteScene(FLOOD);
+    expect(player.getSnapshot()).toEqual({
+      playing: false,
+      waiting: false,
+      failed: false,
+      stopped: FLOOD,
+    });
+    expect(audition.current).toBeUndefined();
+    expect(player.seconds).toBeCloseTo(1.5);
+    player.play();
+    expect(player.getSnapshot().stopped).toBeUndefined();
+    await ready();
+    expect(player.getSnapshot().playing).toBe(true);
+    clock.pass(500);
+    expect(player.seconds).toBeCloseTo(2);
+  });
+
+  it("says why it does not move before anybody plays it, until the scene opens after all", () => {
+    const player = openScene();
+    for (const state of ["off", "too-new", "unsupported"] as const) {
+      player.noteScene({ state });
+      expect(player.getSnapshot()).toMatchObject({ playing: false, stopped: { state } });
+    }
+    const changed = vi.fn();
+    player.subscribe(changed);
+    player.noteScene({ state: "opening" });
+    expect(player.getSnapshot().stopped).toBeUndefined();
+    expect(changed).toHaveBeenCalledOnce();
+    // How it goes on from there is nothing that anybody has to hear of.
+    player.noteScene({ state: "ready" });
+    expect(changed).toHaveBeenCalledOnce();
+  });
+
+  it("goes on saying why where playing it is no use, and stops nothing else for it", async () => {
+    const player = openScene();
+    player.attach(screen(false).link);
+    player.noteScene({ state: "off" });
+    player.play();
+    await ready();
+    expect(player.getSnapshot()).toMatchObject({ playing: false, stopped: { state: "off" } });
+    expect(quiet).not.toHaveBeenCalled();
   });
 });

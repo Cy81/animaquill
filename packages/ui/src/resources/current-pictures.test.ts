@@ -2,7 +2,12 @@ import { ProjectStore, type CommandCall } from "@animaquill/core";
 import { StillFailed } from "@animaquill/render";
 import { createProject } from "@animaquill/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CurrentPictures, picturesPlan, type WhereNow } from "./current-pictures.ts";
+import {
+  CurrentPictures,
+  picturesPlan,
+  type CurrentPicturesOptions,
+  type WhereNow,
+} from "./current-pictures.ts";
 
 /** Red and green one after the other, blue after a gap, and a small white one on top of green. */
 function project() {
@@ -206,6 +211,51 @@ describe("drawing them", () => {
     await vi.advanceTimersByTimeAsync(600_000);
     // The second one ended at 9400, and the last one comes 130 seconds after that.
     expect(tries).toEqual([400, 7400, 139_400]);
+  });
+
+  it("shows the samples and not those of something else for as long as it has to wait", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        getContext() {
+          return { drawImage: () => {} };
+        }
+      },
+    );
+    vi.stubGlobal("createImageBitmap", async () => ({ width: 160, height: 90, close: () => {} }));
+    const { at } = project();
+    let where = at(1, "red");
+    let changed = () => {};
+    const views = vi.fn<CurrentPicturesOptions["views"]>(async (_state, _plan, seconds) =>
+      seconds.map(() => new Blob()),
+    );
+    const pictures = new CurrentPictures({
+      subscribe: (listener) => {
+        changed = listener;
+        return () => {};
+      },
+      now: () => where,
+      views,
+    });
+    const goTo = async (next: WhereNow) => {
+      where = next;
+      changed();
+      await vi.advanceTimersByTimeAsync(1000);
+    };
+    pictures.watch({ isConnected: true } as Element);
+    await vi.advanceTimersByTimeAsync(1000);
+    const red = pictures.getSnapshot();
+    expect(red.clip).toBeDefined();
+    // The preview starts over, and people are where they were.
+    await goTo({ ...at(1, "red"), waits: true });
+    expect(pictures.getSnapshot()).toBe(red);
+    await goTo({ ...at(7, "blue"), waits: true });
+    expect(pictures.getSnapshot()).toEqual({});
+    expect(views).toHaveBeenCalledOnce();
+    await goTo(at(7, "blue"));
+    expect(pictures.getSnapshot().clip).toBeDefined();
+    expect(views).toHaveBeenCalledTimes(2);
   });
 
   it("waits for a moment, draws a clip once, and nothing while no tab shows them", async () => {

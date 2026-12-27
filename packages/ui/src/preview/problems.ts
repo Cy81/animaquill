@@ -79,3 +79,12 @@ export function describeStatus(
     interpolation: { escapeValue: false },
   });
 }
+
+/** Why a scene does not run where it would show on its own, see `AuditionScreen`. */
+export function describeNotRunning(t: TFunction, name: string, status: SceneStatus): string {
+  if (status.state === "unsupported") return t("preview.unsupported");
+  if (status.state !== "off") return describeStatus(t, name, status);
+  return status.skipped
+    ? t("preview.held.one", { name, interpolation: { escapeValue: false } })
+    : t("preview.scenesOff");
+}

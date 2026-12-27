@@ -42,13 +42,13 @@ import type { SceneRegistrations } from "../properties/registrations.ts";
 import type { PreviewedValues, PropertyWriter } from "../properties/writer.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
 import { sceneContent } from "./content.ts";
-import { ForeignMessages } from "./foreign.ts";
 import type { FrameRateFeed, PreviewFrameRate } from "./frame-rate.ts";
 import { drawSize } from "./draw-size.ts";
 import type { PictureSizes, PreviewQuality } from "./quality.ts";
 import { KeyboardKeeper } from "./keyboard.ts";
+import { CompositorLine } from "./line.ts";
 import type { PreviewStatus } from "./status.ts";
-import { CompositorWatch } from "./watch.ts";
+import { CompositorWatch, randomNonce } from "./watch.ts";
 import { projectKeyOf } from "../workbench/session.ts";
 import type { ReadinessReports } from "./readiness.ts";
 import { fontFileOf, usesFont } from "./scene-fonts.ts";
@@ -250,7 +250,6 @@ function shownBy({ layers }: RenderPlan): ReadonlyMap<string, string> {
  * the time and the files all go through here.
  */
 export class PreviewLink {
-  readonly #frame: HTMLIFrameElement;
   readonly #timeline: TimelineEditor;
   readonly #properties: PropertyWriter;
   readonly #store: ProjectStore;
@@ -259,7 +258,7 @@ export class PreviewLink {
   readonly #diagnostics: DiagnosticsRecorder;
   readonly #status: PreviewStatus;
   readonly #setup: SceneSetup;
-  readonly #foreign: ForeignMessages;
+  readonly #line: CompositorLine;
   readonly #keyboard: KeyboardKeeper;
   readonly #watch: CompositorWatch;
   readonly #painted: FrameRateFeed;
@@ -296,6 +295,8 @@ export class PreviewLink {
   /** Where the compositor was last told to put the picture. */
   #placed: string | undefined;
   #ready = false;
+  /** The number of the ping that went right behind the first plan. */
+  #hello: number | undefined;
   #recording = false;
   #plan: RenderPlan | undefined;
   #layers: ReadonlyMap<string, RenderLayer> = new Map();
@@ -348,7 +349,6 @@ export class PreviewLink {
     this.#registrations = registrations;
     this.#handles = handles;
     this.#standIns = standIns;
-    this.#frame = frame;
     this.#timeline = timeline;
     this.#properties = properties;
     this.#store = store;
@@ -357,10 +357,7 @@ export class PreviewLink {
     this.#diagnostics = diagnostics;
     this.#status = status;
     this.#setup = setup;
-    this.#foreign = new ForeignMessages(
-      () => frame.contentWindow,
-      (index, frames) => this.#send({ type: "evict", index, frames }),
-    );
+    this.#line = new CompositorLine(frame, this.#onMessage);
     this.#keyboard = new KeyboardKeeper(frame, (request) => {
       if (this.#onLateFocus) this.#onLateFocus();
       else this.#send({ type: "focus-taken", request });
@@ -372,7 +369,8 @@ export class PreviewLink {
     const stopProcess = status.process.onHang(() => this.#watch.othersHang());
     this.#painted = frameRate.attach();
     this.#quality = quality;
-    addEventListener("message", this.#onMessage);
+    status.noteComing();
+    this.#line.listen();
     addEventListener("online", this.#sendLacking);
     const stopStore = store.subscribe(this.#sendPlan);
     const stopView = timeline.subscribeView(this.#sendTime);
@@ -415,7 +413,7 @@ export class PreviewLink {
       stopTimeline();
       stopDiagnostics();
       stopMedia();
-      removeEventListener("message", this.#onMessage);
+      this.#line.stopListening();
       removeEventListener("online", this.#sendLacking);
     };
   }
@@ -434,29 +432,22 @@ export class PreviewLink {
   dispose(): void {
     this.#stop();
     this.#keyboard.dispose();
+    this.#line.dispose();
   }
 
   #send(message: ToCompositor): void {
-    // The sandbox has no origin of its own to name.
-    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- see above
-    this.#frame.contentWindow?.postMessage(message, "*");
+    this.#line.send(message);
   }
 
   /** Gives a scene that stopped another chance. */
   retryScene(layer: string): void {
     const source = this.#layers.get(layer)?.source;
-    if (source?.kind === "scene") this.#status.forgetHung(source);
+    if (source?.kind === "scene") this.#status.retryHung(source);
     this.#send({ type: "scene-retry", layer });
   }
 
-  /** Reading `data` is what builds a message, so that only happens for what comes from the frame. */
-  #onMessage = (event: MessageEvent<FromCompositor>): void => {
-    const { source } = event;
-    if (source !== this.#frame.contentWindow) {
-      this.#foreign.note(source);
-      return;
-    }
-    const { data } = event;
+  /** What the compositor says. */
+  #onMessage = (data: FromCompositor): void => {
     if (data.type === "ready") {
       // A page that loaded again knows nothing.
       this.#ready = true;
@@ -471,6 +462,7 @@ export class PreviewLink {
       this.#sent.clear();
       this.#failedStandIns.clear();
       this.#watch.ready();
+      this.#status.noteHello();
       this.#status.forgetScenes();
       this.#skip = this.#status.getSnapshot().skip;
       const { retiredOrigins: retired } = this.#status;
@@ -481,13 +473,20 @@ export class PreviewLink {
         retired,
         ...(this.#skip.length > 0 && { skip: this.#skip }),
       });
+      // Where the playhead is comes before the first plan: what shows at the start would open first
+      // otherwise, only to go again, which takes seconds.
+      this.#sendTime();
       this.#sendAll();
       this.#sendRecording();
       this.#sendHandles();
       this.#sendElements();
+      // It answers this behind what it has to say to the plan: which scenes it opens for it.
+      this.#hello = randomNonce();
+      this.#send({ type: "ping", nonce: this.#hello });
     } else if (data.type === "pong") {
       this.#watch.pong(data.nonce);
       this.#status.worked();
+      if (data.nonce === this.#hello) this.#status.noteAnswered();
     } else if (data.type === "graphics-lost") {
       pageGraphics.cutOff();
       this.#status.lostGraphics();
@@ -496,14 +495,12 @@ export class PreviewLink {
     } else if (data.type === "needs-scene") {
       void this.#sendScene(data.scene, data.revision);
     } else if (data.type === "scene-status") {
-      this.#status.noteScene(data.layer, data.status);
-      const layer = this.#layers.get(data.layer)?.source;
-      if (
-        layer?.kind === "scene" &&
-        (data.status.state === "ready" || data.status.state === "stopped")
-      ) {
-        this.#status.noteRan(layer.scene, layer.revision);
-        this.#status.noteStopped(layer, data.status);
+      const { layer, status, ran } = data;
+      this.#status.noteScene(layer, status);
+      // Not what the clip has now: that can be newer, and may be what puts an end to it.
+      if (ran) {
+        this.#status.noteRan(ran.scene, ran.revision);
+        this.#status.noteOutcome(ran, status);
       }
     } else if (data.type === "scene-problem") {
       // What is on its way out has no say any more: it would only come back after a fix.

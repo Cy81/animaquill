@@ -1,5 +1,6 @@
 import "./theme/tokens.css";
 import type { Dropped, Host } from "@animaquill/host";
+import { guardPage } from "@animaquill/scene";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App.tsx";
@@ -114,6 +115,8 @@ function holdDrops(): { take(): Dropped | undefined } {
 
 /** Starts the editor in an element. Returns how to remove it again. */
 export async function mountEditor(element: HTMLElement, options: EditorOptions) {
+  // Before anything else that listens on this page, which would get to read what scenes write to it.
+  const stopGuarding = guardPage();
   // From the first moment: people drop a folder on the page as soon as they see it.
   const held = holdDrops();
   await options.holdLoad?.();
@@ -251,5 +254,6 @@ export async function mountEditor(element: HTMLElement, options: EditorOptions) 
     workbench.proxies?.dispose();
     root.unmount();
     stopWatching();
+    stopGuarding();
   };
 }

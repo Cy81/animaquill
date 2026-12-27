@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Download, Frame, Page } from "@playwright/test";
 import { field, panel, placeImage, png as pngOf, red, typeInto } from "./property-helpers.ts";
-import { needsDevPage, resourcesIn, showTab } from "./support.ts";
+import { needsDevPage, resourcesIn, showTab, type HearsFirst } from "./support.ts";
 import {
   canCapture,
   content,
@@ -145,16 +145,16 @@ const holdFiles = (page: Page) =>
   page.evaluate(() => {
     const preview = document.querySelector<HTMLIFrameElement>('[data-panel="preview"] iframe');
     const held: MessageEvent[] = [];
-    const hold = (event: MessageEvent) => {
+    const first = window as HearsFirst;
+    first.hears = (event) => {
       if (event.source === preview?.contentWindow || event.data?.type !== "needs") return;
       event.stopImmediatePropagation();
       held.push(event);
     };
-    addEventListener("message", hold, true);
     Object.assign(window, {
       held,
       letGo() {
-        removeEventListener("message", hold, true);
+        first.hears = undefined;
         for (const { data, source } of held) {
           dispatchEvent(new MessageEvent("message", { data, source }));
         }

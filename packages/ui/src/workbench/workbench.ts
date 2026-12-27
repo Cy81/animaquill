@@ -216,6 +216,7 @@ import { DrawingNotes, hasFontHere } from "../media/drawings.ts";
 import { Hands } from "./hands.ts";
 import { ClipPictures, pictureOrigin } from "../media/clip-pictures.ts";
 import { CurrentPictures } from "../resources/current-pictures.ts";
+import { AuditionOrigins } from "../audition/origins.ts";
 import { Audition } from "../audition/player.ts";
 import { AuditionAudio } from "../audition/sound.ts";
 import { SourceMarksState } from "../audition/source-marks.ts";
@@ -493,6 +494,8 @@ export class Workbench {
   readonly compositorUrl: string;
   /** Where scenes run, which is never where the compositor is. */
   readonly sceneOrigins: readonly string[];
+  /** Which of those are for scenes that play on their own. */
+  readonly auditionOrigins: AuditionOrigins;
   readonly sceneStage: "plain" | undefined;
   readonly preview: PreviewStatus;
   /** How many frames the preview really shows while it plays. */
@@ -639,6 +642,7 @@ export class Workbench {
     });
     this.compositorUrl = compositorUrl;
     this.sceneOrigins = options.sceneOrigins ?? [];
+    this.auditionOrigins = new AuditionOrigins(this.sceneOrigins);
     this.sceneStage = options.sceneStage;
     this.problems = new ProblemList({
       t,
@@ -1897,13 +1901,26 @@ export class Workbench {
     return placeOfResource(id) !== undefined && this.panels.get("assets") !== undefined;
   }
 
-  /** What a compositor has to know first, wherever the picture is that it draws. */
-  sceneSetup(): SceneSetup {
+  /** Whether a scene plays on its card as soon as the pointer rests there. */
+  runsByItself(scene: string): boolean {
+    const state = this.session.store?.getState();
+    const source = state && sceneSourceOf(state, scene);
+    return source !== undefined && this.preview.runsByItself(source);
+  }
+
+  /**
+   * What a compositor has to know first that shows something on its own, see `AuditionScreen`: what
+   * hung or took the page down does not run again before people play it.
+   */
+  sceneSetup(origins = this.sceneOrigins): SceneSetup {
+    const { runScenes, skip } = this.preview.getSnapshot();
     return {
-      origins: this.sceneOrigins,
+      origins,
       retired: this.preview.retiredOrigins,
       compositor: new URL(this.compositorUrl, location.href).origin,
-      run: this.preview.getSnapshot().runScenes,
+      run: runScenes,
+      skip,
+      hung: this.preview.hungScenes,
       ...(this.sceneStage && { stage: this.sceneStage }),
     };
   }
@@ -3262,20 +3279,36 @@ export class Workbench {
     if (status !== "connected" && status !== "connecting") this.connectTools();
   }
 
-  /** The small pictures follow what is selected, and wait while people play, drag or export. */
+  /**
+   * Whether small pictures wait for the preview to come up. Not for one that nobody sees, behind
+   * another tab: the browser draws nothing there, so its scenes do not get ready.
+   */
+  #awaitsPreview = (): boolean =>
+    this.preview.isComingUp && this.layout.getSnapshot().visible.has("preview");
+
+  /**
+   * The small pictures follow what is selected, and wait while people play, drag or export, and for
+   * the preview to come up.
+   */
   #currentPictures(): CurrentPictures {
-    const { timeline, session, videos } = this;
+    const { timeline, session, videos, preview, layout } = this;
     return new CurrentPictures({
       subscribe: (changed) => {
-        const stops = [timeline.subscribe(changed), timeline.subscribeView(changed)];
+        const stops = [
+          timeline.subscribe(changed),
+          timeline.subscribeView(changed),
+          preview.subscribe(changed),
+          layout.subscribe(changed),
+        ];
         return () => stops.forEach((stop) => stop());
       },
       now: () => {
         const { model, selection, playing } = timeline.getSnapshot();
         const state = session.getSnapshot().store?.getState();
-        if (!model || !state || playing || timeline.isDragging || videos.busy) return undefined;
+        const isBusy = playing || timeline.isDragging || videos.busy;
+        if (!model || !state || isBusy) return undefined;
         const seconds = timeline.frame / model.rate.fps;
-        return { state, timeline: model.id, selection, seconds };
+        return { state, timeline: model.id, selection, seconds, waits: this.#awaitsPreview() };
       },
       views: (...given) => this.looks.views(...given),
     });
@@ -3315,8 +3348,9 @@ export class Workbench {
         // A process that hung stays while anything is left in it, also what nobody sees.
         this.preview.getSnapshot().compositor !== "running" ||
         isHidden(),
+      isComingUp: this.#awaitsPreview,
       scenes: () => this.preview.getSnapshot().scenes,
-      skip: () => this.preview.getSnapshot().skip,
+      runsByItself: (scene) => this.preview.runsByItself(scene),
       starting: (scene) => this.preview.noteStarting([scene]),
     });
     const giveWay = () => pictures.giveWay();
@@ -3325,6 +3359,9 @@ export class Workbench {
     this.videos.queue.subscribe(giveWay);
     this.dialogs.subscribe(giveWay);
     this.preview.subscribe(giveWay);
+    this.layout.subscribe(giveWay);
+    // What waited while nobody saw the page.
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", giveWay);
     this.media.onRestored((hash) => pictures.fileCame(hash));
     return pictures;
   }
@@ -3337,7 +3374,7 @@ export class Workbench {
     const isHidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
     const looks = new FrameLooks({
       heard: (scene, revision, problem) => this.#heardScene(scene, revision, problem),
-      stopped: (scene, status) => this.preview.noteStopped(scene, status),
+      stopped: (scene, status) => this.preview.noteOutcome(scene, status),
       checked: (scene, revision) => void this.#checkedScenes.add(`${scene}\n${revision}`),
       makeSound: (state, sound, signal) => this.#makeSound(state, sound, signal),
       compositor: (state, plan, full, heard) => {

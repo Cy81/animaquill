@@ -1,7 +1,14 @@
 import type { MediaLibrary } from "../media/library.ts";
 import type { StandIn, StandIns } from "../proxy/proxies.ts";
-import { ProjectStore, orderedTracks, sceneSourceOf, type CommandCall } from "@animaquill/core";
-import type { FromCompositor, ToCompositor } from "@animaquill/render";
+import {
+  ProjectStore,
+  orderedTracks,
+  sceneSourceOf,
+  type CommandCall,
+  type RenderPlan,
+  type SceneSource,
+} from "@animaquill/core";
+import type { FromCompositor, SceneStatus, ToCompositor } from "@animaquill/render";
 import type { ProjectLibrary } from "@animaquill/host";
 import { createProject } from "@animaquill/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,7 +25,7 @@ import { PreviewQuality } from "./quality.ts";
 import { fixLength } from "../timeline/length-support.ts";
 import { PreviewStatus, type PreviewMessages } from "./status.ts";
 
-type Listener = (event: { data: unknown; source: unknown }) => void;
+type Listener = (event: { data: unknown; source: unknown; ports?: unknown[] }) => void;
 
 let listeners: Listener[] = [];
 const links: PreviewLink[] = [];
@@ -179,8 +186,12 @@ function setup(
     },
   );
   links.push(link);
-  const hello = () => {
-    for (const listener of listeners) listener({ data: { type: "ready" }, source: contentWindow });
+  /** The compositor says hello, with the other end of a line of its own if it has one. */
+  const hello = (port?: unknown) => {
+    const ports = port ? [port] : [];
+    for (const listener of listeners) {
+      listener({ data: { type: "ready" }, source: contentWindow, ports });
+    }
   };
   const ofType = <T extends ToCompositor["type"]>(type: T) =>
     sent.filter((message): message is Extract<ToCompositor, { type: T }> => message.type === type);
@@ -315,7 +326,13 @@ describe("problems of a scene", () => {
     expect(ran).not.toHaveBeenCalled();
     fromCompositor({ type: "scene-status", layer: "sc", status: { state: "opening" } });
     expect(ran).not.toHaveBeenCalled();
-    fromCompositor({ type: "scene-status", layer: "sc", status: { state: "ready" } });
+    const version = { scene: "s", revision: current(), params: [] };
+    fromCompositor({
+      type: "scene-status",
+      layer: "sc",
+      status: { state: "ready" },
+      ran: version,
+    });
     expect(ran).toHaveBeenLastCalledWith("s", current());
     say(current());
     expect(ran).toHaveBeenCalledTimes(2);
@@ -784,8 +801,8 @@ describe("who gets read", () => {
     expect(reads()).toBe(1);
   });
 
-  it("not even when there is a whole flood of it, and the sender goes", () => {
-    const { contentWindow, ofType } = setup();
+  /** A scene in the compositor writes to this page far more often than anything may. */
+  const flood = (contentWindow: object) => {
     const scene = {} as { parent: unknown };
     const page = Object.assign(contentWindow, { 0: scene, length: 1 });
     scene.parent = page;
@@ -793,8 +810,54 @@ describe("who gets read", () => {
     for (let message = 0; message < 40; message += 1) {
       for (const listener of listeners) listener(event);
     }
+    return reads;
+  };
+
+  const newPort = () => ({ postMessage: vi.fn<(message: unknown) => void>(), close: vi.fn() });
+
+  it("not even when there is a whole flood of it, and the sender goes", () => {
+    const { contentWindow, ofType } = setup();
+    const reads = flood(contentWindow);
     expect(reads()).toBe(0);
-    expect(ofType("evict")).toEqual([{ type: "evict", index: 0, frames: 1 }]);
+    expect(ofType("evict")).toEqual([{ type: "evict", index: 0, frames: 1, sender: 1 }]);
+  });
+
+  it("has the sender taken away by the port of the hello, past all that waits", () => {
+    const { contentWindow, hello, tick, clip, ofType } = setup();
+    const port = newPort();
+    hello(port);
+    flood(contentWindow);
+    expect(port.postMessage.mock.calls).toEqual([
+      [{ type: "evict", index: 0, frames: 1, sender: 1 }],
+    ]);
+    expect(ofType("evict")).toEqual([]);
+    // What the compositor has to hear before it draws stays in the one line of its window.
+    tick(30);
+    clip("later", { start: "6" });
+    expect(ofType("seek").at(-1)?.seconds).toBe(1);
+    expect(ofType("plan")).toHaveLength(2);
+    expect(port.postMessage).toHaveBeenCalledOnce();
+  });
+
+  it("closes the port of a page that is gone, when another one says hello", () => {
+    const { hello } = setup();
+    const [first, second] = [newPort(), newPort()];
+    hello(first);
+    hello(second);
+    expect(first.close).toHaveBeenCalledOnce();
+    expect(second.close).not.toHaveBeenCalled();
+  });
+
+  it("closes the port when it is over, and can still tell the compositor to leave", () => {
+    const { hello, link, ofType } = setup();
+    const port = newPort();
+    hello(port);
+    const tell = link.leave(() => {});
+    expect(port.close).not.toHaveBeenCalled();
+    link.dispose();
+    expect(port.close).toHaveBeenCalledOnce();
+    tell?.({ type: "pause" });
+    expect(ofType("pause")).toEqual([{ type: "pause" }]);
   });
 });
 
@@ -809,7 +872,27 @@ describe("a compositor that said hello", () => {
       run: true,
       retired: [],
     });
-    expect(sent[1]?.type).toBe("plan");
+    expect(sent[1]).toEqual({ type: "seek", seconds: 0, jump: true });
+    expect(sent[2]?.type).toBe("plan");
+  });
+
+  it("hears where the playhead is before the first plan, and a ping behind all the rest", () => {
+    const handles = new SceneHandles();
+    handles.want(["c"]);
+    const { hello, tick, sent } = setup(undefined, { handles });
+    tick(3 * 30);
+    hello();
+    expect(sent.map(({ type }) => type)).toEqual(["setup", "seek", "plan", "handles", "ping"]);
+    expect(sent[1]).toEqual({ type: "seek", seconds: 3, jump: true });
+  });
+
+  it("hears that time goes on before the first plan too", () => {
+    const { hello, clock, tick, sent } = setup();
+    clock.playing = true;
+    clock.playbackStart = { frame: 3 * 30, since: 0, rate: 1 };
+    tick(3 * 30);
+    hello();
+    expect(sent.map(({ type }) => type)).toEqual(["setup", "seek", "play", "plan", "ping"]);
   });
 
   it("hears where a compositor before it saw something hang, which it cannot know", () => {
@@ -827,6 +910,59 @@ describe("a compositor that said hello", () => {
     hello();
     expect(ofType("setup")).toHaveLength(2);
     expect(status.getSnapshot().scenes.size).toBe(0);
+  });
+});
+
+describe("a preview on its way to its first picture", () => {
+  /** The number of the ping that went behind all that was said at hello. */
+  const asked = (sent: readonly ToCompositor[]) => {
+    const last = sent.at(-1);
+    if (last?.type !== "ping") throw new Error(`Not a ping: ${last?.type}`);
+    return last.nonce;
+  };
+
+  it("is coming up from the moment the link is made until it answers what went with hello", () => {
+    const { status, hello, fromCompositor, sent } = setup();
+    expect(status.isComingUp).toBe(true);
+    hello();
+    expect(status.isComingUp).toBe(true);
+    fromCompositor({ type: "pong", nonce: asked(sent) });
+    expect(status.isComingUp).toBe(false);
+  });
+
+  it("is not there yet with the answer to another ping", () => {
+    const { status, hello, fromCompositor, sent } = setup();
+    hello();
+    fromCompositor({ type: "pong", nonce: (asked(sent) + 1) % 2 ** 32 });
+    expect(status.isComingUp).toBe(true);
+  });
+
+  it("waits for the scenes it said it opens before that answer", () => {
+    const { status, hello, fromCompositor, sent } = setup();
+    hello();
+    fromCompositor({ type: "scene-status", layer: "c", status: { state: "opening" } });
+    fromCompositor({ type: "pong", nonce: asked(sent) });
+    expect(status.isComingUp).toBe(true);
+    fromCompositor({ type: "scene-status", layer: "c", status: { state: "ready" } });
+    expect(status.isComingUp).toBe(false);
+  });
+
+  it("is not waited for any more once the link leaves", () => {
+    const { status, hello, link } = setup();
+    hello();
+    link.leave(() => {});
+    expect(status.isComingUp).toBe(false);
+  });
+
+  it("starts anew with a compositor that says hello again", () => {
+    const { status, hello, fromCompositor, sent } = setup();
+    hello();
+    const first = asked(sent);
+    fromCompositor({ type: "pong", nonce: first });
+    hello();
+    expect(status.isComingUp).toBe(true);
+    fromCompositor({ type: "pong", nonce: asked(sent) });
+    expect(status.isComingUp).toBe(false);
   });
 });
 
@@ -1085,6 +1221,46 @@ describe("what the compositor says about scenes", () => {
 });
 
 describe("what a scene works out itself", () => {
+  it("holds a scene that hung back everywhere else until a retry of it goes well", () => {
+    const { fromCompositor, link, status, ofType } = withScene();
+    const ran = shownIn(ofType("plan"));
+    const say = (state: SceneStatus, of?: SceneSource) =>
+      fromCompositor({ type: "scene-status", layer: "sc", status: state, ...(of && { ran: of }) });
+    const hung = { state: "stopped", reason: "silent", phase: "running" } as const;
+    say(hung, ran);
+    expect(status.runsByItself(ran)).toBe(false);
+    link.retryScene("sc");
+    say({ state: "opening" });
+    expect(status.runsByItself(ran)).toBe(false);
+    say({ state: "ready" }, ran);
+    expect(status.runsByItself(ran)).toBe(true);
+    // One that is only known to have hung before did not run now, and that is no news.
+    say(hung);
+    expect(status.runsByItself(ran)).toBe(true);
+  });
+
+  it("holds against a scene what its code did as it ran, and not what the code is by then", () => {
+    const { fromCompositor, status, ofType, run } = withScene();
+    const noteRan = vi.spyOn(status, "noteRan");
+    const old = shownIn(ofType("plan"));
+    run({ type: "file.write", params: { path: "scenes/s/index.html", text: "fixed" } });
+    const fixed = shownIn(ofType("plan"));
+    expect(fixed.revision).not.toBe(old.revision);
+    const flood = { state: "stopped", reason: "flood", phase: "running" } as const;
+    fromCompositor({ type: "scene-status", layer: "sc", status: flood, ran: old });
+    expect(status.runsByItself(fixed)).toBe(true);
+    expect(status.runsByItself(old)).toBe(false);
+    // Nor did the new code run by that.
+    expect(noteRan.mock.calls).toEqual([["s", old.revision]]);
+  });
+
+  /** The scene of the clip as the compositor got it last. */
+  const shownIn = (plans: readonly { readonly plan: RenderPlan }[]): SceneSource => {
+    const found = plans.at(-1)?.plan.layers.find(({ id }) => id === "sc")?.source;
+    if (found?.kind !== "scene") throw new Error("No scene");
+    return found;
+  };
+
   function withScene(registrations?: SceneRegistrations) {
     const context = setup(undefined, registrations ? { registrations } : {});
     context.run({
@@ -1532,6 +1708,24 @@ describe("scenes that may take the page down", () => {
     expect(ofType("skip")).toEqual([{ type: "skip", scenes: [] }]);
     expect(ofType("setup")).toHaveLength(1);
     expect(starting.map(({ scenes }) => scenes)).toEqual([[key()]]);
+  });
+
+  it("are only those near the playhead at hello, not those at the start of the timeline", () => {
+    const { run, clip, hello, tick, status, store } = setup();
+    const starting = vi.spyOn(status, "noteStarting");
+    run({ type: "track.add", params: { timeline: "main", id: "v2", kind: "video" } });
+    for (const [id, start] of [
+      ["early", "0"],
+      ["late", "20"],
+    ] as const) {
+      const manifest = { name: id, entry: "index.html", runtime: 1 } as const;
+      run({ type: "scene.add", params: { id, manifest, files: { "index.html": id } } });
+      clip(`on-${id}`, { track: "v2", start, source: { kind: "scene", scene: id } });
+    }
+    tick(20 * 30);
+    hello();
+    const late = `late@${sceneSourceOf(store.getState(), "late")?.revision}`;
+    expect(starting.mock.calls.map(([scenes]) => [...scenes])).toEqual([[late]]);
   });
 
   it("are over once the link goes", () => {

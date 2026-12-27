@@ -36,6 +36,8 @@ class FakeHost implements Host {
   pauses = 0;
   durations: number[] = [];
   evicted: unknown[] = [];
+  /** Whether what it is asked to evict is a frame of its own. */
+  isIn = true;
   focusChecks = 0;
   /** What every seek answers. */
   reaching: Promise<boolean> = Promise.resolve(true);
@@ -90,8 +92,9 @@ class FakeHost implements Host {
     this.resolutions.push(capture);
   }
 
-  evict(source: unknown): void {
+  evict(source: unknown): boolean {
     this.evicted.push(source);
+    return this.isIn;
   }
 
   /** The speeds it was told. */
@@ -248,13 +251,16 @@ function setup(
     run: true,
     ...setupMessage,
   });
-  const statuses = (id = "a") =>
+  const said = (id = "a") =>
     sent.flatMap((message) =>
-      message.type === "scene-status" && message.layer === id ? [message.status] : [],
+      message.type === "scene-status" && message.layer === id ? [message] : [],
     );
+  const statuses = (id = "a") => said(id).map(({ status }) => status);
   const lastStatus = (id = "a"): SceneStatus | undefined => statuses(id).at(-1);
+  /** Which code that was of, as it ran. */
+  const lastRan = (id = "a"): string | undefined => said(id).at(-1)?.ran?.revision;
   const asked = () => sent.filter(({ type }) => type === "needs-scene");
-  return { scenes, hosts, sent, redraw, timers, graces, statuses, lastStatus, asked };
+  return { scenes, hosts, sent, redraw, timers, graces, statuses, lastStatus, lastRan, asked };
 }
 
 /** A scene that is showing at 12 seconds, with its content there. */
@@ -442,14 +448,103 @@ describe("a scene that hung", () => {
   });
 
   it("does not start for another clip of it, until somebody retries", () => {
-    const { scenes, hosts, lastStatus } = showing();
+    const { scenes, hosts, lastStatus, lastRan } = showing();
     hosts[0]?.fail(HUNG);
+    expect(lastRan("a")).toBe("r1");
     const plan = planOf(layer("a"), layer("b"));
     scenes.follow(plan, 12);
     expect(hosts).toHaveLength(1);
     expect(lastStatus("b")).toMatchObject({ state: "stopped", ...HUNG });
+    // Nothing ran for that one, so nobody learns anything of the scene from it.
+    expect(lastRan("b")).toBeUndefined();
     scenes.handle({ type: "scene-retry", layer: "b" });
     expect(hosts.length).toBeGreaterThan(1);
+    expect(lastStatus("b")?.state).toBe("opening");
+  });
+
+  it.each(["flood", "focus", "oversized", "replay"] as const)(
+    "does not start for another clip either after it was taken away for %s, until somebody retries",
+    (reason) => {
+      const { scenes, hosts, lastStatus } = showing();
+      hosts[0]?.fail({ reason });
+      scenes.follow(planOf(layer("a"), layer("b")), 12);
+      expect(hosts).toHaveLength(1);
+      expect(lastStatus("b")).toMatchObject({ state: "stopped", reason });
+      scenes.handle({ type: "scene-retry", layer: "b" });
+      expect(hosts).toHaveLength(2);
+      expect(lastStatus("b")?.state).toBe("opening");
+    },
+  );
+
+  it("says so when another clip of it runs after a retry, and goes the same way", () => {
+    const { scenes, hosts, lastStatus, lastRan } = showing();
+    hosts[0]?.fail(HUNG);
+    const plan = planOf(layer("a"), layer("b"));
+    scenes.follow(plan, 12);
+    expect(lastRan("b")).toBeUndefined();
+    scenes.handle({ type: "scene-retry", layer: "a" });
+    scenes.follow(plan, 13);
+    expect(hosts).toHaveLength(2);
+    hosts[1]?.fail(HUNG);
+    expect(lastStatus("b")).toMatchObject({ state: "stopped", ...HUNG });
+    expect(lastRan("b")).toBe("r1");
+  });
+
+  describe("while newer code of it is on its way", () => {
+    const newer = source({ revision: "r2" });
+    const fixing = () => {
+      const context = showing();
+      context.hosts[0]?.ready();
+      context.scenes.follow(planOf(layer("a", { source: newer })), 12);
+      context.scenes.handle({ ...CONTENT, revision: "r2" });
+      expect(context.hosts).toHaveLength(2);
+      return context;
+    };
+
+    it("is held against the old code, and the new one takes over and runs elsewhere as well", () => {
+      const { scenes, hosts, lastStatus, lastRan } = fixing();
+      hosts[0]?.fail({ reason: "flood" });
+      expect(lastStatus()).toMatchObject({ state: "stopped", reason: "flood" });
+      expect(lastRan()).toBe("r1");
+      hosts[1]?.picture();
+      expect(lastStatus()).toEqual({ state: "ready" });
+      expect(lastRan()).toBe("r2");
+      scenes.follow(planOf(layer("a", { source: newer }), layer("b", { source: newer })), 12);
+      expect(hosts).toHaveLength(3);
+      // The old code goes on being known for it, such as when somebody takes the fix back.
+      scenes.follow(planOf(layer("c")), 12);
+      expect(hosts).toHaveLength(3);
+      expect(lastStatus("c")).toMatchObject({ state: "stopped", reason: "flood" });
+    });
+
+    it("is held against the new code only until a retry of that goes well, whatever shows meanwhile", () => {
+      const { scenes, hosts, lastStatus, lastRan } = fixing();
+      hosts[1]?.fail(HUNG);
+      expect(lastRan()).toBe("r2");
+      scenes.handle({ type: "scene-retry", layer: "a" });
+      expect(hosts).toHaveLength(3);
+      hosts[0]?.picture(61);
+      expect(lastRan()).toBe("r1");
+      hosts[2]?.picture(60);
+      expect(lastStatus()).toEqual({ state: "ready" });
+      expect(lastRan()).toBe("r2");
+    });
+
+    it("is said of the new code, too, when that goes the same way", () => {
+      const { hosts, statuses, lastRan } = fixing();
+      hosts[0]?.fail({ reason: "flood" });
+      const count = statuses().length;
+      hosts[1]?.fail({ reason: "flood" });
+      expect(statuses()).toHaveLength(count + 1);
+      expect(lastRan()).toBe("r2");
+    });
+  });
+
+  it("is tried by its other clip where its code only failed", () => {
+    const { scenes, hosts, lastStatus } = showing();
+    hosts[0]?.fail({ reason: "failed", phase: "running" });
+    scenes.follow(planOf(layer("a"), layer("b")), 12);
+    expect(hosts).toHaveLength(2);
     expect(lastStatus("b")?.state).toBe("opening");
   });
 
@@ -463,6 +558,20 @@ describe("a scene that hung", () => {
 
   it("before, in this page, is stopped from the start and takes no origin", () => {
     const status = { state: "stopped", ...HUNG } as const;
+    const hung = new Map([[hungKey(source()), status]]);
+    const { scenes, hosts, lastStatus, lastRan } = showing({ hung });
+    expect(hosts).toHaveLength(0);
+    // Whoever hears that knows it already, unlike what comes of running it again.
+    expect(lastStatus()).toEqual(status);
+    expect(lastRan()).toBeUndefined();
+    scenes.handle({ type: "scene-retry", layer: "a" });
+    hosts[0]?.fail(HUNG);
+    expect(lastStatus()).toMatchObject(status);
+    expect(lastRan()).toBe("r1");
+  });
+
+  it("that flooded before, in this page, does not start and counts as stopped that way", () => {
+    const status = { state: "stopped", reason: "flood", phase: "running" } as const;
     const { hosts, lastStatus } = showing({ hung: new Map([[hungKey(source()), status]]) });
     expect(hosts).toHaveLength(0);
     expect(lastStatus()).toEqual(status);
@@ -1577,6 +1686,37 @@ describe("a project that changed", () => {
     expect(hosts[0]?.closed).toBe(true);
   });
 
+  const withLogo = { assets: new Map([["logo", new Blob(["x"])]]) };
+
+  it("starts over what stopped for want of an asset, and that is over once it shows", () => {
+    const { scenes, hosts, plan, lastStatus, statuses } = showing();
+    hosts[0]?.fail({ reason: "failed", message: "No logo" });
+    scenes.handle({ ...CONTENT, ...withLogo });
+    expect(hosts).toHaveLength(2);
+    hosts[1]?.picture(60);
+    const count = statuses().length;
+    scenes.follow(plan, 13);
+    hosts[1]?.picture(65);
+    expect(lastStatus()).toEqual({ state: "ready" });
+    expect(statuses()).toHaveLength(count);
+  });
+
+  it("starts over the update that stopped for want of an asset, and not what shows meanwhile", () => {
+    const { scenes, hosts, lastStatus, lastRan, statuses } = changed();
+    hosts[1]?.fail({ reason: "failed", message: "No logo" });
+    scenes.handle({ ...content, ...withLogo });
+    expect(hosts).toHaveLength(3);
+    hosts[2]?.picture(60);
+    expect(hosts[0]?.closed).toBe(true);
+    expect(lastStatus()).toEqual({ state: "ready" });
+    expect(lastRan()).toBe("r2");
+    const count = statuses().length;
+    scenes.follow(newer(), 13);
+    hosts[2]?.picture(65);
+    expect(statuses()).toHaveLength(count);
+    expect(hosts).toHaveLength(3);
+  });
+
   it("keeps up with changes that come one after the other", () => {
     const { scenes, hosts } = changed();
     const third = planOf(layer("a", { source: source({ revision: "r3" }) }));
@@ -1637,6 +1777,55 @@ describe("a project that changed", () => {
     scenes.follow(newer(), 12);
     expect(hosts).toHaveLength(2);
     expect(sent.length).toBe(count);
+  });
+
+  it("an update that fails goes on being said while the one before goes on showing", () => {
+    const { scenes, hosts, lastStatus, sent } = changed();
+    hosts[1]?.fail({ reason: "failed", message: "SyntaxError" });
+    const count = sent.length;
+    for (const second of [13, 14]) {
+      scenes.follow(newer(), second);
+      hosts[0]?.picture(second * 5);
+    }
+    expect(sent).toHaveLength(count);
+    expect(lastStatus()).toMatchObject({ state: "stopped", message: "SyntaxError" });
+  });
+
+  it("an update that is known to hang goes on being said while the one before shows", () => {
+    const { scenes, hosts, lastStatus, lastRan, statuses } = changed();
+    const other = layer("b", { source: source({ revision: "r3" }) });
+    scenes.follow(planOf(...newer().layers, other), 12);
+    scenes.handle({ ...CONTENT, revision: "r3" });
+    hosts[2]?.fail({ reason: "silent" });
+    const both = planOf(layer("a", { source: source({ revision: "r3" }) }), other);
+    scenes.follow(both, 13);
+    const count = statuses().length;
+    hosts[0]?.picture(65);
+    scenes.follow(both, 14);
+    expect(statuses()).toHaveLength(count);
+    expect(lastStatus()).toMatchObject({ state: "stopped", reason: "silent" });
+    // It never ran for this clip.
+    expect(lastRan()).toBeUndefined();
+  });
+
+  it("an update that failed is over once it is taken back, also where nothing moves", () => {
+    const { scenes, hosts, plan, lastStatus, lastRan } = changed();
+    hosts[1]?.fail({ reason: "failed", message: "SyntaxError" });
+    scenes.follow(plan, 12);
+    expect(lastStatus()).toEqual({ state: "ready" });
+    expect(lastRan()).toBe("r1");
+    expect(hosts).toHaveLength(2);
+  });
+
+  it("an update that takes over says so, though all was fine before", () => {
+    const { hosts, lastStatus, lastRan, statuses } = changed();
+    expect(lastRan()).toBe("r1");
+    const count = statuses().length;
+    hosts[1]?.picture(60);
+    hosts[1]?.picture(61);
+    expect(statuses()).toHaveLength(count + 1);
+    expect(lastStatus()).toEqual({ state: "ready" });
+    expect(lastRan()).toBe("r2");
   });
 
   describe("with code that does not parse", () => {
@@ -1731,6 +1920,7 @@ describe("a project that changed", () => {
     context.scenes.handle(content);
     context.hosts[1]?.ready();
     expect(context.hosts[0]?.closed).toBe(true);
+    expect(context.lastRan()).toBe("r2");
   });
 });
 
@@ -2029,14 +2219,14 @@ describe("what comes from the editor", () => {
     const frame = {};
     vi.stubGlobal("window", { 2: frame, length: 3 });
     const { scenes, hosts } = showing();
-    scenes.handle({ type: "evict", index: 2, frames: 3 });
+    scenes.handle({ type: "evict", index: 2, frames: 3, sender: 1 });
     expect(hosts[0]?.evicted).toEqual([frame]);
   });
 
   it("an index that leads nowhere does nothing", () => {
     vi.stubGlobal("window", { length: 8 });
     const { scenes, hosts } = showing();
-    scenes.handle({ type: "evict", index: 7, frames: 8 });
+    scenes.handle({ type: "evict", index: 7, frames: 8, sender: 1 });
     expect(hosts[0]?.evicted).toEqual([]);
   });
 
@@ -2044,8 +2234,38 @@ describe("what comes from the editor", () => {
     const neighbour = {};
     vi.stubGlobal("window", { 0: neighbour, length: 1 });
     const { scenes, hosts } = showing();
-    scenes.handle({ type: "evict", index: 0, frames: 2 });
+    scenes.handle({ type: "evict", index: 0, frames: 2, sender: 1 });
     expect(hosts[0]?.evicted).toEqual([]);
+  });
+
+  it("does not take the frame in the place of one that is gone, reported for what it wrote", () => {
+    const [flooding, innocent] = [{}, {}];
+    const report = { type: "evict", index: 0, frames: 2, sender: 1 } as const;
+    vi.stubGlobal("window", { 0: flooding, 1: innocent, length: 2 });
+    const { scenes, hosts } = showing();
+    scenes.handle(report);
+    vi.stubGlobal("window", { 0: innocent, 1: {}, length: 2 });
+    scenes.handle(report);
+    expect(hosts[0]?.evicted).toEqual([flooding]);
+    // Unless that one writes there as well.
+    scenes.handle({ ...report, sender: 2 });
+    expect(hosts[0]?.evicted).toEqual([flooding, innocent]);
+  });
+
+  it("takes one that nothing came of the first time once it gets reported again", () => {
+    const flooding = {};
+    const report = { type: "evict", index: 0, frames: 1, sender: 1 } as const;
+    vi.stubGlobal("window", { length: 0 });
+    const { scenes, hosts } = showing();
+    scenes.handle(report);
+    expect(hosts[0]?.evicted).toEqual([]);
+    // There, and in nothing that this has: it may still be on its way.
+    vi.stubGlobal("window", { 0: flooding, length: 1 });
+    (hosts[0] as FakeHost).isIn = false;
+    scenes.handle(report);
+    (hosts[0] as FakeHost).isIn = true;
+    scenes.handle(report);
+    expect(hosts[0]?.evicted).toEqual([flooding, flooding]);
   });
 
   it("leaves everything else to the compositor", () => {

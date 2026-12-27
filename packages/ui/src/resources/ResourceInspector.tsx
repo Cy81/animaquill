@@ -103,7 +103,7 @@ function usePlayerOf(item: ProjectItem): AuditionPlayer | undefined {
 }
 
 /** A file, a scene or a sound of the project, to play right here, with what is marked of it. */
-function OwnPicture({ item }: { readonly item: ProjectItem }) {
+function OwnPicture({ item, name }: { readonly item: ProjectItem; readonly name: string }) {
   const { media } = useWorkbench();
   const { t } = useTranslation();
   const { id } = item;
@@ -138,7 +138,11 @@ function OwnPicture({ item }: { readonly item: ProjectItem }) {
         </div>
       </div>
       {player && (
-        <AuditionBar player={player} asset={asset?.info?.duration === undefined ? undefined : id} />
+        <AuditionBar
+          player={player}
+          name={name}
+          asset={asset?.info?.duration === undefined ? undefined : id}
+        />
       )}
     </div>
   );
@@ -411,7 +415,11 @@ export function ResourceInspector({ id }: { readonly id: string }) {
     <div className={styles.inspector} role="region" aria-label={t("library.details")}>
       {item ? (
         // Another file is something else to play.
-        <OwnPicture key={`${resource.id}/${asset?.hash ?? ""}/${asset?.path ?? ""}`} item={item} />
+        <OwnPicture
+          key={`${resource.id}/${asset?.hash ?? ""}/${asset?.path ?? ""}`}
+          item={item}
+          name={resource.name}
+        />
       ) : (
         <BuiltInPicture resource={resource} />
       )}

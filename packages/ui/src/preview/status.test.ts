@@ -1,7 +1,8 @@
+import { isHarm, type SceneStatus } from "@animaquill/render";
 import type { SceneProblem } from "@animaquill/scene";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpeningRecord } from "./opening-record.ts";
-import { PreviewStatus, type PreviewMessages } from "./status.ts";
+import { COMING_UP_AT_MOST_MS, PreviewStatus, type PreviewMessages } from "./status.ts";
 
 function setup() {
   const problem = vi.fn<PreviewMessages["problem"]>();
@@ -40,21 +41,229 @@ describe("scenes that hung", () => {
   const scene = { scene: "s", revision: "r1", params: [] };
   const HUNG = { state: "stopped", reason: "silent", phase: "running" } as const;
 
-  it("are remembered as they were, until people retry them", () => {
+  it("are remembered as they were, until people retry them and they are fine", () => {
     const { status } = setup();
-    status.noteStopped(scene, HUNG);
+    status.noteOutcome(scene, HUNG);
     status.restart();
     expect([...status.hungScenes.values()]).toEqual([HUNG]);
-    status.forgetHung(scene);
+    // Such as in a preview that started over, which knows of none of them.
+    status.noteOutcome(scene, { state: "ready" });
+    expect(status.hungScenes.size).toBe(1);
+    status.retryHung(scene);
+    status.noteOutcome(scene, { state: "opening" });
+    expect(status.hungScenes.size).toBe(1);
+    status.noteOutcome(scene, { state: "ready" });
     expect(status.hungScenes.size).toBe(0);
+  });
+
+  it("do not run by themselves until then, which everybody hears of", () => {
+    const { status, emitted } = setup();
+    expect(status.runsByItself(scene)).toBe(true);
+    status.noteOutcome(scene, HUNG);
+    expect(status.runsByItself(scene)).toBe(false);
+    // With other code it may not hang, and where people ask for it nothing holds it back.
+    expect(status.runsByItself({ ...scene, revision: "r2" })).toBe(true);
+    expect(status.heldBack(scene)).toBeUndefined();
+    status.retryHung(scene);
+    // Nobody can know yet, and whoever retried it can be gone before it hangs again.
+    expect(status.runsByItself(scene)).toBe(false);
+    emitted.mockClear();
+    status.noteOutcome(scene, { state: "ready" });
+    expect(status.runsByItself(scene)).toBe(true);
+    status.noteOutcome(scene, { state: "ready" });
+    expect(emitted).toHaveBeenCalledOnce();
+  });
+
+  it("are remembered again when the retry comes to the same", () => {
+    const { status } = setup();
+    status.noteOutcome(scene, HUNG);
+    status.retryHung(scene);
+    status.noteOutcome(scene, HUNG);
+    status.noteOutcome(scene, { state: "ready" });
+    expect(status.runsByItself(scene)).toBe(false);
+  });
+
+  it("have to be some for a retry to change anything", () => {
+    const { status, emitted } = setup();
+    status.retryHung(scene);
+    status.noteOutcome(scene, { state: "ready" });
+    expect(emitted).not.toHaveBeenCalled();
+    // And that one is over: it is none of what happens later.
+    status.noteOutcome(scene, HUNG);
+    status.noteOutcome(scene, { state: "ready" });
+    expect(status.runsByItself(scene)).toBe(false);
   });
 
   it("are not those that said they cannot run, or that never got to run any code", () => {
     const { status } = setup();
-    status.noteStopped(scene, { ...HUNG, reason: "failed" });
-    status.noteStopped(scene, { ...HUNG, phase: "hello" });
-    status.noteStopped(scene, { state: "ready" });
+    status.noteOutcome(scene, { ...HUNG, reason: "failed" });
+    status.noteOutcome(scene, { ...HUNG, phase: "hello" });
+    status.noteOutcome(scene, { state: "ready" });
     expect(status.hungScenes.size).toBe(0);
+  });
+
+  const harm = ["flood", "focus", "oversized", "replay"] as const;
+  const phases = ["hello", "open", "load", "running", undefined] as const;
+
+  it.each(harm)("include those taken away for %s, whatever they were doing", (reason) => {
+    for (const phase of phases) {
+      const { status } = setup();
+      const taken = { state: "stopped", reason, ...(phase && { phase }) } as SceneStatus;
+      expect(isHarm(taken)).toBe(true);
+      status.noteOutcome(scene, taken);
+      expect([...status.hungScenes.values()]).toEqual([taken]);
+    }
+  });
+
+  it.each(["silent", "stuck"] as const)("include %s ones only after hello", (reason) => {
+    const { status } = setup();
+    const stopped = { state: "stopped", reason } as const;
+    expect(isHarm(stopped)).toBe(false);
+    status.noteOutcome(scene, { ...stopped, phase: "hello" });
+    expect(status.hungScenes.size).toBe(0);
+    status.noteOutcome(scene, { ...stopped, phase: "running" });
+    expect(status.hungScenes.size).toBe(1);
+  });
+
+  it.each(["failed", "no-origin"] as const)("do not include %s ones", (reason) => {
+    const { status } = setup();
+    status.noteOutcome(scene, { state: "stopped", reason, phase: "running" });
+    expect(status.hungScenes.size).toBe(0);
+  });
+});
+
+describe("a preview that is coming up", () => {
+  /** One whose compositor said hello. */
+  function there() {
+    const made = setup();
+    made.status.noteComing();
+    made.status.noteHello();
+    return made;
+  }
+
+  it("is none until a page for a compositor is there", () => {
+    const { status } = setup();
+    expect(status.isComingUp).toBe(false);
+    status.noteComing();
+    expect(status.isComingUp).toBe(true);
+  });
+
+  it("is still one after hello, until the first plan is answered", () => {
+    const { status } = there();
+    expect(status.isComingUp).toBe(true);
+    status.noteAnswered();
+    expect(status.isComingUp).toBe(false);
+  });
+
+  it("waits for every scene that is opening or starting again", () => {
+    const { status } = there();
+    for (const clip of ["a", "b", "c"]) status.noteScene(clip, { state: "opening" });
+    status.noteAnswered();
+    expect(status.isComingUp).toBe(true);
+    status.noteScene("a", { state: "ready" });
+    status.noteScene("b", { state: "retrying", reason: "silent" });
+    status.noteScene("c", { state: "closed" });
+    expect(status.isComingUp).toBe(true);
+    status.noteScene("b", { state: "stopped", reason: "silent" });
+    expect(status.isComingUp).toBe(false);
+  });
+
+  it.each([
+    { state: "ready" },
+    { state: "stopped", reason: "flood" },
+    { state: "closed" },
+  ] as const)("is over right when the last scene is $state", (last) => {
+    const { status } = there();
+    status.noteScene("a", { state: "opening" });
+    status.noteAnswered();
+    status.noteScene("a", last);
+    expect(status.isComingUp).toBe(false);
+  });
+
+  it("does not start again with a scene that opens later", () => {
+    const { status } = there();
+    status.noteAnswered();
+    status.noteScene("a", { state: "opening" });
+    expect(status.isComingUp).toBe(false);
+  });
+
+  it("starts again with another compositor, or a page that loaded again", () => {
+    const { status } = there();
+    status.noteAnswered();
+    status.noteComing();
+    expect(status.isComingUp).toBe(true);
+    status.noteGone();
+    status.noteHello();
+    expect(status.isComingUp).toBe(true);
+  });
+
+  it("is over some time after hello, also with a scene that is still opening", () => {
+    const { status } = there();
+    status.noteScene("a", { state: "opening" });
+    status.noteAnswered();
+    vi.advanceTimersByTime(COMING_UP_AT_MOST_MS - 1);
+    expect(status.isComingUp).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(status.isComingUp).toBe(false);
+  });
+
+  it("is over that long after hello, also when the plan is never answered", () => {
+    const { status, emitted } = there();
+    vi.advanceTimersByTime(COMING_UP_AT_MOST_MS);
+    expect(status.isComingUp).toBe(false);
+    expect(emitted).toHaveBeenCalledTimes(1);
+  });
+
+  it("has no time limit of its own before hello", () => {
+    const { status } = setup();
+    status.noteComing();
+    vi.advanceTimersByTime(COMING_UP_AT_MOST_MS * 10);
+    expect(status.isComingUp).toBe(true);
+  });
+
+  it("is over when the compositor goes", () => {
+    const { status } = setup();
+    status.noteComing();
+    status.noteGone();
+    expect(status.isComingUp).toBe(false);
+  });
+
+  it("tells whoever waits that it is over, once", () => {
+    const { status } = there();
+    const heard: boolean[] = [];
+    status.subscribe(() => heard.push(status.isComingUp));
+    status.noteAnswered();
+    vi.advanceTimersByTime(COMING_UP_AT_MOST_MS);
+    status.noteGone();
+    expect(heard).toEqual([false]);
+  });
+
+  it("tells that together with how the last scene is doing", () => {
+    const { status } = there();
+    status.noteScene("a", { state: "opening" });
+    status.noteAnswered();
+    const heard: boolean[] = [];
+    status.subscribe(() => heard.push(status.isComingUp));
+    status.noteScene("a", { state: "ready" });
+    expect(heard).toEqual([false]);
+  });
+
+  it("is not ended by the time that counted for one before", () => {
+    const { status } = there();
+    vi.advanceTimersByTime(COMING_UP_AT_MOST_MS / 2);
+    status.noteComing();
+    vi.advanceTimersByTime(COMING_UP_AT_MOST_MS);
+    expect(status.isComingUp).toBe(true);
+  });
+
+  it("counts the time anew from a second hello", () => {
+    const { status } = there();
+    vi.advanceTimersByTime(COMING_UP_AT_MOST_MS / 2);
+    status.noteHello();
+    vi.advanceTimersByTime(COMING_UP_AT_MOST_MS - 1);
+    expect(status.isComingUp).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(status.isComingUp).toBe(false);
   });
 });
 
@@ -290,6 +499,19 @@ describe("scenes that took the page down the last time", () => {
     return { status, record, messages, say, show };
   }
   const rest = () => vi.advanceTimersByTimeAsync(0);
+
+  it("run nowhere by themselves meanwhile, as none does while scenes are off", async () => {
+    const { status } = await held("a@1", "b@1");
+    const scene = { scene: "a", revision: "1", params: [] };
+    expect(status.heldBack(scene)).toBe("held");
+    expect(status.runsByItself(scene)).toBe(false);
+    status.openAll();
+    expect(status.heldBack(scene)).toBeUndefined();
+    expect(status.runsByItself(scene)).toBe(true);
+    status.restart({ runScenes: false });
+    expect(status.heldBack(scene)).toBe("off");
+    expect(status.runsByItself(scene)).toBe(false);
+  });
 
   it("wait until people open them, all at once", async () => {
     const { status, record } = await held("a@1", "b@1");

@@ -1751,6 +1751,13 @@ test.describe("the window of an export", () => {
     await startExport(page);
     await expect.poll(() => windowText(page)).toContain("第 ");
     expect(await windowText(page)).toContain("关掉这个小窗会暂停导出");
+    // Nothing in there finds the editor through its window, to write to it.
+    const opener = await page.evaluate(
+      () =>
+        (window as unknown as { documentPictureInPicture: { window: Window } })
+          .documentPictureInPicture.window.opener as unknown,
+    );
+    expect(opener).toBeNull();
     await expect.poll(() => compositorsHere(page)).toBe(1);
     await exported(page);
     console.log(

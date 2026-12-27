@@ -21,7 +21,14 @@ import {
   test,
 } from "./scene-support.ts";
 import { cardMenu } from "./start-support.ts";
-import { chooseFromMenu, editorReady, needsDevPage, newAsset, showTab } from "./support.ts";
+import {
+  chooseFromMenu,
+  editorReady,
+  needsDevPage,
+  newAsset,
+  resourcesIn,
+  showTab,
+} from "./support.ts";
 
 /**
  * A project whose scenes take the page down opens the next time without them: the rest of the
@@ -207,6 +214,71 @@ test("scenes that open one by one get the playhead, wherever they are", async ({
   await expect(preview(second).getByText(/正在打开/)).toHaveCount(0);
 });
 
+test("a project whose playhead is further along does not open the scene at the start first", async ({
+  page,
+}) => {
+  // What the preview says of its scenes, from the very start of the page on.
+  await page.addInitScript(() => {
+    if (window !== window.top) return;
+    const said: string[] = [];
+    Object.assign(window, { aqSaid: said });
+    addEventListener("message", (event) => {
+      const around = document.querySelector<HTMLIFrameElement>('iframe[data-compositor="preview"]');
+      if (!around || event.source !== around.contentWindow) return;
+      const { type, layer, status } = event.data ?? {};
+      if (type === "scene-status") said.push(`${layer} ${status.state}`);
+    });
+  });
+  const said = () => page.evaluate(() => (window as unknown as { aqSaid: string[] }).aqSaid);
+  await openForScenes(page);
+  await importFolder(
+    page,
+    projectFolder({ first: { "index.html": FINE }, later: { "index.html": FINE } }, [
+      { scene: "first", start: "0", duration: "3" },
+      { scene: "later", start: "20", duration: "3" },
+    ]),
+  );
+  await goTo(page, "0:21");
+  await expect.poll(said).toContain("clip1 ready");
+  await page.reload();
+  await editorReady(page);
+  await expect.poll(said, { timeout: 30_000 }).toContain("clip1 ready");
+  const time = page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" });
+  await expect(time).toContainText("0:21");
+  expect((await said()).filter((line) => line.startsWith("clip0 "))).toEqual([]);
+});
+
+test("a scene that waits runs where people play it on its own, and the preview goes on asking", async ({
+  page,
+  context,
+}) => {
+  await openForScenes(page);
+  await importFolder(page, projectFolder({ good: { "index.html": FINE } }, [{ scene: "good" }]));
+  await expect.poll(async () => (await sceneFrames(page)).length).toBe(1);
+  await crash(page);
+
+  const second = await openAgain(context, page.url());
+  await expect(held(second)).toContainText("先没有运行“场景 good”");
+  await showTab(second, "assets");
+  const card = resourcesIn(second, "assets").filter({ hasText: "场景 good" });
+  const details = content(second, "properties").getByRole("region", { name: "素材的详细信息" });
+  const why = details.getByRole("status").filter({ hasText: "先没有运行“场景 good”" });
+  // Neither the pointer on its card nor a look at its details is a reason to run it.
+  await card.click({ modifiers: ["ControlOrMeta"] });
+  await expect(why).toBeVisible();
+  await second.waitForTimeout(1500);
+  expect(await sceneFrames(second)).toHaveLength(0);
+
+  await details.getByRole("button", { name: "播放", exact: true }).click();
+  await expect.poll(async () => (await sceneFrames(second)).length).toBe(1);
+  await expect(why).toHaveCount(0);
+  await expect(held(second)).toBeVisible();
+  // Once it runs in the preview, nothing holds it back anywhere.
+  await button(second, "运行它").click();
+  await expect(held(second)).toHaveCount(0);
+  await expect.poll(async () => (await sceneFrames(second)).length).toBe(2);
+});
+
 test("all scenes open at once, and opening them that takes the page down again is remembered", async ({
   page,
   context,
@@ -227,12 +299,17 @@ test("another tab with the project open, or one that closed, holds nothing back"
   context,
 }) => {
   // As from far away: windows close while pictures of the scenes for the timeline are being made.
+  // The scenes in those take longer still, so that they are not done by then.
   await context.route(/\/(?:compositor|scene)\.html/, async (route) => {
+    const forPictures = route.request().frame().parentFrame()?.name() === "clips";
     await new Promise((resolve) => {
-      setTimeout(resolve, 2000);
+      setTimeout(resolve, forPictures ? 10_000 : 2000);
     });
     await route.continue().catch(() => {});
   });
+  // Small pictures wait for the preview first, here until it has waited long enough.
+  const makesPictures = (each: Page) =>
+    expect(each.locator('iframe[data-compositor="clips"]')).toHaveCount(1, { timeout: 60_000 });
   const someRun = (each: Page) =>
     expect
       .poll(async () => (await sceneFrames(each)).length, { timeout: 20_000 })
@@ -241,6 +318,7 @@ test("another tab with the project open, or one that closed, holds nothing back"
   const second = await openAgain(context, address);
   await someRun(second);
   await expect(held(second)).toHaveCount(0);
+  await Promise.all([makesPictures(page), makesPictures(second)]);
   await second.close();
   await page.goto("about:blank");
   const third = await openAgain(context, address);

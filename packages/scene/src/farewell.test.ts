@@ -319,7 +319,9 @@ describe("a page on its way out that does harm", () => {
     const [one, other] = [pageIn(place), pageIn(place)];
     farewell.leave(one.page);
     farewell.leave(other.page);
-    farewell.evict({ parent: other.contentWindow } as unknown as Window);
+    const sender = { parent: other.contentWindow } as unknown as Window;
+    expect(farewell.evict(sender)).toBe(true);
     expect([one.isGone(), other.isGone()]).toEqual([false, true]);
+    expect(farewell.evict(sender)).toBe(false);
   });
 });
