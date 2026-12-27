@@ -251,6 +251,8 @@ test("a canvas that goes by `aq.canvasRatio` has the pixels of the preview", asy
     const [scene] = await sceneFrames(page);
     return scene?.evaluate(() => document.querySelector("canvas")?.width).catch(() => undefined);
   };
+  // The preview starts anew for a project, and until then it has no picture to measure.
+  await expect.poll(wide).toBeGreaterThan(0);
   const isAsLarge = async () => {
     const { drawn, screen } = await widthsOf(page);
     return drawn === screen && (await wide()) === Math.round((400 * drawn) / 1920);

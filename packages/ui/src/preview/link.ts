@@ -605,7 +605,8 @@ export class PreviewLink {
 
   /**
    * The size of the frame of the compositor, in CSS pixels, and how many pixels of the screen go
-   * into one. None while its tab is behind another. The picture goes to its place right away.
+   * into one. No size where there is no room for it: behind another tab it keeps the one it has.
+   * The picture goes to its place right away.
    */
   setViewport(width: number, height: number, ratio = 1): void {
     this.#hasRoom = width > 0 && height > 0;
