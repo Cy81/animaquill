@@ -38,8 +38,15 @@ const UNREWRITTEN = "audio, embed, img, input, source, track, video";
 const scriptUrl = (text: string) =>
   URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
 
+/** There once the image loaded. One that did not never is, and `decode` says so by itself. */
+const imageThere = (image: HTMLImageElement) =>
+  new Promise<void>((there) => {
+    if (image.complete && image.naturalWidth > 0) there();
+    else image.addEventListener("load", () => there(), { once: true });
+  });
+
 /** Things that take real time, and that the project is likely to wait for before going on. */
-function installWaiting(track: FileAccess["track"]): void {
+function installWaiting(track: FileAccess["track"], shows: FileAccess["shows"]): void {
   // Waiting to come near the screen makes no sense in a scene, and may never end.
   const lazy = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "loading");
   Object.defineProperty(HTMLImageElement.prototype, "loading", {
@@ -61,7 +68,11 @@ function installWaiting(track: FileAccess["track"]): void {
   });
   const { decode } = HTMLImageElement.prototype;
   HTMLImageElement.prototype.decode = function decodeImage() {
-    return track(decode.call(this));
+    const decoding = decode.call(this);
+    // The compositor of the browser does it, and may not get to it before the frame shows. The frame
+    // shows once the code is there, so code that waits for this before it draws would never be there
+    // in time. An image that loaded can be drawn as it is: the browser decodes it on the way.
+    return track(shows() ? decoding : Promise.race([decoding, imageThere(this)]));
   };
   const { load } = FontFace.prototype;
   FontFace.prototype.load = function loadFont() {
@@ -92,6 +103,8 @@ export interface FileAccess {
   readonly workletStarted: () => void;
   /** Holds time back until something that takes real time has happened. */
   readonly track: <T>(work: Promise<T>) => Promise<T>;
+  /** Whether the frame of the scene shows, which it does not while the scene loads. */
+  readonly shows: () => boolean;
 }
 
 /**
@@ -171,7 +184,7 @@ export function installFileAccess(access: FileAccess): () => ReadonlySet<string>
     });
   }
 
-  installWaiting(track);
+  installWaiting(track, access.shows);
 
   const { setAttribute } = Element.prototype;
   Element.prototype.setAttribute = function setAddress(this: Element, name, value) {

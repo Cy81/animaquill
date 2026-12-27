@@ -656,6 +656,7 @@ async function main(): Promise<void> {
     workerStarted: () => problems.report({ kind: "api", code: "worker-timing" }),
     workletStarted: () => problems.report({ kind: "api", code: "worklet" }),
     track,
+    shows: () => ready,
   });
 
   await waitForSize();

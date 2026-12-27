@@ -495,6 +495,50 @@ test.describe("images that take their time", () => {
     }
   });
 
+  test("code that waits for an image to be decoded is there for the first frame, every time", async ({
+    page,
+  }) => {
+    test.setTimeout(60000);
+    // The same goes for code that asks: the frame only shows once that code is there.
+    for (let round = 0; round < 30; round += 1) {
+      const started = Date.now();
+      const scene = await pageScene(
+        page,
+        `<!doctype html><script type="module">
+          const image = new Image();
+          image.src = "a.png";
+          await image.decode();
+          aq.frame((seconds) => {
+            window.drawn = [image.naturalWidth, seconds];
+          });
+        </script>`,
+        { files: PNG },
+      );
+      expect(Date.now() - started).toBeLessThan(2000);
+      expect(await scene.seek(0)).toBe(true);
+      expect(await scene.read(() => (window as unknown as { drawn?: number[] }).drawn)).toEqual([
+        64, 0,
+      ]);
+      expect(await scene.problems()).toEqual([]);
+      await scene.call("close");
+    }
+  });
+
+  test("code that waits for an image that cannot be read still hears of it", async ({ page }) => {
+    const scene = await pageScene(
+      page,
+      `<!doctype html><script type="module">
+        const image = new Image();
+        image.src = "a.png";
+        window.said = await image.decode().then(() => "there", ({ name }) => name);
+      </script>`,
+      { files: { "scenes/test/a.png": "not a picture" } },
+    );
+    expect(await scene.read(() => (window as unknown as { said?: string }).said)).toBe(
+      "EncodingError",
+    );
+  });
+
   test("a frame only counts as there once its images are decoded", async ({ page }) => {
     const scene = await pageScene(
       page,
