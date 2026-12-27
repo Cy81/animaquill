@@ -98,8 +98,10 @@ test.describe("a scene that nobody needs any more", () => {
     const scene = await slowScene(page, 3500);
     const { reached, stayed } = await closeOnTheWay(page, scene);
     expect(reached).toBe(false);
-    expect(stayed).toBeGreaterThan(2700);
-    expect(stayed).toBeLessThan(5000);
+    // A normal page never sends a picture, so there is nothing to wait for.
+    const isPlain = test.info().project.metadata.stage === "plain";
+    expect(stayed).toBeGreaterThan(isPlain ? 0 : 2700);
+    expect(stayed).toBeLessThan(isPlain ? 1000 : 5000);
   });
 
   test("goes right after its last picture", async ({ page }) => {
