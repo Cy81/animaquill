@@ -47,6 +47,8 @@ export interface CaptureHooks {
   sleep(ms: number): Promise<void>;
   /** Runs something on the next frame of the screen, whenever that comes. */
   onScreenFrame(run: () => void): void;
+  /** Makes the pictures instead of the browser, which has them on the graphics card. */
+  readonly copy?: ((canvas: HTMLCanvasElement) => ImageBitmap) | undefined;
 }
 
 /** A canvas that is more than its pixels. */
@@ -170,7 +172,8 @@ export function startCapture(
   if (!context || !("drawElementImage" in context) || !("requestPaint" in canvas)) return undefined;
   const { requestPaint } = canvas as CaptureCanvas;
   const { drawElementImage, reset } = context;
-  const makeImage = createImageBitmap.bind(window);
+  const makeImage: (from: HTMLCanvasElement) => ImageBitmap | Promise<ImageBitmap> =
+    hooks.copy ?? createImageBitmap.bind(window);
   let onPaint: (() => void) | undefined;
   /** The frame that was asked for last, which is the only one worth another try. */
   let latest = -1;

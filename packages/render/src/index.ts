@@ -130,6 +130,13 @@ export interface SceneSetup {
    * that then, and gives out no picture of a scene that has to do without.
    */
   readonly isCardUnsure?: boolean;
+  /**
+   * Compositors were cut off from the graphics card more than once while the card was fine: this
+   * browser does that now and then to a page that gets pictures on the card from another process, as
+   * scenes send them. From memory they do no harm. That takes about twice as long, so it is not for
+   * where all goes well.
+   */
+  readonly picturesInMemory?: boolean;
 }
 
 /** A scene as far as its code can tell, which hangs again if it did: with other code or parameters it may not. */

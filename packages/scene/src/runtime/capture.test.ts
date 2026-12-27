@@ -10,6 +10,7 @@ function setup({
   makesImages = true,
   onBody = {} as Partial<BodyEffects>,
   onRoot = {} as Partial<RootEffects>,
+  copy = undefined as (() => ImageBitmap) | undefined,
 } = {}) {
   const listeners: (() => void)[] = [];
   const screen: (() => void)[] = [];
@@ -68,6 +69,7 @@ function setup({
       animations: () => [],
       sleep: () => new Promise((resolve) => wake.push(resolve)),
       onScreenFrame: (run) => screen.push(run),
+      copy,
     },
     {
       layers,
@@ -478,6 +480,51 @@ describe("taking a picture", () => {
       paint();
       await taking;
       expect(context.drawImage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("from memory", () => {
+    const copied = () => {
+      const image = { close: vi.fn() };
+      return { image, copy: vi.fn(() => image as unknown as ImageBitmap) };
+    };
+
+    it("sends that picture, and asks the browser for none", async () => {
+      const { image, copy } = copied();
+      const { capture, paint, sent } = setup({ copy });
+      const taking = capture?.take(7);
+      expect(copy).not.toHaveBeenCalled();
+      paint();
+      await taking;
+      expect(copy).toHaveBeenCalledTimes(1);
+      expect(sent).toEqual([{ frame: 7, image }]);
+      expect(createImageBitmap).not.toHaveBeenCalled();
+    });
+
+    it("sends none once it was told to stop", async () => {
+      const { image, copy } = copied();
+      const { capture, paint, sent } = setup({ copy });
+      const taking = capture?.take(7);
+      paint();
+      copy.mockImplementation(() => {
+        capture?.stop();
+        return image as unknown as ImageBitmap;
+      });
+      await taking;
+      expect(sent).toEqual([]);
+      expect(image.close).toHaveBeenCalledTimes(1);
+    });
+
+    it("says so when that fails", async () => {
+      const copy = () => {
+        throw new Error("no");
+      };
+      const { capture, paint, sent, reported } = setup({ copy });
+      const taking = capture?.take(7);
+      paint();
+      await taking;
+      expect(sent).toEqual([]);
+      expect(reported).toEqual(["capture-failed"]);
     });
   });
 

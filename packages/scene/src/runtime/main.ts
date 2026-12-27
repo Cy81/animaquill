@@ -22,6 +22,7 @@ import { RegistrationSender } from "./registering.ts";
 import { SceneClock } from "./clock.ts";
 import { installFileAccess } from "./files.ts";
 import { sealFrames } from "./frames.ts";
+import { memoryCopies } from "./in-memory.ts";
 import { ProblemLog } from "./problems.ts";
 import { installRandom } from "./random.ts";
 import { sealRealm } from "./seal.ts";
@@ -581,6 +582,8 @@ function installApi(project: LoadedProject): void {
 
 let staged = false;
 let capture: Capture | undefined;
+/** For a scene that sends its pictures from memory. */
+let copy: ReturnType<typeof memoryCopies> | undefined;
 
 function useStage(): void {
   if (staged) return;
@@ -596,6 +599,7 @@ function useStage(): void {
     animations: () => animations.current,
     sleep,
     onScreenFrame: (run) => real.requestFrame(run),
+    copy,
   });
 }
 
@@ -629,6 +633,8 @@ async function waitForSize(): Promise<void> {
 
 async function main(): Promise<void> {
   listen();
+  // As the browser has it, before anything here or in the project changes that.
+  if (scene.inMemory) copy = memoryCopies();
   sealRealm();
   sealFrames(() => problems.report({ kind: "api", code: "frame-scripts" }));
   installTime(clock);

@@ -1363,6 +1363,14 @@ describe("the view of a scene", () => {
   });
 });
 
+it("has a scene send its pictures from memory where that was asked for, and only there", () => {
+  expect(showing().hosts[0]?.options.load).not.toHaveProperty("inMemory");
+  expect(showing({ picturesInMemory: true }).hosts[0]?.options.load).toHaveProperty(
+    "inMemory",
+    true,
+  );
+});
+
 describe("how sharp a scene is captured", () => {
   const FULL = { width: 1920, height: 1080 };
   const at = (plan: RenderPlan, scale: number): RenderPlan => ({

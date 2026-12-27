@@ -1171,6 +1171,7 @@ export class SceneLayers {
         duration: endOnClock(layer),
         view,
         capture,
+        ...(this.#setup?.picturesInMemory && { inMemory: true }),
       },
       ...(stage && { stage }),
       ...(avoid !== undefined && { avoid }),

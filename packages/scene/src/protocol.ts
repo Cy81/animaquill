@@ -67,6 +67,13 @@ export interface SceneLoad {
    * all a browser without capture can lay out.
    */
   readonly stage: "canvas" | "plain";
+  /**
+   * Sends its pictures from memory instead of from the graphics card. A picture on the card belongs
+   * to the process that made it, and there are browsers where it can be gone before the process that
+   * gets it knows of it, which cuts that one off from the card. One in memory comes with all it has.
+   * It takes about twice as long, so this is only for where that happened.
+   */
+  readonly inMemory?: boolean;
   /** What `scene.json` declares, for `aq.param`. */
   readonly params: readonly SceneParam[];
   /**

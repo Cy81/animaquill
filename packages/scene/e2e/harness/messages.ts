@@ -23,6 +23,10 @@ export interface OpenScene {
   readonly closePictures?: boolean;
   /** Reads every pixel of its pictures, which takes too long for a test that plays or walks. */
   readonly comparePictures?: boolean;
+  /** Keeps the last picture as it came, see `kept` in compositor.ts, and does not look at it. */
+  readonly keepPicture?: boolean;
+  /** See `SceneLoad`. */
+  readonly inMemory?: boolean;
   /** Keeps asking for this frame until the scene is ready, without waiting for it. */
   readonly seekAtOnce?: number;
   /** Starts with a frame of no size, like a frame in a process that has not caught up yet. */

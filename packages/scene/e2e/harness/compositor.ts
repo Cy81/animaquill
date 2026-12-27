@@ -92,6 +92,8 @@ function look(frame: number, image: ImageBitmap, compare: boolean | undefined): 
 
 /** The picture that came last, for a test that wants to see all of it. */
 let last: OffscreenCanvas | undefined;
+/** The one that came last with `keepPicture`, by scene. */
+const kept = new Map<number, ImageBitmap>();
 
 const scenes = new Map<number, Scene>();
 let nextScene = 1;
@@ -138,6 +140,7 @@ function open(scene: OpenScene) {
         language: "en",
       },
       capture: scene.capture ?? scene.pixelRatio ?? 1,
+      ...(scene.inMemory && { inMemory: true }),
     },
     ...(stage && { stage }),
     ...(scene.onlyOnce && { onlyOnce: true }),
@@ -162,7 +165,10 @@ function open(scene: OpenScene) {
     onPosition: (frame) => positions.push(frame),
     onPicture: ({ frame, image }) => {
       if (scene.closePictures) image.close();
-      else pictures.push(look(frame, image, scene.comparePictures));
+      else if (scene.keepPicture) {
+        kept.get(id)?.close();
+        kept.set(id, image);
+      } else pictures.push(look(frame, image, scene.comparePictures));
     },
     rules: {
       ...WATCHDOG_RULES,
@@ -295,6 +301,14 @@ const methods: Readonly<Record<string, (...args: never[]) => unknown>> = {
     }));
   },
   alive: () => true,
+  /** The color in the middle of the picture that `keepPicture` kept, as it is by now. */
+  kept: (id: number) => {
+    const image = kept.get(id);
+    if (!image) return undefined;
+    const painter = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+    painter?.drawImage(image, -Math.floor(image.width / 2), -Math.floor(image.height / 2));
+    return [...(painter?.getImageData(0, 0, 1, 1).data ?? [])];
+  },
   /** The picture that came last, as base64 of a PNG. */
   picture: async () => {
     const bytes = new Uint8Array((await (await last?.convertToBlob())?.arrayBuffer()) ?? []);
