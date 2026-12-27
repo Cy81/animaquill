@@ -465,6 +465,12 @@ export type NotRun =
       readonly busy?: "playing" | "exporting" | "hidden";
       /** It stopped while others ran next to it, which can be what stopped it. */
       readonly crowded?: true;
+      /** After that, `crowded`, it ran by itself, and was not done in the time that was left. */
+      readonly cutShort?: true;
+      /** It ran by itself for a whole check, this or one before, and was not done: others go first. */
+      readonly tookAll?: true;
+      /** The next check that is asked for it starts with it, also with other code: one at most. */
+      readonly startsNext?: true;
     }
   | { readonly reason: "stopped" }
   | { readonly reason: "failed"; readonly failure: LookFailure }

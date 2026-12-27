@@ -36,6 +36,7 @@ import {
 import { Emitter } from "../workbench/emitter.ts";
 import type { SceneEars } from "../export/compositor.ts";
 import { sceneProblem } from "../problems/list.ts";
+import { RunOrder, type SceneCode } from "./run-order.ts";
 
 /**
  * The frames AI looks at in the browser: rendered as the export renders them, in compositors of
@@ -177,6 +178,8 @@ class Heard implements SceneEars {
   readonly #stoppedItself: FrameLooksOptions["stopped"];
   readonly #problems = new Map<string, RanProblem>();
   readonly #ran = new Set<string>();
+  #hasStarted = false;
+  #wasKnown = false;
 
   constructor(
     plan: RenderPlan,
@@ -196,6 +199,11 @@ class Heard implements SceneEars {
 
   get ran(): number {
     return this.#ran.size;
+  }
+
+  /** It did not even start, as this page knows from before that its code stops, see `hungScenes`. */
+  get wasKnown(): boolean {
+    return this.#wasKnown;
   }
 
   sceneOf(id: string) {
@@ -227,6 +235,7 @@ class Heard implements SceneEars {
     if (!shown || (status.state !== "ready" && status.state !== "stopped")) return;
     const { source } = shown;
     this.#ran.add(source.scene);
+    if (ran) this.#hasStarted = true;
     if (status.state === "ready") {
       this.#tell?.(source.scene, source.revision);
       return;
@@ -234,8 +243,10 @@ class Heard implements SceneEars {
     const { problem, seconds } = this.#stopped(shown, status);
     this.#add(problem, seconds);
     if (ran) this.#stoppedItself?.(ran, status);
-    // One that hangs takes those next to it along, and they are not to blame for good.
-    if (this.#isAlone) this.#tell?.(source.scene, source.revision, problem);
+    this.#wasKnown = !this.#hasStarted;
+    // One that hangs takes those next to it along, and they are not to blame for good. What did not
+    // start has nothing to do with what is next to it.
+    if (this.#isAlone || this.#wasKnown) this.#tell?.(source.scene, source.revision, problem);
   };
 
   /** It stopped for good: which code, why, and on its way to which moment. */
@@ -268,8 +279,8 @@ const momentOf = ({ texts, flat, changed, unsettled }: LookedCell): LookedMoment
 });
 
 /** Whether what became of a scene can be the doing of one that ran next to it and hung. */
-const maybeCrowded = (ran: RanObject | undefined): boolean => {
-  if (!ran || ran.ran || ran.why.reason !== "failed") return false;
+const maybeCrowded = (ran: RanObject): boolean => {
+  if (ran.ran || ran.why.reason !== "failed") return false;
   const { failure } = ran.why;
   return (
     failure.reason === "compositor" ||
@@ -281,6 +292,8 @@ const maybeCrowded = (ran: RanObject | undefined): boolean => {
 
 /** So many scenes run at a time, each in a compositor of its own. */
 const AT_ONCE = 3;
+/** A scene that starts before this part of a check is over has the whole check. */
+const START_OF_CHECK = 0.1;
 /** How large the frames are that scenes run at, on their longer side: nobody looks at them. */
 const RUN_SIDE = 512;
 
@@ -304,6 +317,25 @@ export interface PicturesAnswer {
   readonly after: PictureSide;
 }
 
+/** One scene of a check, and how it went so far. */
+interface SceneRun extends SceneCode {
+  readonly request: SceneToRun;
+  /** What came of it, unless that may be the doing of what ran next to it. */
+  ran: RanObject | undefined;
+  /** It stopped with others next to it in this check. */
+  isCrowded: boolean;
+  /** After that it ran by itself, and was not done when the time was over. */
+  isCutShort: boolean;
+  needsAlone: boolean;
+  tookAll: boolean;
+  started: boolean;
+  wentFirst: boolean;
+}
+
+/** Whether a check is done with a scene: it ran, or failed for a reason other than the time. */
+const isSettled = (ran: RanObject): boolean =>
+  ran.ran || (ran.why.reason !== "time" && ran.why.reason !== "stopped");
+
 class Stopped extends Error {
   constructor() {
     super("The task stopped");
@@ -317,8 +349,8 @@ export class FrameLooks {
   /** One look at a time: the next waits for the one before. */
   #queue: Promise<unknown> = Promise.resolve();
   #notified = false;
-  /** Scenes that stopped next to others, by revision: the next check runs each by itself. */
-  readonly #suspects = new Set<string>();
+  /** What checks did not get to, for the next one to start with. */
+  readonly #order = new RunOrder();
 
   constructor(options: FrameLooksOptions) {
     this.#options = options;
@@ -611,12 +643,14 @@ export class FrameLooks {
    * Runs scenes in the background for a check, each by itself in a compositor of its own, at its
    * first frame, in the middle and at its last one, and has the sounds made. A few run at a time;
    * what stopped then runs once more with nothing next to it, since one that hangs stops all. There
-   * is only so much time for it, waiting for people included: what did not run in it says so.
+   * is only so much time for it, waiting for people and for looks included: what did not run in it
+   * says so, and goes before others in the next checks, see `RunOrder`.
    */
   run(request: RunRequest, signal?: AbortSignal): Promise<readonly RanObject[]> {
+    const begun = performance.now();
     const late = AbortSignal.timeout(request.within * 1000);
     const over = signal ? AbortSignal.any([signal, late]) : late;
-    const scenes = this.#queue.then(() => this.#runScenes(request, over, signal));
+    const scenes = this.#queue.then(() => this.#runScenes(request, begun, over, signal));
     this.#queue = scenes.catch(() => undefined);
     const sounds = request.sounds.map((sound) => this.#runSound(request, sound, over, signal));
     return Promise.all([scenes, ...sounds]).then(([ran, ...made]) => [...ran, ...made]);
@@ -649,87 +683,122 @@ export class FrameLooks {
   }
 
   async #runScenes(
-    request: RunRequest,
+    { state, scenes, within, check }: RunRequest,
+    begun: number,
     over: AbortSignal,
     signal: AbortSignal | undefined,
   ): Promise<readonly RanObject[]> {
-    const { scenes } = request;
-    const results = Array.from<RanObject | undefined>({ length: scenes.length });
-    const keyOf = ({ scene }: SceneToRun) =>
-      `${scene}\n${sceneSourceOf(request.state, scene)?.revision}`;
+    const runs = scenes.map((request): SceneRun => ({
+      request,
+      scene: request.scene,
+      revision: sceneSourceOf(state, request.scene)?.revision,
+      ran: undefined,
+      isCrowded: false,
+      isCutShort: false,
+      needsAlone: false,
+      tookAll: false,
+      started: false,
+      wentFirst: false,
+    }));
+    this.#order.keepOnly((scene) => sceneSourceOf(state, scene) !== undefined);
+    const { first, together, last } = this.#order.turns(runs);
     let why: NotRun | undefined;
     let done = 0;
     this.#notified = true;
-    const runOne = async (index: number, isAlone: boolean): Promise<void> => {
+    const { busy: doing, hidden, watch } = this.#options;
+    const runOne = async (run: SceneRun, isAlone: boolean): Promise<void> => {
       try {
         await this.#free(over);
       } catch {
         why ??= this.#notRun(signal);
         return;
       }
-      this.#set({ kind: "rendering", done: Math.min(done, scenes.length), total: scenes.length });
-      const scene = scenes[index] as SceneToRun;
-      results[index] = await this.#runScene(request, scene, over, signal, isAlone);
+      this.#set({ kind: "rendering", done: Math.min(done, runs.length), total: runs.length });
+      run.wentFirst ||= done === 0;
+      run.started = true;
+      // Next to an export, or in the background, where the browser draws nothing, it has less than
+      // the whole check, also where that is over again before the check is.
+      let hasAll = performance.now() - begun < within * 1000 * START_OF_CHECK;
+      const notice = () => {
+        if (hidden() || doing() !== undefined) hasAll = false;
+      };
+      notice();
+      const unwatch = watch(notice);
+      const { ran, isCrowded } = await this.#runScene(
+        { state, check },
+        run.request,
+        over,
+        signal,
+        isAlone,
+      ).finally(unwatch);
+      const isLate = !ran.ran && ran.why.reason === "time";
+      run.ran = isCrowded ? undefined : ran;
+      run.isCutShort = run.isCrowded && isLate;
+      // Both stay when it runs once more by itself and is not done then either.
+      run.isCrowded ||= isCrowded;
+      // What started late and was not done may just as well be fine next to others.
+      run.needsAlone ||= !isAlone && (isCrowded || (isLate && hasAll));
+      run.tookAll = isAlone && isLate && hasAll;
       done += 1;
     };
-    const alone = scenes.flatMap((scene, index) =>
-      this.#suspects.has(keyOf(scene)) ? [index] : [],
-    );
-    const together = scenes.flatMap((_, index) => (alone.includes(index) ? [] : [index]));
-    const work = async () => {
-      for (let index = together.shift(); index !== undefined; index = together.shift()) {
+    const oneByOne = async (turn: readonly SceneRun[]) => {
+      for (const run of turn) {
         // oxlint-disable-next-line typescript/no-unnecessary-condition -- the one before may set it
         if (why) return;
-        await runOne(index, scenes.length === 1);
+        await runOne(run, true);
+      }
+    };
+    const waiting = [...together];
+    const work = async () => {
+      for (let run = waiting.shift(); run; run = waiting.shift()) {
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- the one before may set it
+        if (why) return;
+        await runOne(run, together.length === 1);
       }
     };
     try {
-      await Promise.all(Array.from({ length: Math.min(AT_ONCE, scenes.length) }, work));
-      if (scenes.length > 1) {
-        for (const [index, ran] of results.entries()) {
-          if (!maybeCrowded(ran)) continue;
-          this.#suspects.add(keyOf(scenes[index] as SceneToRun));
-          results[index] = undefined;
-          alone.push(index);
-        }
+      await oneByOne(first);
+      await Promise.all(Array.from({ length: Math.min(AT_ONCE, together.length) }, work));
+      // Before those that had a whole check once, which may well take all that is left.
+      await oneByOne([...runs.filter((run) => run.isCrowded), ...last]);
+      // Only now, all at once: of a check that people stopped, nothing but what it settled counts.
+      const isStopped = signal?.aborted === true;
+      for (const run of runs) {
+        if (run.ran && isSettled(run.ran)) this.#order.settled(run);
+        else if (!isStopped) this.#order.unsettled(run, run);
       }
-      for (const index of alone) {
-        const scene = scenes[index] as SceneToRun;
-        if (!why) await runOne(index, true);
-        const ran = results[index];
-        const isLate = !ran || (!ran.ran && ran.why.reason === "time");
-        if (!isLate) this.#suspects.delete(keyOf(scene));
-        else if (!signal?.aborted)
-          results[index] = {
-            kind: "scene",
-            id: scene.scene,
-            problems: [],
-            ran: false,
-            why: { ...this.#notRun(signal), reason: "time", crowded: true },
-          };
-      }
-      return scenes.map(
-        ({ scene }, index) =>
-          results[index] ?? {
-            kind: "scene",
-            id: scene,
-            problems: [],
-            ran: false,
-            why: why ?? this.#notRun(signal),
+      return runs.map((run): RanObject => {
+        const { ran, scene, isCrowded, isCutShort, started } = run;
+        if (ran && isSettled(ran)) return ran;
+        const what = { kind: "scene" as const, id: scene, problems: ran?.problems ?? [] };
+        if (isStopped) return { ...what, ran: false, why: { reason: "stopped" } };
+        const busy = !started && why?.reason === "time" ? why.busy : undefined;
+        const tookAll = this.#order.hadAll(run);
+        return {
+          ...what,
+          ran: false,
+          why: {
+            reason: "time",
+            ...(busy && { busy }),
+            ...(isCrowded && !tookAll && { crowded: true }),
+            ...(isCutShort && !tookAll && { cutShort: true }),
+            ...(tookAll && { tookAll: true }),
+            ...(this.#order.startsNext(run) && { startsNext: true }),
           },
-      );
+        };
+      });
     } finally {
       this.#set({ kind: "idle" });
     }
   }
 
   async #runScene(
-    { state, check }: RunRequest,
+    { state, check }: Pick<RunRequest, "state" | "check">,
     { scene, timeline, clip, moments }: SceneToRun,
     over: AbortSignal,
     signal: AbortSignal | undefined,
     isAlone: boolean,
-  ): Promise<RanObject> {
+  ): Promise<{ readonly ran: RanObject; readonly isCrowded: boolean }> {
     const full = buildRenderPlan(state, timeline);
     const plan = full && lookPlan(onlyClip(full, clip), RUN_SIDE);
     const what = { kind: "scene" as const, id: scene };
@@ -739,7 +808,13 @@ export class FrameLooks {
     const layer = plan?.layers[0];
     if (!plan || !heard || layer?.source.kind !== "scene") {
       const failure = { reason: "failed" as const, message: "No such clip" };
-      return { ...what, problems: [], ran: false, why: { reason: "failed", failure } };
+      const ran = {
+        ...what,
+        problems: [],
+        ran: false,
+        why: { reason: "failed", failure },
+      } as const;
+      return { ran, isCrowded: false };
     }
     const { revision } = layer.source;
     const compositor = this.#options.compositor(state, plan, fullOf(full), heard);
@@ -753,19 +828,17 @@ export class FrameLooks {
         check,
       });
       this.#options.checked?.(scene, revision);
-      return {
-        ...what,
-        problems: heard.problems,
-        ran: true,
-        moments: moments.map((_, at) => momentOf(result.cells[at] ?? { texts: [] })),
-      };
+      const seen = moments.map((_, at) => momentOf(result.cells[at] ?? { texts: [] }));
+      const ran = { ...what, problems: heard.problems, ran: true, moments: seen } as const;
+      return { ran, isCrowded: false };
     } catch (error) {
       const why: NotRun = over.aborted
         ? signal?.aborted
           ? { reason: "stopped" }
           : { reason: "time" }
         : { reason: "failed", failure: failureOf(error) };
-      return { ...what, problems: heard.problems, ran: false, why };
+      const ran = { ...what, problems: heard.problems, ran: false, why } as const;
+      return { ran, isCrowded: !isAlone && !heard.wasKnown && maybeCrowded(ran) };
     } finally {
       over.removeEventListener("abort", stop);
       compositor.dispose();

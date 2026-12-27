@@ -14,6 +14,8 @@ import {
   devPageOnly,
   expect,
   findCompositor,
+  group,
+  showTab,
   tab,
   test,
   waitSaved,
@@ -118,6 +120,29 @@ export async function importFolder(page: Page, folder: string): Promise<void> {
   await chooseFolder(page, folder);
   await openAnyway(page);
   await expect(tab(page, "preview")).toBeVisible();
+}
+
+/**
+ * Puts the code in front of the preview, as people do who drag its tab onto the picture. The page
+ * itself still shows, and so nothing tells the preview that nobody sees it.
+ */
+export async function coverPreview(page: Page): Promise<void> {
+  await showTab(page, "code");
+  const from = await tab(page, "code").boundingBox();
+  const to = await group(page, "preview").boundingBox();
+  if (!from || !to) throw new Error("No tab to drag");
+  const [x, y] = [from.x + from.width / 2, from.y + from.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 8, y + 8, { steps: 3 });
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await expectCovered(page);
+}
+
+export async function expectCovered(page: Page): Promise<void> {
+  await expect(content(page, "code")).toBeVisible();
+  await expect(content(page, "preview")).toBeHidden();
 }
 
 /** Opens a project that has one scene from this page on the timeline, from the start of it. */

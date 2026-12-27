@@ -120,7 +120,6 @@ describe("aq_check_run", () => {
         },
         "most likely a loop that never ends",
       ],
-      [{ reason: "time", crowded: true }, "while other scenes ran next to it"],
     ] as const) {
       const { call, caller } = runningOn((request) =>
         request.scenes.map(({ scene }): RanObject => ({
@@ -140,6 +139,45 @@ describe("aq_check_run", () => {
       expect(result.text).toContain("not run: scene title: ");
       expect(result.text).toContain(words);
       expect(result.data).toMatchObject({ notRun: 1 });
+    }
+  });
+
+  it("says of each scene there was no time for what became of it, and whether it is next", async () => {
+    const next = "; the next check that runs it starts with it";
+    for (const [why, words] of [
+      // As a sound that was not made in time: it is made next to the scenes, and has no turn.
+      [{ reason: "time" }, "not run within the 30 s of a check"],
+      [{ reason: "time", startsNext: true }, `not run within the 30 s of a check${next}`],
+      [
+        { reason: "time", busy: "exporting", startsNext: true },
+        `not run within 30 s: the user was exporting${next}`,
+      ],
+      [
+        { reason: "time", crowded: true, startsNext: true },
+        `it stopped while other scenes ran next to it, maybe because of one of them, and the 30 s of a check left no time to run it by itself${next}`,
+      ],
+      [
+        { reason: "time", crowded: true, cutShort: true },
+        "it stopped while other scenes ran next to it, maybe because of one of them, and run by itself after that, it was not done within the 30 s of the check",
+      ],
+      [
+        { reason: "time", tookAll: true },
+        "it ran by itself for the 30 s of a check and was not done",
+      ],
+    ] as const) {
+      const { call, caller } = runningOn((request) =>
+        request.scenes.map(({ scene }): RanObject => ({
+          kind: "scene",
+          id: scene,
+          ran: false,
+          why,
+          problems: [],
+        })),
+      );
+      await change(call);
+      caller.beginAnswer();
+      const { text } = await call("aq_check_run");
+      expect(text.split("\n")).toContain(`not run: scene title: ${words}`);
     }
   });
 

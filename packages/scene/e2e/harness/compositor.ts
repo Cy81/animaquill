@@ -111,7 +111,8 @@ const sceneOf = (id: number) => {
 
 function open(scene: OpenScene) {
   const { files, assets, entry, stage, fps, seed, startHidden, seekAtOnce, watchdog } = scene;
-  const { hello, loading, running, seekStallMs, replayBurst, replaysPerSecond } = watchdog ?? {};
+  const { hello, loading, running, seekStallMs, seekLimitMs, replayBurst, replaysPerSecond } =
+    watchdog ?? {};
   const { width, height } = scene.view ?? { width: 1280, height: 720 };
   const id = nextScene;
   nextScene += 1;
@@ -178,6 +179,7 @@ function open(scene: OpenScene) {
         running: running ?? WATCHDOG_RULES.limitMs.running,
       },
       seekStallMs: seekStallMs ?? WATCHDOG_RULES.seekStallMs,
+      seekLimitMs: seekLimitMs ?? WATCHDOG_RULES.seekLimitMs,
       // What a test asks for is meant as it says, however slow the computer is.
       ...(watchdog && { slowLimitMs: 0 }),
       replayBurst: replayBurst ?? WATCHDOG_RULES.replayBurst,
@@ -219,6 +221,10 @@ const methods: Readonly<Record<string, (...args: never[]) => unknown>> = {
   channels: (id: number, layer: string, channels: Readonly<Record<string, unknown>>) =>
     sceneOf(id).host.channels(layer, channels),
   resolution: (id: number, capture: number) => sceneOf(id).host.resolution(capture),
+  /** Takes the scenes off the screen, or puts them back, while the page they are in stays on it. */
+  offScreen: (is: boolean) => {
+    for (const frame of inUse()) frame.style.left = is ? "200vw" : "0";
+  },
   /** A frame that does not show takes no pictures. */
   show: (id: number, on: boolean) => {
     for (const frame of document.querySelectorAll("iframe")) {

@@ -197,6 +197,19 @@ describe("an export compositor", () => {
     compositor.dispose();
   });
 
+  it("is as good as invisible where nobody may see it, but not to the browser", () => {
+    const compositor = open({ unseen: "cover" });
+    const { style } = frame;
+    const opacity = Number(style["opacity"]);
+    // Of nothing at all the browser would draw nothing, and scenes in there get a frame a second.
+    expect(opacity).toBeGreaterThan(0);
+    // White on black is less than half a step of the 255 that way.
+    expect(opacity).toBeLessThan(0.5 / 255);
+    expect(style["visibility"]).toBeUndefined();
+    expect(style["display"]).toBeUndefined();
+    compositor.dispose();
+  });
+
   it("first says what it is for, so that it never draws anything by itself", () => {
     const saved = plan();
     const compositor = open({ plan: saved });

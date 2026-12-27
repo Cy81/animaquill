@@ -58,9 +58,6 @@ const DEADLINE_RULES = { ...WATCHDOG_RULES, slowLimitMs: 0 };
 /** Going over a clip and back again should not cost a new process each way. */
 const LINGER_MS = 3000;
 
-/** How long a frame of the screen takes at most, on this page, when it is on the screen at all. */
-const SCREEN_FRAME_MS = 250;
-
 /** How far ahead of the sound a playing scene can get, see `#stayIfAhead`. */
 const PAUSE_SLACK_MS = 500;
 /**
@@ -293,19 +290,6 @@ function whileOnScreen(run: () => void, ms: number): () => void {
     run();
   }, GRACE_STEP_MS);
   return () => clearInterval(timer);
-}
-
-/**
- * Runs something if this page is on the screen right now. Behind another tab nothing gets painted,
- * also in the scenes, which nobody can see and nobody needs to hear. The page cannot ask whether it
- * shows, but it gets no frames of the screen either.
- */
-function whenOnScreen(run: () => void): void {
-  const frame = requestAnimationFrame(() => {
-    clearTimeout(timer);
-    run();
-  });
-  const timer = setTimeout(() => cancelAnimationFrame(frame), SCREEN_FRAME_MS);
 }
 
 /**
@@ -1459,7 +1443,6 @@ export class SceneLayers {
     const tell = () => this.#options.send({ type: "scene-problem", layer: id, revision, problem });
     // A scene without WebGL often throws, and there is nothing wrong with its code.
     if (this.#isHeldBack(run) && !run.isAgain) run.unsaid.push(tell);
-    else if (problem.code === "capture-timeout") whenOnScreen(tell);
     else tell();
     if (run === entry.next && isNotCode(problem)) {
       const { message = "" } = problem;
@@ -1479,6 +1462,10 @@ export class SceneLayers {
       // Nothing else is coming to say that it got there.
       if (run === entry.next && this.#setup?.stage === "plain") this.#takeOver(entry, run);
       if (run === entry.current) this.#sayReady(entry);
+      // Its first picture can be long in coming where nobody sees this page. What was said of the
+      // code before it is over all the same: this one runs.
+      else if (run === entry.next && entry.status.state === "stopped" && !this.#isBehind(entry))
+        this.#setStatus(entry, { state: "ready" }, run);
     } else if (state === "unsupported") {
       this.#canCapture = false;
       for (const other of this.#entries.values()) {

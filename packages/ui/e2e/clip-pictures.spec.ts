@@ -3,13 +3,14 @@ import {
   canCapture,
   chooseFolder,
   colorAt,
+  coverPreview,
   goTo,
   importFolder,
   openForScenes,
   previewButton,
   projectFolder,
 } from "./scene-support.ts";
-import { content, expect, group, showTab, tab, test } from "./support.ts";
+import { content, expect, tab, test } from "./support.ts";
 
 /** The pictures of scenes on the timeline, and what they must not cost. */
 
@@ -44,8 +45,6 @@ const pixelsOf = (page: Page, color: readonly [number, number, number]) =>
     }, color);
 
 interface Heard {
-  /** When the compositor of the preview said hello last, or 0. */
-  hello: number;
   /** What the preview said of its scenes, by clip, and when. */
   readonly statuses: { layer: string; state: string; at: number }[];
   /** When the first compositor for small pictures was put into the page, or 0. */
@@ -56,7 +55,7 @@ interface Heard {
 const listen = (page: Page) =>
   page.addInitScript(() => {
     if (window !== window.top) return;
-    const heard: Heard = { hello: 0, statuses: [], pictures: 0 };
+    const heard: Heard = { statuses: [], pictures: 0 };
     Object.assign(window, { aqHeard: heard });
     addEventListener("message", (event) => {
       const preview = document.querySelector<HTMLIFrameElement>(
@@ -64,7 +63,6 @@ const listen = (page: Page) =>
       );
       if (!preview || event.source !== preview.contentWindow) return;
       const { type, layer, status } = event.data ?? {};
-      if (type === "ready") heard.hello = performance.now();
       if (type !== "scene-status") return;
       heard.statuses.push({ layer, state: status.state, at: performance.now() });
     });
@@ -88,6 +86,15 @@ const redAndGreen = () =>
     { scene: "a", start: "0", duration: "5" },
     { scene: "b", start: "10", duration: "5" },
   ]);
+
+/** As from far away: it takes a while until the scene at the playhead is there. */
+const slowScenes = (page: Page) =>
+  page.route(/\/scene\.html/, async (route) => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 4000);
+    });
+    await route.continue().catch(() => {});
+  });
 
 const showsRedAndGreen = async (page: Page) => {
   for (const color of [
@@ -199,13 +206,7 @@ test("give way in the middle of one without a word about it", async ({ page }) =
 
 test("start no small picture before the preview has its own", async ({ page }) => {
   test.setTimeout(120_000);
-  // As from far away: it takes a while until the scene at the playhead is there.
-  await page.route(/\/scene\.html/, async (route) => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 4000);
-    });
-    await route.continue().catch(() => {});
-  });
+  await slowScenes(page);
   await listen(page);
   await openForScenes(page);
   await importFolder(page, redAndGreen());
@@ -216,34 +217,24 @@ test("start no small picture before the preview has its own", async ({ page }) =
   await showsRedAndGreen(page);
 });
 
-test("do not wait for a preview behind another tab, where nothing is drawn", async ({ page }) => {
+test("do not wait for a preview behind another tab, which nobody sees", async ({ page }) => {
   test.setTimeout(120_000);
+  // Its scenes get ready there as well, so only a slow one tells whether anything waited for it.
+  await slowScenes(page);
   await listen(page);
   await openForScenes(page);
   // Without any code in it, so that there is nothing to ask about.
   await chooseFolder(page, projectFolder({}, []));
   await expect(tab(page, "preview")).toBeVisible();
-  // Dropped onto the picture, the code joins the preview and stands in front of it.
-  await showTab(page, "code");
-  const from = await tab(page, "code").boundingBox();
-  const to = await group(page, "preview").boundingBox();
-  if (!from || !to) throw new Error("No tab to drag");
-  const [x, y] = [from.x + from.width / 2, from.y + from.height / 2];
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + 8, y + 8, { steps: 3 });
-  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
-  await page.mouse.up();
-  await expect(content(page, "code")).toBeVisible();
-  await expect(content(page, "preview")).toBeHidden();
+  await coverPreview(page);
   expect((await heardIn(page)).pictures).toBe(0);
 
   await importFolder(page, redAndGreen());
-  await expect.poll(async () => (await heardIn(page)).pictures, { timeout: 60_000 }).not.toBe(0);
+  await expect.poll(() => readyAt(page, "clip0"), { timeout: 60_000 }).not.toBe(0);
+  const { pictures } = await heardIn(page);
+  expect(pictures).not.toBe(0);
+  expect(pictures).toBeLessThan(await readyAt(page, "clip0"));
   await expect(content(page, "preview")).toBeHidden();
-  const { hello, pictures } = await heardIn(page);
-  // Waiting for its scene would take 20 seconds from there.
-  expect(pictures - hello).toBeLessThan(12_000);
   await expect.poll(() => pixelsOf(page, [32, 192, 64]), { timeout: 60_000 }).toBeGreaterThan(500);
 });
 

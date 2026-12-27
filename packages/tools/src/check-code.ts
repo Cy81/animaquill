@@ -137,12 +137,19 @@ const BUSY = {
 
 function whyNot(why: NotRun): string {
   switch (why.reason) {
-    case "time":
-      return why.busy
-        ? `not run within ${RUN_SECONDS} s: ${BUSY[why.busy]}`
-        : why.crowded
-          ? `it stopped while other scenes ran next to it, maybe because of one of them, and the ${RUN_SECONDS} s of a check left no time to run it by itself; the next check does`
-          : `not run within the ${RUN_SECONDS} s of a check`;
+    case "time": {
+      const next = why.startsNext ? "; the next check that runs it starts with it" : "";
+      if (why.busy) return `not run within ${RUN_SECONDS} s: ${BUSY[why.busy]}${next}`;
+      if (why.tookAll)
+        return `it ran by itself for the ${RUN_SECONDS} s of a check and was not done`;
+      if (why.crowded) {
+        const then = why.cutShort
+          ? `run by itself after that, it was not done within the ${RUN_SECONDS} s of the check`
+          : `the ${RUN_SECONDS} s of a check left no time to run it by itself`;
+        return `it stopped while other scenes ran next to it, maybe because of one of them, and ${then}${next}`;
+      }
+      return `not run within the ${RUN_SECONDS} s of a check${next}`;
+    }
     case "stopped":
       return "the task was stopped";
     case "failed":

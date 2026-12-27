@@ -23,6 +23,8 @@ describe("readFromScene", () => {
     [{ type: "position", frame: 7.5 }],
     [{ type: "handles", frame: 0.25, handles: [] }],
     [{ type: "progress", frame: 7 }],
+    [{ type: "screen", waits: true }],
+    [{ type: "screen", waits: false }],
     [{ type: "problem", problem }],
     [{ type: "pong", nonce: 9 }],
     [{ type: "objects", registration: '{"objects":[],"elements":[],"complete":true}' }],

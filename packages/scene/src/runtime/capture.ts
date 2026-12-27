@@ -2,6 +2,7 @@ import type { ScenePicture } from "../protocol.ts";
 import { boxOf, type CanvasBox, type Clip, type Cutting } from "./canvas-box.ts";
 import { layersIn, nameOf, type CanvasLayers, type PageMoves } from "./layers.ts";
 import { bodyEffects, rootEffects, type BodyEffects, type RootEffects } from "./page-effects.ts";
+import { watchScreen } from "./screen.ts";
 import {
   makeBoxes,
   makeCover,
@@ -13,8 +14,8 @@ import {
 } from "./stage.ts";
 
 /**
- * How long a picture waits for the browser to paint. A frame that is hidden gets no paint at all,
- * and a walk through time cannot wait for that. Nobody is looking then anyway.
+ * How long a picture waits for the browser to paint. A page that nobody sees gets no paint at all,
+ * and a walk through time cannot wait for that.
  */
 const PAINT_LIMIT_MS = 1000;
 
@@ -47,6 +48,8 @@ export interface CaptureHooks {
   sleep(ms: number): Promise<void>;
   /** Runs something on the next frame of the screen, whenever that comes. */
   onScreenFrame(run: () => void): void;
+  /** Has another picture taken of the frame the scene is on, once nothing else is under way. */
+  again(): void;
   /** Makes the pictures instead of the browser, which has them on the graphics card. */
   readonly copy?: ((canvas: HTMLCanvasElement) => ImageBitmap) | undefined;
 }
@@ -175,8 +178,13 @@ export function startCapture(
   const makeImage: (from: HTMLCanvasElement) => ImageBitmap | Promise<ImageBitmap> =
     hooks.copy ?? createImageBitmap.bind(window);
   let onPaint: (() => void) | undefined;
-  /** The frame that was asked for last, which is the only one worth another try. */
-  let latest = -1;
+  /**
+   * The last paint came before the browser had anything to draw the page from, see `drawn`. This
+   * tells whether a frame of the screen came since the first one that did.
+   */
+  let wasTooEarly: (() => boolean) | undefined;
+  /** Another picture is to be taken with the next frame of the screen. */
+  let isWaiting = false;
   let stopped = false;
   /** What the canvas gets with the next paint. */
   let size: PixelSize | undefined;
@@ -556,7 +564,26 @@ export function startCapture(
     fade(onRoot.opacity);
   };
 
-  /** Whether the canvas holds what the document shows now. */
+  /**
+   * Has the picture taken again once the browser draws this page, which can be long from now. It
+   * takes its turn behind whatever the scene does then: two pictures at a time would take the paint
+   * away from each other. Where one waits for its paint by that time, that is the one to see.
+   */
+  const takeAgain = () => {
+    if (isWaiting) return;
+    isWaiting = true;
+    hooks.onScreenFrame(() => {
+      isWaiting = false;
+      if (!stopped && !onPaint) hooks.again();
+    });
+  };
+
+  /**
+   * Whether the canvas holds what the document shows now. The first paint after nobody saw the page
+   * can come before the browser has recorded what is on it, and drawing throws an
+   * `InvalidStateError` then. By the next frame it has, so it only counts once one came in between:
+   * something else can ask for a picture right after the first, still within the same frame.
+   */
   const drawn = () =>
     new Promise<boolean>((resolve) => {
       // The browser paints none of the canvases, and they still say what the scene has for them.
@@ -569,9 +596,14 @@ export function startCapture(
         }
         try {
           draw(arranged);
+          wasTooEarly = undefined;
           resolve(true);
-        } catch {
-          hooks.report("capture-failed");
+        } catch (error) {
+          // Not by its class: code of the project can put something else in the place of that.
+          const isTooEarly = (error as Partial<Error> | null)?.name === "InvalidStateError";
+          if (!isTooEarly || wasTooEarly?.()) hooks.report("capture-failed");
+          else takeAgain();
+          wasTooEarly = isTooEarly ? (wasTooEarly ?? watchScreen(hooks.onScreenFrame)) : undefined;
           resolve(false);
         }
       };
@@ -580,16 +612,16 @@ export function startCapture(
 
   async function take(frame: number): Promise<void> {
     if (stopped) return;
-    latest = frame;
+    const isOnScreen = watchScreen(hooks.onScreenFrame);
     const painted = await Promise.race([drawn(), hooks.sleep(PAINT_LIMIT_MS)]);
     if (stopped) return;
     if (painted === undefined) {
-      // People moved on behind another tab. When they come back, this is what they should see.
       onPaint = undefined;
-      hooks.report("capture-timeout");
-      hooks.onScreenFrame(() => {
-        if (latest === frame) void take(frame);
-      });
+      if (isOnScreen()) hooks.report("capture-timeout");
+      // Nobody sees the page, so there is nothing to say, and its next paint is a first one again.
+      else wasTooEarly = undefined;
+      // Where people went on meanwhile, this is what they should see when they come back.
+      takeAgain();
     }
     if (!painted) return;
     try {

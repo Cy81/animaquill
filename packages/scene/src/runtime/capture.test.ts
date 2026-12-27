@@ -39,6 +39,7 @@ function setup({
   const sent: ScenePicture[] = [];
   const reported: string[] = [];
   const wake: (() => void)[] = [];
+  const again = vi.fn();
   const image = { width: 1, close: vi.fn() };
   const made = makesImages ? Promise.resolve(image) : Promise.reject(new Error("no"));
   vi.stubGlobal(
@@ -69,6 +70,7 @@ function setup({
       animations: () => [],
       sleep: () => new Promise((resolve) => wake.push(resolve)),
       onScreenFrame: (run) => screen.push(run),
+      again,
       copy,
     },
     {
@@ -123,6 +125,7 @@ function setup({
     nested,
     sent,
     reported,
+    again,
     screenFrame,
     listeners,
     wake,
@@ -166,6 +169,7 @@ describe("taking a picture", () => {
     later.paint();
     later.paint();
     await Promise.resolve();
+    expect(later.again).not.toHaveBeenCalled();
     expect(later.sent).toEqual([]);
   });
 
@@ -203,35 +207,165 @@ describe("taking a picture", () => {
     expect(resize).toHaveBeenCalledTimes(1);
   });
 
-  it("goes on when there is no paint, and says so: a hidden frame gets none", async () => {
-    const { capture, wake, sent, reported } = setup();
+  it("goes on when there is no paint, and says so where the page is on the screen", async () => {
+    const { capture, wake, screenFrame, sent, reported } = setup();
     const taking = capture?.take(7);
+    screenFrame();
     wake[0]?.();
     await taking;
     expect(sent).toEqual([]);
     expect(reported).toEqual(["capture-timeout"]);
   });
 
-  it("tries again when the screen comes back, for what is still the latest frame", async () => {
-    const { capture, wake, screenFrame, paint, sent, image } = setup();
+  it("says nothing where nobody sees the page, also when it shows again right after", async () => {
+    const { capture, wake, screenFrame, sent, reported } = setup();
     const taking = capture?.take(7);
     wake[0]?.();
     await taking;
     screenFrame();
-    paint();
-    await vi.waitFor(() => expect(sent).toEqual([{ frame: 7, image }]));
+    expect(sent).toEqual([]);
+    expect(reported).toEqual([]);
   });
 
-  it("leaves that when another frame was asked for in the meantime", async () => {
-    const { capture, wake, screenFrame, paint, sent } = setup();
+  it("has it taken again when the screen comes back, by whoever moves the scene", async () => {
+    const { capture, canvas, wake, again, screenFrame, paint, sent, image } = setup();
+    const taking = capture?.take(7);
+    wake[0]?.();
+    await taking;
+    expect(again).not.toHaveBeenCalled();
+    screenFrame();
+    expect(again).toHaveBeenCalledTimes(1);
+    // Not by itself: that could be in the middle of something else.
+    expect(canvas.requestPaint).toHaveBeenCalledTimes(1);
+    const retaking = capture?.take(7);
+    paint();
+    await retaking;
+    expect(sent).toEqual([{ frame: 7, image }]);
+  });
+
+  it("has it taken again once, however many it missed", async () => {
+    const { capture, wake, again, screenFrame } = setup();
+    for (const frame of [7, 8, 9]) {
+      const taking = capture?.take(frame);
+      for (const run of wake.splice(0)) run();
+      await taking;
+    }
+    screenFrame();
+    expect(again).toHaveBeenCalledTimes(1);
+    screenFrame();
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves that to the next picture when one waits for the screen already", async () => {
+    const { capture, wake, again, paint, sent } = setup();
     const first = capture?.take(7);
     wake[0]?.();
     await first;
     const second = capture?.take(8);
-    screenFrame();
     paint();
     await second;
     expect(sent.map(({ frame }) => frame)).toEqual([8]);
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  describe("before the browser has recorded what is on the page", () => {
+    const tooEarly = () => {
+      throw new DOMException("No cached paint record for element.", "InvalidStateError");
+    };
+
+    it("tries once more with the next frame, and says nothing", async () => {
+      const { capture, context, paint, screenFrame, again, sent, reported, image } = setup();
+      context.drawElementImage?.mockImplementationOnce(tooEarly);
+      const taking = capture?.take(7);
+      paint();
+      await taking;
+      expect(again).not.toHaveBeenCalled();
+      screenFrame();
+      expect(again).toHaveBeenCalledTimes(1);
+      const retaking = capture?.take(7);
+      paint();
+      await retaking;
+      expect(sent).toEqual([{ frame: 7, image }]);
+      expect(reported).toEqual([]);
+    });
+
+    it("says so the second time in a row, and stops trying", async () => {
+      const { capture, context, paint, screenFrame, again, sent, reported } = setup();
+      context.drawElementImage?.mockImplementation(tooEarly);
+      for (const known of [[], ["capture-failed"]]) {
+        const taking = capture?.take(7);
+        paint();
+        await taking;
+        expect(reported).toEqual(known);
+        screenFrame();
+      }
+      expect(again).toHaveBeenCalledTimes(1);
+      expect(sent).toEqual([]);
+    });
+
+    it("does not count another one within the same frame, which has nothing recorded either", async () => {
+      const { capture, context, listeners, paint, screenFrame, again, sent, reported } = setup();
+      context.drawElementImage
+        ?.mockImplementationOnce(tooEarly)
+        .mockImplementationOnce(tooEarly)
+        .mockImplementationOnce(tooEarly);
+      // An image that got decoded asks for one of its own right after the first.
+      for (let round = 0; round < 3; round += 1) {
+        const taking = capture?.take(7);
+        for (const listener of listeners) listener();
+        await taking;
+      }
+      expect(reported).toEqual([]);
+      screenFrame();
+      expect(again).toHaveBeenCalledTimes(1);
+      const retaking = capture?.take(7);
+      paint();
+      await retaking;
+      expect(sent.map(({ frame }) => frame)).toEqual([7]);
+      expect(reported).toEqual([]);
+    });
+
+    it("knows that also where code of the project replaced the class of such errors", async () => {
+      const { capture, context, paint, reported } = setup();
+      const error = new DOMException("No cached paint record for element.", "InvalidStateError");
+      vi.stubGlobal("DOMException", vi.fn());
+      context.drawElementImage?.mockImplementationOnce(() => {
+        throw error;
+      });
+      const taking = capture?.take(7);
+      paint();
+      await taking;
+      expect(reported).toEqual([]);
+    });
+
+    it.each(["drew it", "had nobody look"])("starts over once the browser %s", async (between) => {
+      const { capture, context, paint, wake, reported } = setup();
+      const early = async () => {
+        context.drawElementImage?.mockImplementationOnce(tooEarly);
+        const taking = capture?.take(7);
+        paint();
+        await taking;
+      };
+      await early();
+      wake.splice(0);
+      const taking = capture?.take(7);
+      if (between === "drew it") paint();
+      else wake[0]?.();
+      await taking;
+      await early();
+      expect(reported).toEqual([]);
+    });
+
+    it("does not try again once it stopped", async () => {
+      const { capture, context, paint, screenFrame, again } = setup();
+      context.drawElementImage?.mockImplementation(tooEarly);
+      const taking = capture?.take(7);
+      paint();
+      await taking;
+      capture?.stop();
+      screenFrame();
+      expect(again).not.toHaveBeenCalled();
+    });
   });
 
   it("a paint that comes too late does not draw anything any more", async () => {
@@ -243,8 +377,8 @@ describe("taking a picture", () => {
     expect(context.drawElementImage).not.toHaveBeenCalled();
   });
 
-  it("says so when the browser cannot draw it, and goes on", async () => {
-    const { capture, context, paint, sent, reported } = setup();
+  it("says so at once when the browser cannot draw it for another reason, and goes on", async () => {
+    const { capture, context, paint, screenFrame, again, sent, reported } = setup();
     context.drawElementImage?.mockImplementation(() => {
       throw new Error("no");
     });
@@ -253,6 +387,8 @@ describe("taking a picture", () => {
     await taking;
     expect(sent).toEqual([]);
     expect(reported).toEqual(["capture-failed"]);
+    screenFrame();
+    expect(again).not.toHaveBeenCalled();
   });
 
   it("says so when there is no image to be had, and goes on", async () => {

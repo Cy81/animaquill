@@ -2,8 +2,8 @@ import { ProjectStore } from "@animaquill/core";
 import { memoryChatImages } from "@animaquill/host";
 import { StillFailed, type FullPicture, type LookSpec } from "@animaquill/render";
 import { createProject, writeProject } from "@animaquill/schema";
-import type { LookRequest } from "@animaquill/tools";
-import { describe, expect, it, vi } from "vitest";
+import type { LookRequest, RanObject } from "@animaquill/tools";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { losingOnce } from "../export/compositor-support.ts";
 import { FrameLooks, lookPlan, type FrameLooksOptions } from "./looks.ts";
 
@@ -320,8 +320,8 @@ describe("pictures before and after a change, for people", () => {
 });
 
 describe("running code for a check", () => {
-  /** A project with two clips that show scenes. */
-  function withScenes() {
+  /** A project with clips that show scenes, of which those `changed` have other code. */
+  function withScenes(ids: readonly string[] = ["a", "b"], changed = "") {
     const store = openStore();
     const add = (id: string, start: string) => [
       {
@@ -329,7 +329,7 @@ describe("running code for a check", () => {
         params: {
           id,
           manifest: { name: id, entry: "index.html", runtime: 1 },
-          files: { "index.html": "<p>x</p>" },
+          files: { "index.html": changed.includes(id) ? "<p>y</p>" : "<p>x</p>" },
         },
       },
       {
@@ -344,7 +344,7 @@ describe("running code for a check", () => {
         },
       },
     ];
-    const done = store.executeBatch([...add("a", "0"), ...add("b", "1")] as never);
+    const done = store.executeBatch(ids.flatMap((id, index) => add(id, `${index}`)) as never);
     if (!done.ok) throw new Error(JSON.stringify(done.error));
     return store.getState();
   }
@@ -388,7 +388,11 @@ describe("running code for a check", () => {
       check: {},
     });
     expect(ran).toEqual([
-      expect.objectContaining({ id: "a", ran: false, why: { reason: "time", busy: "exporting" } }),
+      expect.objectContaining({
+        id: "a",
+        ran: false,
+        why: { reason: "time", busy: "exporting", startsNext: true },
+      }),
     ]);
     expect(look).not.toHaveBeenCalled();
     expect(checked).not.toHaveBeenCalled();
@@ -419,6 +423,24 @@ describe("running code for a check", () => {
       { ran: false, why: { reason: "failed", failure: { reason: "scene", state: "stopped" } } },
       { kind: "sound", ran: false, why: { reason: "sound-failed", message: "time" } },
     ]);
+  });
+
+  it("does not say of a sound that the next check starts with it", async () => {
+    const { looks } = setUp({
+      makeSound: (_state, _sound, over) =>
+        new Promise((_, failed) =>
+          over.addEventListener("abort", () => failed(new Error("too late"))),
+        ),
+    });
+    const [ding] = await looks.run({
+      state: withScenes(),
+      scenes: [],
+      sounds: ["ding"],
+      within: 0.05,
+      check: {},
+    });
+    expect(ding).toMatchObject({ id: "ding", ran: false });
+    expect(ding && !ding.ran && ding.why).toEqual({ reason: "time" });
   });
 
   it("runs what stopped next to others once more by itself, and blames only the one that hangs", async () => {
@@ -510,5 +532,437 @@ describe("running code for a check", () => {
     });
     expect(a?.problems).toMatchObject([{ problem: { params: { reason: "flood" } } }]);
     expect(stopped).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Checks whose time is over when the test says so, of scenes that are done at once, that go on
+   * until they are taken away (`waits`), that do so too but stop whatever runs next to them, and
+   * themselves with it, after `hangSeconds` (`hangs`), or of which the page knows that they stopped
+   * before (`known`).
+   */
+  function checking(how: Record<string, "waits" | "hangs" | "known">, hangSeconds = 0) {
+    const heard = vi.fn();
+    const ids = ["a", "b", "c", "d", "e"];
+    const state = withScenes(ids);
+    /** What runs now, by scene, with what stops it. */
+    const running = new Map<string, () => void>();
+    const started: string[] = [];
+    let now = 0;
+    let time = new AbortController();
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => time.signal);
+    const parts = setUp({
+      heard,
+      compositor: (_, plan, _full, ears) => {
+        const layer = plan.layers[0];
+        const source = layer?.source;
+        if (!layer || source?.kind !== "scene") throw new Error("no scene");
+        const id = source.scene;
+        let takeAway = () => {};
+        return {
+          look: (spec) =>
+            new Promise((done, failed) => {
+              const stop = (ran: boolean) => {
+                const status = { state: "stopped", reason: "silent" } as const;
+                running.delete(id);
+                ears?.status(layer.id, status, ran ? source : undefined);
+                failed(new StillFailed({ reason: "scene", layer: layer.id, status } as never));
+              };
+              takeAway = () => {
+                running.delete(id);
+                failed(new DOMException("Export stopped", "AbortError"));
+              };
+              if (how[id] === "known") {
+                stop(false);
+                return;
+              }
+              started.push(id);
+              running.set(id, () => stop(true));
+              if (how[id] === "waits") return;
+              // Once all that run together have started.
+              setTimeout(() => {
+                if (!running.has(id)) return;
+                if (how[id] === "hangs") {
+                  if (running.size === 1) return;
+                  now += hangSeconds * 1000;
+                  for (const stopOne of running.values()) stopOne();
+                  return;
+                }
+                running.delete(id);
+                const cells = spec.cells.map(() => ({ texts: [] }));
+                done({ image: new Blob(["jpeg"]), width: 1, height: 1, cells });
+              });
+            }),
+          dispose: () => takeAway(),
+        };
+      },
+    });
+    const check = (scenes: string, signal?: AbortSignal, project = state) => {
+      time = new AbortController();
+      started.length = 0;
+      const requests = [...scenes].map((id) => run(id, ids.indexOf(id)));
+      return parts.looks.run(
+        { state: project, scenes: requests, sounds: [], within: 30, check: {} },
+        signal,
+      );
+    };
+    return {
+      ...parts,
+      how,
+      heard,
+      started,
+      check,
+      /** Until these run, and nothing else. */
+      until: (scenes: string) =>
+        vi.waitFor(() => expect([...running.keys()].join("")).toBe(scenes)),
+      /** Until so many have started, and before any of them is done or hangs: that takes a timer. */
+      untilStarted: async (count: number) => {
+        for (let turn = 0; started.length < count && turn < 1000; turn += 1)
+          await Promise.resolve();
+        expect(started).toHaveLength(count);
+      },
+      /** So many seconds go by on the clock. */
+      pass: (seconds: number) => {
+        now += seconds * 1000;
+      },
+      end: () => time.abort(),
+    };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  const time = { reason: "time" } as const;
+  const whys = (results: readonly RanObject[]) =>
+    results.map((result) => (result.ran ? "ran" : result.why));
+
+  it("starts with what stopped next to others and had no time to run by itself", async () => {
+    const { how, started, check, until, end } = checking({ a: "hangs" });
+    const answer = check("abc");
+    await vi.waitFor(() => expect(started.join("")).toBe("abca"));
+    end();
+    const stopped = { ...time, crowded: true };
+    expect(whys(await answer)).toEqual([
+      { ...time, tookAll: true },
+      { ...stopped, startsNext: true },
+      stopped,
+    ]);
+    // Those two before anything else, one after the other, and that is all it takes.
+    how["b"] = "waits";
+    const next = check("abcd");
+    await until("b");
+    expect(started.join("")).toBe("b");
+    end();
+    // There was no time for `a` this time, and what is wrong with it is still the same.
+    expect(whys(await next)).toEqual([
+      { ...time, tookAll: true },
+      { ...time, tookAll: true },
+      { ...time, startsNext: true },
+      time,
+    ]);
+    const last = check("cda");
+    await until("a");
+    expect(started.join("")).toBe("cda");
+    end();
+    expect(whys(await last)).toEqual(["ran", "ran", { ...time, tookAll: true }]);
+  });
+
+  it("starts by itself again with what stopped, ran by itself late and was not done", async () => {
+    // The hang takes five seconds of the check, so that `a` does not have all of it after that.
+    const { started, check, until, end } = checking({ a: "hangs" }, 5);
+    const answer = check("ab");
+    await vi.waitFor(() => expect(started.join("")).toBe("aba"));
+    end();
+    // `a` ran twice, the second time cut short, and `b` did not get to that.
+    expect(whys(await answer)).toEqual([
+      { ...time, crowded: true, cutShort: true, startsNext: true },
+      { ...time, crowded: true },
+    ]);
+    const next = check("cab");
+    await until("a");
+    expect(started.join("")).toBe("a");
+    end();
+    await next;
+  });
+
+  it("runs what is owed one by one, and answers in the order asked for all the same", async () => {
+    const { how, started, check, until, end } = checking({ a: "waits", b: "waits", c: "waits" });
+    const answer = check("abcde");
+    await until("abc");
+    end();
+    expect(whys(await answer)).toEqual([{ ...time, startsNext: true }, time, time, time, time]);
+    for (const id of "abc") delete how[id];
+    const ran = await check("edcba");
+    expect(whys(ran)).toEqual(["ran", "ran", "ran", "ran", "ran"]);
+    expect(started.join("")).toBe("abcde");
+    expect(ran.map(({ id }) => id).join("")).toBe("edcba");
+  });
+
+  it("has what had no turn in front of the others that run together", async () => {
+    const { looks, change, started, check, end } = checking({});
+    change({ busy: "exporting" });
+    const answer = check("cd");
+    await vi.waitFor(() => expect(looks.getSnapshot()).toEqual({ kind: "exporting" }));
+    end();
+    const busy = { ...time, busy: "exporting" };
+    expect(whys(await answer)).toEqual([{ ...busy, startsNext: true }, busy]);
+    change({ busy: undefined });
+    await check("abcde");
+    expect(started.slice(0, 3).join("")).toBe("cda");
+  });
+
+  it("runs by itself what was not done when the time was over, before anything else", async () => {
+    const { how, started, check, until, end } = checking({ b: "waits" });
+    const answer = check("ab");
+    await until("b");
+    end();
+    expect(whys(await answer)).toEqual(["ran", { ...time, startsNext: true }]);
+    const next = check("acb");
+    await until("b");
+    expect(started.join("")).toBe("b");
+    end();
+    expect(whys(await next)).toEqual([
+      { ...time, startsNext: true },
+      time,
+      { ...time, tookAll: true },
+    ]);
+    // It had its check: the others go first, and it comes after them.
+    delete how["b"];
+    expect(whys(await check("bac"))).toEqual(["ran", "ran", "ran"]);
+    expect(started.join("")).toBe("acb");
+  });
+
+  it("owes a whole check to what started late in one, also for having waited in line", async () => {
+    const { looks, change, check, until, pass, end } = checking({ a: "waits" });
+    change({ busy: "exporting" });
+    // A look is in front of it, and waits for the export.
+    const look = looks.look(request(), true);
+    const answer = check("a");
+    await vi.waitFor(() => expect(looks.getSnapshot()).toEqual({ kind: "exporting" }));
+    pass(3);
+    change({ busy: undefined });
+    await look;
+    await until("a");
+    end();
+    expect(whys(await answer)).toEqual([{ ...time, startsNext: true }]);
+    const next = check("a");
+    pass(2.9);
+    await until("a");
+    end();
+    expect(whys(await next)).toEqual([{ ...time, tookAll: true }]);
+  });
+
+  it("counts a scene that is the only one asked for as one that ran by itself", async () => {
+    const { check, until, end } = checking({ a: "waits" });
+    const answer = check("a");
+    await until("a");
+    end();
+    expect(whys(await answer)).toEqual([{ ...time, tookAll: true }]);
+  });
+
+  it.each([
+    ["the page went to the background", { hidden: true }, { hidden: false }],
+    ["an export ran", { busy: "exporting" }, { busy: undefined }],
+    ["people played", { busy: "playing" }, { busy: undefined }],
+  ] as const)(
+    "does not say that it ran the whole check where %s for a while",
+    async (_, from, to) => {
+      const { change, check, until, pass, end } = checking({ a: "waits" });
+      const answer = check("a");
+      await until("a");
+      pass(1);
+      change(from);
+      pass(28);
+      change(to);
+      end();
+      expect(whys(await answer)).toEqual([{ ...time, startsNext: true }]);
+    },
+  );
+
+  it("says that the next check starts with it only of the one that it does start with", async () => {
+    const { how, started, check, until, end } = checking({ a: "waits", b: "waits", c: "waits" });
+    const said = async (answer: Promise<readonly RanObject[]>) =>
+      (await answer)
+        .filter((result) => !result.ran && "startsNext" in result.why)
+        .map(({ id }) => id)
+        .join("");
+    const answer = check("abcde");
+    await until("abc");
+    end();
+    expect(await said(answer)).toBe("a");
+    const next = check("edcba");
+    await until("a");
+    expect(started.join("")).toBe("a");
+    end();
+    expect(await said(next)).toBe("b");
+    // Another conversation asks for others in between, and one of those is not done either.
+    how["e"] = "waits";
+    const other = check("e");
+    await until("e");
+    end();
+    expect(whys(await other)).toEqual([{ ...time, tookAll: true }]);
+    const last = check("edcba");
+    await until("b");
+    expect(started.join("")).toBe("b");
+    end();
+    await last;
+  });
+
+  it("has those that had a whole check take turns, so that none keeps the others away", async () => {
+    const { how, started, check, until, end } = checking({ a: "waits", b: "waits" });
+    for (const id of ["a", "b"]) {
+      const answer = check(id);
+      await until(id);
+      end();
+      expect(whys(await answer)).toEqual([{ ...time, tookAll: true }]);
+    }
+    const again = check("ab");
+    await until("a");
+    end();
+    expect(whys(await again)).toEqual([
+      { ...time, tookAll: true },
+      { ...time, tookAll: true },
+    ]);
+    expect(started.join("")).toBe("a");
+    delete how["b"];
+    const last = check("ab");
+    await until("a");
+    expect(started.join("")).toBe("ba");
+    end();
+    expect(whys(await last)).toEqual([{ ...time, tookAll: true }, "ran"]);
+  });
+
+  it("does not start with the same one again and again where people keep it waiting", async () => {
+    const { looks, how, change, started, check, until, pass, end } = checking({
+      a: "waits",
+      b: "waits",
+    });
+    const first = check("ab");
+    await until("ab");
+    end();
+    expect(whys(await first)).toEqual([{ ...time, startsNext: true }, time]);
+    delete how["b"];
+    const late = async () => {
+      change({ busy: "exporting" });
+      const answer = check("ab");
+      await vi.waitFor(() => expect(looks.getSnapshot()).toEqual({ kind: "exporting" }));
+      pass(4);
+      change({ busy: undefined });
+      await until("a");
+      end();
+      return whys(await answer);
+    };
+    expect(await late()).toEqual([time, { ...time, startsNext: true }]);
+    expect(await late()).toEqual([{ ...time, startsNext: true }, "ran"]);
+    expect(started.join("")).toBe("ba");
+  });
+
+  it("goes on running next to others what only started late", async () => {
+    const { how, started, check, until, untilStarted, pass, end } = checking({
+      a: "waits",
+      b: "waits",
+      d: "waits",
+      e: "waits",
+    });
+    const answer = check("abcde");
+    // `d` starts once `c` is done, and that takes a while.
+    await untilStarted(3);
+    pass(4);
+    await until("abd");
+    end();
+    await answer;
+    // `a` and `b` had the whole check, `d` had not.
+    for (const id of "ab") delete how[id];
+    const next = check("abde");
+    await until("de");
+    expect(started.join("")).toBe("abde");
+    end();
+    await next;
+  });
+
+  it("says of what stopped next to others that it did, also where people export after that", async () => {
+    const { looks, change, check, untilStarted, end } = checking({ a: "hangs", b: "waits" });
+    const answer = check("ab");
+    await untilStarted(2);
+    change({ busy: "exporting" });
+    await vi.waitFor(() => expect(looks.getSnapshot()).toEqual({ kind: "exporting" }));
+    end();
+    expect(whys(await answer)).toEqual([
+      { ...time, crowded: true, startsNext: true },
+      { ...time, crowded: true },
+    ]);
+  });
+
+  it("runs what just stopped next to others before what had a whole check once", async () => {
+    const { started, check, until, untilStarted, end } = checking({ a: "hangs", c: "waits" });
+    const alone = check("c");
+    await until("c");
+    end();
+    expect(whys(await alone)).toEqual([{ ...time, tookAll: true }]);
+    const answer = check("cab");
+    await untilStarted(2);
+    await vi.waitFor(() => expect(started).toHaveLength(3));
+    expect(started.join("")).toBe("aba");
+    end();
+    await answer;
+  });
+
+  it("starts with what it said it would, also once that has other code", async () => {
+    const { looks, change, started, check, end } = checking({});
+    change({ busy: "exporting" });
+    const answer = check("ab");
+    await vi.waitFor(() => expect(looks.getSnapshot()).toEqual({ kind: "exporting" }));
+    end();
+    const busy = { ...time, busy: "exporting" };
+    expect(whys(await answer)).toEqual([{ ...busy, startsNext: true }, busy]);
+    change({ busy: undefined });
+    await check("cba", undefined, withScenes(["a", "b", "c"], "a"));
+    expect(started.join("")).toBe("abc");
+  });
+
+  it("does not keep the front of the line for a scene that is gone", async () => {
+    const { looks, change, check, end } = checking({});
+    change({ busy: "exporting" });
+    const waits = () =>
+      vi.waitFor(() => expect(looks.getSnapshot()).toEqual({ kind: "exporting" }));
+    const busy = { ...time, busy: "exporting", startsNext: true };
+    const first = check("a");
+    await waits();
+    end();
+    expect(whys(await first)).toEqual([busy]);
+    const next = check("b", undefined, withScenes(["b"]));
+    await waits();
+    end();
+    expect(whys(await next)).toEqual([busy]);
+  });
+
+  it("remembers nothing of a check that the task stopped, but what is settled is", async () => {
+    const { how, started, check, until, end } = checking({ b: "waits", c: "waits" });
+    const first = check("bc");
+    await until("bc");
+    end();
+    await first;
+    // `b` is settled in the check that is stopped while `c` runs.
+    delete how["b"];
+    const controller = new AbortController();
+    const answer = check("bcde", controller.signal);
+    await until("c");
+    controller.abort();
+    const stopped = { reason: "stopped" };
+    expect(whys(await answer)).toEqual(["ran", stopped, stopped, stopped]);
+    delete how["c"];
+    await check("abcde");
+    // `c` is still owed from before that one. `d` and `e`, which had no turn in it, are not.
+    expect(started.join("")).toBe("cabde");
+  });
+
+  it("takes what is known to stop for what it is, also next to others", async () => {
+    const { heard, started, check } = checking({ a: "known" });
+    const [a, b] = await check("ab");
+    expect(a).toMatchObject({ ran: false, why: { reason: "failed", failure: { why: "silent" } } });
+    expect(b).toMatchObject({ ran: true });
+    // It was not started, and it is not tried once more by itself.
+    expect(started.join("")).toBe("b");
+    expect(heard.mock.calls.filter(([, , problem]) => problem)).toMatchObject([
+      ["a", expect.any(String), { code: "scene-stopped" }],
+    ]);
   });
 });

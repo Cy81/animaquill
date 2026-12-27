@@ -4,7 +4,9 @@
  *
  * A scene has to get somewhere, not just make noise: anything it sends can be sent by code that does
  * nothing else, so the only things that count are an answer to a ping that a scene that is really
- * running can read, and progress towards what it was asked to do.
+ * running can read, and progress towards what it was asked to do. That it waits for the browser gets
+ * it more time for the second of those, never for the first, and not without an end where the
+ * browser could have drawn it.
  */
 
 /** What a scene is doing, for the problems list. */
@@ -88,7 +90,7 @@ interface Ping {
 
 interface Seek {
   readonly target: number;
-  readonly since: number;
+  since: number;
   reached: number;
   movedAt: number;
 }
@@ -113,6 +115,7 @@ export class Watchdog {
   readonly #open: Ping[] = [];
   #loadedAt: number | undefined;
   #seek: Seek | undefined;
+  #waitsForScreen = false;
   /** The check before this one would have given up. */
   #isInDoubt = false;
 
@@ -192,17 +195,33 @@ export class Watchdog {
     seek.movedAt = this.#counted;
   }
 
+  /**
+   * It says that it waits for a frame of the screen, or that it goes on. The browser gives none to a
+   * page that nobody sees, for as long as that lasts, so it does not have to get further meanwhile.
+   * It has to answer there all the same.
+   */
+  screen(waits: boolean): void {
+    this.#waitsForScreen = waits;
+  }
+
   /** It got there, or the seek is not its business any more. */
   settled(): void {
     this.#seek = undefined;
   }
 
-  /** Call this regularly. */
-  check(now: number, visible: boolean): WatchdogVerdict {
+  /**
+   * Call this regularly. What it says of the screen is only its word: `inSight` is whether it is on
+   * the screen as far as others can tell, and there a seek ends in the end all the same.
+   */
+  check(now: number, visible: boolean, inSight: () => boolean = () => true): WatchdogVerdict {
     const gap = now - this.#lastCheck;
     this.#lastCheck = now;
     if (!visible || gap > this.#rules.maxCheckGapMs) return "wait";
     this.#counted += gap;
+    if (this.#seek && this.#waitsForScreen) {
+      this.#seek.movedAt += gap;
+      if (!inSight()) this.#seek.since += gap;
+    }
     const lost = this.#lost();
     // What it said can be right behind this check, waiting for the page to come to it. By the next
     // check the page has.

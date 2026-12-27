@@ -38,6 +38,7 @@ export interface OpenScene {
     readonly loading?: number;
     readonly running?: number;
     readonly seekStallMs?: number;
+    readonly seekLimitMs?: number;
     readonly replayBurst?: number;
     readonly replaysPerSecond?: number;
   };

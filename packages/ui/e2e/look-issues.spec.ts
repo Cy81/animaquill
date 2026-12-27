@@ -401,6 +401,32 @@ test("movement is one picture with where things are at each frame, and long over
   });
 });
 
+test("a scene that goes by the events of its animations is looked at as it is, and soon", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  // A step to the right for each round, which it only hears of on a frame of the screen.
+  const rounds = `<!doctype html><html><body style="margin:0;background:#123">
+<i id="round" style="position:absolute;left:0;top:0;width:40px;height:40px;background:#fff;animation:go .25s linear infinite"></i>
+<div id="step" style="position:absolute;left:0;top:400px;width:200px;height:200px;background:#fc5"></div>
+<style>@keyframes go{to{transform:translateY(100px)}}</style>
+<script>let past = 0;
+round.addEventListener("animationiteration", () => { step.style.left = (past += 1) * 40 + "px" });</script></body></html>`;
+  await open(page, { scenes: { rounds }, each: 30 });
+  const begun = Date.now();
+  const [, movement = ""] = await talk(page, [
+    { name: "aq_render_frames", input: { times: ["0.5", "1.6", "2.5", "5", "7.5"] } },
+    { name: "aq_render_frames", input: { motion: { from: "9.3", to: "9.6" } } },
+  ]);
+  const took = Date.now() - begun;
+  // The 38th ends at 9.5 seconds. It tells of the middle of the box, from the middle of the picture.
+  const x = /step[^\n]*: x ([-\d ]+);/.exec(movement)?.[1]?.split(" ").map(Number) ?? [];
+  expect([...new Set(x)], movement).toEqual([37, 38].map((past) => past * 40 + 100 - 960));
+  // It takes two seconds, and up to twenty where the computer is busy and has no graphics card.
+  // Where the browser gives the scene one frame a second, it takes forty on any computer.
+  expect(took).toBeLessThan(30_000);
+});
+
 test("tells of text that never shows: outside of the picture, and behind a canvas", async ({
   page,
 }) => {

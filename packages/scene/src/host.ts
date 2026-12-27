@@ -27,6 +27,7 @@ import {
   type SceneElementBox,
   positionAt,
 } from "./protocol.ts";
+import { Sight } from "./sight.ts";
 import {
   Pace,
   Strikes,
@@ -157,6 +158,7 @@ interface Frame {
   readonly element: HTMLIFrameElement;
   readonly origin: string;
   readonly dog: Watchdog;
+  readonly sight: Sight;
   readonly budget: MessageBudget;
   readonly focus: TokenBucket;
   readonly pictures: TokenBucket;
@@ -179,6 +181,15 @@ interface PendingSeek {
   readonly request: number;
   readonly done: (reached: boolean) => void;
 }
+
+/**
+ * Whether a scene that loads has a size, which it waits for before any of its code runs. The browser
+ * lays nothing out where nobody sees it, as in a preview behind another panel, although the page
+ * counts as visible there. Asking for the size makes it do so, and that is what lets the scene
+ * start. It must not be left out: without it a good scene waits in there until it counts as hung.
+ */
+const isLaidOut = ({ dog, element }: Frame): boolean =>
+  dog.phase !== "loading" || element.offsetWidth > 0;
 
 /**
  * A scene as seen from the compositor. It hides that a scene can get replaced: going back through
@@ -488,6 +499,7 @@ export class SceneHost {
       element,
       origin,
       dog: new Watchdog(now, this.#rules, this.#pace),
+      sight: new Sight(element),
       budget: new MessageBudget(now, messageRules),
       focus: new TokenBucket(FOCUS_BURST, FOCUS_PER_SECOND, now),
       pictures: new TokenBucket(messageRules.burstPictures, messageRules.picturesPerSecond, now),
@@ -611,6 +623,9 @@ export class SceneHost {
         break;
       case "progress":
         frame.dog.progressed(message.frame);
+        break;
+      case "screen":
+        frame.dog.screen(message.waits);
         break;
       case "problem":
         this.#problem(message.problem);
@@ -901,7 +916,10 @@ export class SceneHost {
       if (frame.ready) this.#askForSize(frame, frame.sizes.giveUp(now));
       // Another scene hung where this one waits to start, and by now it is known that nothing will.
       const isInVain = frame.dog.phase === "hello" && this.#options.origins.isHung(frame.origin);
-      const verdict = isInVain ? "silent" : frame.dog.check(now, visible);
+      // Waiting for a size is not the scene's doing. Once it has one, it can hang like any other.
+      const couldAnswer = visible && isLaidOut(frame);
+      const inSight = () => frame.sight.has(now);
+      const verdict = isInVain ? "silent" : frame.dog.check(now, couldAnswer, inSight);
       if (verdict === "ping") {
         const nonce = randomNonce();
         frame.dog.pinged(nonce);

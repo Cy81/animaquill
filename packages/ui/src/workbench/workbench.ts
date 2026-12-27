@@ -3378,8 +3378,8 @@ export class Workbench {
   }
 
   /**
-   * Whether small pictures wait for the preview to come up. Not for one that nobody sees, behind
-   * another tab: the browser draws nothing there, so its scenes do not get ready.
+   * Whether small pictures wait for the preview to come up. Not for one behind another tab: people
+   * see the timeline then, and nothing of what they would wait for.
    */
   #awaitsPreview = (): boolean =>
     this.preview.isComingUp && this.layout.getSnapshot().visible.has("preview");

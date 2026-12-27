@@ -1872,6 +1872,24 @@ describe("a project that changed", () => {
       expect(scenes.pictureOf("a")?.image).toBe(image);
     });
 
+    it("is over once the next one runs, though its picture is long in coming", () => {
+      const { scenes, hosts, lastStatus, lastRan } = changed();
+      const before = scenes.pictureOf("a");
+      before?.release();
+      hosts[1]?.options.onProblem?.(parse);
+      scenes.follow(planOf(layer("a", { source: source({ revision: "r3" }) })), 12);
+      scenes.handle({ ...CONTENT, revision: "r3" });
+      expect(lastStatus()).toMatchObject({ state: "stopped" });
+      hosts[2]?.ready();
+      expect(lastStatus()).toEqual({ state: "ready" });
+      expect(lastRan()).toBe("r3");
+      // It takes over with a picture and not before.
+      expect(hosts[0]?.closed).toBe(false);
+      expect(scenes.pictureOf("a")?.image).toBe(before?.image);
+      hosts[2]?.fail({ reason: "silent" });
+      expect(lastStatus()).toMatchObject({ state: "stopped", reason: "silent" });
+    });
+
     it("says what is wrong now, also when something else was wrong before", () => {
       const { scenes, hosts, lastStatus } = changed();
       hosts[1]?.options.onProblem?.(parse);
@@ -1986,42 +2004,15 @@ describe("a scene that fails", () => {
     expect(hosts[0]?.opened).toBe(1);
   });
 
-  describe("about a picture that did not get painted", () => {
+  it("passes on at once that a picture did not get painted: the scene knows if anybody could see", () => {
+    // This page may have no frames of the screen by the time it hears of it, and need not ask.
+    const nextFrame = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", nextFrame);
+    const { hosts, sent } = showing();
     const problem: SceneProblem = { kind: "api", code: "capture-timeout", frame: 3 };
-    const told = { type: "scene-problem", layer: "a", revision: "r1", problem };
-
-    /** A page that gets frames of the screen when somebody says so. */
-    function screen() {
-      const waiting = new Map<number, () => void>();
-      vi.stubGlobal("requestAnimationFrame", (run: () => void) => {
-        waiting.set(waiting.size + 1, run);
-        return waiting.size;
-      });
-      vi.stubGlobal("cancelAnimationFrame", (id: number) => waiting.delete(id));
-      return () => {
-        for (const run of waiting.values()) run();
-      };
-    }
-
-    beforeEach(() => vi.useFakeTimers());
-    afterEach(() => vi.useRealTimers());
-
-    it("says so when the page is on the screen", () => {
-      const nextFrame = screen();
-      const { hosts, sent } = showing();
-      hosts[0]?.options.onProblem?.(problem);
-      nextFrame();
-      expect(sent).toContainEqual(told);
-    });
-
-    it("says nothing behind another tab, where nobody can see it", () => {
-      const nextFrame = screen();
-      const { hosts, sent } = showing();
-      hosts[0]?.options.onProblem?.(problem);
-      vi.advanceTimersByTime(1000);
-      nextFrame();
-      expect(sent).not.toContainEqual(told);
-    });
+    hosts[0]?.options.onProblem?.(problem);
+    expect(sent).toContainEqual({ type: "scene-problem", layer: "a", revision: "r1", problem });
+    expect(nextFrame).not.toHaveBeenCalled();
   });
 
   it("tells about problems, with the clip they came from", () => {

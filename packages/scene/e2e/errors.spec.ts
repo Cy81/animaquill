@@ -304,6 +304,103 @@ test.describe("a scene that hangs", () => {
     expect(await page.evaluate(() => window.lab.call("alive"))).toBe(true);
   });
 
+  test.describe("where nobody sees the page, which counts as visible", () => {
+    /** As the editor does with a panel behind another. The browser lays nothing out in there then. */
+    const hide = (page: Page) =>
+      page.evaluate(() => {
+        (document.querySelector("iframe") as HTMLIFrameElement).style.visibility = "hidden";
+      });
+    const show = (page: Page) =>
+      page.evaluate(() => {
+        (document.querySelector("iframe") as HTMLIFrameElement).style.visibility = "";
+      });
+
+    test("is noticed there as well", async ({ page }) => {
+      await hide(page);
+      const scene = await openScene(page, {
+        entry: "index.html",
+        files: { "index.html": `<!doctype html><script>for (;;);</script>` },
+        watchdog: LIMITS,
+        onlyOnce: true,
+      });
+      expect((await scene.info()).failures).toEqual([
+        { reason: "silent", phase: "loading", frame: 0, retrying: false },
+      ]);
+    });
+
+    test("one that is fine gets ready there", async ({ page }) => {
+      await hide(page);
+      const scene = await pageScene(page, `<!doctype html><p>fine</p>`, { watchdog: LIMITS });
+      const { state, failures } = await scene.info();
+      expect(failures).toEqual([]);
+      expect(state).toBe("ready");
+    });
+
+    // The page around it can be drawn all the while: it cannot tell that the scene is not.
+    for (const [where, leave] of [
+      ["goes on where people come back", hide],
+      [
+        "goes on once it is on the screen, where only the scene was not",
+        (page: Page) => page.evaluate(() => window.lab.call("offScreen", true)),
+      ],
+    ] as const)
+      test(`one that waits for the events of its animations ${where}`, async ({ page }) => {
+        test.setTimeout(60_000);
+        const scene = await pageScene(
+          page,
+          `<!doctype html><style>
+            @keyframes mv { to { translate: 100px } }
+            .on { animation: mv 1000ms linear both }
+          </style><div id="a" class="on"></div><div id="b"></div><script>
+            window.log = [];
+            a.addEventListener("animationend", () => {
+              log.push("a " + performance.now());
+              b.className = "on";
+            });
+            b.addEventListener("animationend", () => log.push("b " + performance.now()));
+          </script>`,
+          { watchdog: { ...LIMITS, seekLimitMs: 5000 } },
+        );
+        await leave(page);
+        const there = scene.seek(180);
+        // Longer than it may go without getting further, and than all of it may take.
+        await page.waitForTimeout(13_000);
+        expect((await scene.info()).failures).toEqual([]);
+        await show(page);
+        await page.evaluate(() => window.lab.call("offScreen", false));
+        expect(await there).toBe(true);
+        const log = () => (window as unknown as { log: readonly string[] }).log;
+        expect(await scene.read(log)).toEqual(["a 1000", "b 2000"]);
+        expect((await scene.info()).failures).toEqual([]);
+      });
+
+    test("one that was on the screen when it set out has as much time", async ({ page }) => {
+      test.setTimeout(60_000);
+      const scene = await pageScene(
+        page,
+        `<!doctype html><style>
+          @keyframes mv { to { translate: 100px } }
+          #a { animation: mv 50ms linear infinite }
+        </style><div id="a"></div><script>
+          window.rounds = 0;
+          a.addEventListener("animationiteration", () => (rounds += 1));
+        </script>`,
+        { watchdog: { ...LIMITS, seekLimitMs: 10_000 } },
+      );
+      const rounds = () => scene.read(() => (window as unknown as { rounds: number }).rounds);
+      const there = scene.seek(180);
+      await expect.poll(rounds, { intervals: [50] }).toBeGreaterThan(10);
+      await hide(page);
+      await page.waitForTimeout(13_000);
+      expect(await rounds()).toBeLessThan(60);
+      expect((await scene.info()).failures).toEqual([]);
+      await show(page);
+      expect(await there).toBe(true);
+      expect(await rounds()).toBe(60);
+      expect((await scene.info()).failures).toEqual([]);
+    });
+  });
+
   test("is left alone after the first time where that is asked for", async ({ page }) => {
     const scene = await openScene(page, {
       entry: "index.html",
@@ -858,6 +955,34 @@ test.describe("a seek that does not get there", () => {
     expect(info.failures).toEqual([
       { reason: "stuck", phase: "seeking", frame: 0, target: 30, retrying: true },
       { reason: "stuck", phase: "seeking", frame: 0, target: 30, retrying: true },
+      { reason: "stuck", phase: "seeking", frame: 0, target: 30, retrying: false },
+    ]);
+  });
+
+  test("ends in the end, where a scene only says that it waits for the screen", async ({
+    page,
+  }) => {
+    test.setTimeout(30000);
+    const scene = await pageScene(
+      page,
+      `<!doctype html><script>
+        addEventListener("load", () => {
+          const send = parent.postMessage.bind(parent);
+          document.open();
+          addEventListener("message", ({ data }) => {
+            if (data?.type === "ping") send({ type: "pong", nonce: data.nonce }, "*");
+            if (data?.type === "seek") send({ type: "screen", waits: true }, "*");
+          });
+        });
+      </script>`,
+      { watchdog: { seekStallMs: 2500, seekLimitMs: 6000 }, onlyOnce: true },
+    );
+    const started = Date.now();
+    expect(await scene.seek(30)).toBe(false);
+    const took = Date.now() - started;
+    expect(took).toBeGreaterThan(5500);
+    expect(took).toBeLessThan(12_000);
+    expect((await scene.info()).failures).toEqual([
       { reason: "stuck", phase: "seeking", frame: 0, target: 30, retrying: false },
     ]);
   });

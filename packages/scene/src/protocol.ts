@@ -397,6 +397,12 @@ export type FromScene =
   | ({ readonly type: "frame" } & ScenePicture)
   /** How far a long way to a frame has come, so that it can be told from a scene that is stuck. */
   | { readonly type: "progress"; readonly frame: number }
+  /**
+   * On its way it waits for a frame of the screen from now on, or it goes on. Where nobody sees a
+   * page the browser draws nothing, and only the page itself can tell: the one it is in can be on
+   * the screen where this one is not.
+   */
+  | { readonly type: "screen"; readonly waits: boolean }
   | { readonly type: "problem"; readonly problem: SceneProblem }
   /**
    * What its code registered with `aq.object` and which elements of its page have an id, once its
@@ -627,6 +633,8 @@ export function readFromScene(data: unknown): Exclude<FromScene, { type: "frame"
       const frame = place(message.frame);
       return frame === undefined ? undefined : { type: message.type, frame };
     }
+    case "screen":
+      return { type: "screen", waits: message.waits === true };
     case "problem": {
       const problem = readProblem(message.problem);
       return problem && { type: "problem", problem };

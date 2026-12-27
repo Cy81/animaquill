@@ -25,6 +25,7 @@ import { sealFrames } from "./frames.ts";
 import { memoryCopies } from "./in-memory.ts";
 import { ProblemLog } from "./problems.ts";
 import { installRandom } from "./random.ts";
+import { watchScreen } from "./screen.ts";
 import { sealRealm } from "./seal.ts";
 import {
   describeDocument,
@@ -59,8 +60,6 @@ const WORK_LIMIT_MS = 1000;
 const CONTENT_LIMIT_MS = 3000;
 /** How often a long walk says how far it got. */
 const PROGRESS_EVERY_MS = 250;
-/** How long a walk waits for a frame of the screen, which a hidden scene does not get. */
-const SCREEN_FRAME_LIMIT_MS = 1000;
 const SIZE_POLL_MS = 10;
 
 interface Boot {
@@ -124,11 +123,21 @@ async function workDone(): Promise<void> {
   }
 }
 
-const screenFrame = () =>
-  Promise.race([
-    new Promise<void>((resolve) => real.requestFrame(resolve)),
-    sleep(SCREEN_FRAME_LIMIT_MS),
-  ]);
+const screenFrame = () => new Promise<void>((resolve) => real.requestFrame(() => resolve()));
+
+/**
+ * The browser only delivers the events of animations on a frame of the screen, and an animation that
+ * was just paused needs one frame to settle first. However long that takes: a page that nobody sees
+ * gets none. Time stands still until then, because a walk that went on would pass what code does on
+ * those events, and the picture would be wrong for good. The host hears that this is what it waits
+ * for: nobody else can tell.
+ */
+async function eventsDelivered(): Promise<void> {
+  send({ type: "screen", waits: true });
+  await screenFrame();
+  await screenFrame();
+  send({ type: "screen", waits: false });
+}
 
 const random = installRandom(scene.seed);
 
@@ -141,11 +150,8 @@ const clock: SceneClock = new SceneClock(scene.fps, {
   due: () => animations.due(),
   announce: async () => {
     let ran = animations.announce();
-    // The browser only delivers these on a frame of the screen, and an animation that was just
-    // paused needs one frame to settle first.
     if (animations.eventsWatched && animations.crossedEventPoint()) {
-      await screenFrame();
-      await screenFrame();
+      await eventsDelivered();
       ran = true;
     }
     if (ran) await nextTurn();
@@ -333,6 +339,9 @@ function runFrameCallbacks(): void {
   }
 }
 
+/** Runs something on the next frame of the screen, which only comes while somebody sees this page. */
+const onScreenFrame = (run: () => void) => void real.requestFrame(run);
+
 /** Images that got their chance to be decoded. One that does not make it should not cost that twice. */
 const decoded = new WeakSet<HTMLImageElement>();
 
@@ -350,7 +359,8 @@ const imageLoaded = (image: HTMLImageElement) =>
  *
  * `decode` takes the compositor of the browser, and while the frame is hidden that may not answer
  * however long it waits, also for an image that loaded long ago, and the frame cannot tell that it
- * is hidden. So that only happens on the way to a frame, when it shows.
+ * is hidden. So that only happens on the way to a frame, when it shows. If the browser drew nothing
+ * all that time, nothing is wrong with the images: they are there as soon as somebody sees them.
  */
 async function contentReady(showing: boolean): Promise<void> {
   // The browser only looks for the fonts of text that it laid out.
@@ -360,6 +370,7 @@ async function contentReady(showing: boolean): Promise<void> {
   for (const image of images) if (image.loading === "lazy") image.loading = "eager";
   const undecoded = showing ? images.filter((image) => !decoded.has(image)) : [];
   for (const image of undecoded) decoded.add(image);
+  const isOnScreen = undecoded.length > 0 ? watchScreen(onScreenFrame) : () => true;
   const settled = Promise.allSettled([
     document.fonts.ready,
     ...images.map(imageLoaded),
@@ -370,7 +381,7 @@ async function contentReady(showing: boolean): Promise<void> {
     sleep(CONTENT_LIMIT_MS).then(() => false),
   ]);
   if (inTime) return;
-  problems.report({ kind: "api", code: "content-timeout" });
+  if (isOnScreen()) problems.report({ kind: "api", code: "content-timeout" });
   // A large font takes longer on a slow computer: what shows by then is a frame without its text.
   void settled.then(() => transport.refresh());
 }
@@ -598,7 +609,8 @@ function useStage(): void {
       problems.report({ kind: "api", code, ...(target !== undefined && { target }) }),
     animations: () => animations.current,
     sleep,
-    onScreenFrame: (run) => real.requestFrame(run),
+    onScreenFrame,
+    again: () => transport.retake(),
     copy,
   });
 }

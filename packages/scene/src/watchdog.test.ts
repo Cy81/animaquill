@@ -26,10 +26,10 @@ function setup(phase?: "loading" | "running", pace?: Pace) {
   const unanswered: number[] = [];
   const verdicts: WatchdogVerdict[] = [];
   /** Lets time pass. `answer` says whether pings get answered. */
-  const pass = (ms: number, { answer = true, visible = true } = {}) => {
+  const pass = (ms: number, { answer = true, visible = true, inSight = true } = {}) => {
     for (const end = now + ms; now < end;) {
       now += TICK;
-      const verdict = dog.check(now, visible);
+      const verdict = dog.check(now, visible, () => inSight);
       verdicts.push(verdict);
       if (verdict === "ping") {
         nonce += 1;
@@ -312,6 +312,40 @@ describe("Watchdog", () => {
       const { dog, pass, verdicts } = setup("running");
       dog.seeking(100);
       pass(limitMs.running + SURE, { answer: false });
+      expect(lands(verdicts, "silent")).toBe(true);
+    });
+
+    it("gives it all the time while it waits for the browser to draw it", () => {
+      const { dog, pass, verdicts } = setup("running");
+      dog.seeking(100);
+      dog.screen(true);
+      pass(seekLimitMs * 2, { inSight: false });
+      // What somebody asks for meanwhile changes nothing about that.
+      dog.seeking(200);
+      pass(seekLimitMs, { inSight: false });
+      dog.screen(false);
+      pass(seekStallMs - TICK);
+      expect(lands(verdicts, "stuck")).toBe(false);
+      // Once it goes on, the time counts as ever.
+      pass(pingEveryMs * 2 + SURE);
+      expect(lands(verdicts, "stuck")).toBe(true);
+    });
+
+    it("gives up in the end where only the scene says that nothing draws it", () => {
+      const { dog, pass, verdicts } = setup("running");
+      dog.seeking(100);
+      dog.screen(true);
+      pass(seekLimitMs - SURE);
+      expect(lands(verdicts, "stuck")).toBe(false);
+      pass(SURE * 2);
+      expect(lands(verdicts, "stuck")).toBe(true);
+    });
+
+    it("notices one that hangs meanwhile all the same", () => {
+      const { dog, pass, verdicts } = setup("running");
+      dog.seeking(100);
+      dog.screen(true);
+      pass(limitMs.running + SURE, { answer: false, inSight: false });
       expect(lands(verdicts, "silent")).toBe(true);
     });
 

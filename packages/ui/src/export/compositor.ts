@@ -54,9 +54,8 @@ export interface ExportCompositorOptions {
   /** What it shares with all other compositors of the page. */
   readonly process?: CompositorProcess;
   /**
-   * Nobody may see it at all, as for the cover of a project: it is as transparent as can be, but
-   * stays on the screen in its corner, where scenes in it get drawn. `data-compositor` says what it
-   * is for.
+   * Nobody may see it at all, as for the cover of a project: it is as transparent as it can be for
+   * scenes in it to get drawn, in its corner of the screen. `data-compositor` says what it is for.
    */
   readonly unseen?: string;
   /** What scenes in it say while they run, for who looks at what they show. */
@@ -287,8 +286,9 @@ export class ExportCompositor {
       pointerEvents: "none",
       // Under something opaque a scene crawls, see the research on scenes.
       zIndex: "2147483647",
-      // Transparent is still on the screen: what is hidden, or outside it, does not get drawn.
-      ...(unseen !== undefined && { opacity: "0" }),
+      // What is hidden, outside of the screen or fully transparent does not get drawn, and once a
+      // few frames of a scene were not, the browser gives it only one a second. Nobody sees this.
+      ...(unseen !== undefined && { opacity: "0.001" }),
     });
     if (unseen !== undefined) {
       frame.dataset["compositor"] = unseen;

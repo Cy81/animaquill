@@ -1,4 +1,5 @@
 import type { Frame, Page } from "@playwright/test";
+import { png } from "./property-helpers.ts";
 import {
   canCapture,
   chooseFolder,
@@ -6,9 +7,11 @@ import {
   colorAt,
   compositor,
   content,
+  coverPreview,
   distance,
   findCompositor,
   expect,
+  expectCovered,
   goTo,
   importFolder,
   needsPlainStage,
@@ -17,12 +20,21 @@ import {
   openScene,
   previewButton,
   projectFolder,
+  reopenForScenes,
   sceneFrames,
   tab,
   test,
   type Color,
 } from "./scene-support.ts";
-import { createProject, resourcesIn, waitSaved, newAsset, showTab } from "./support.ts";
+import {
+  createProject,
+  resourcesIn,
+  waitSaved,
+  needsDevPage,
+  newAsset,
+  showTab,
+  type HearsFirst,
+} from "./support.ts";
 
 const clips = (page: Page) => content(page, "timeline").getByRole("option");
 const items = (page: Page) => resourcesIn(page, "assets");
@@ -688,6 +700,356 @@ test.describe("the size of a box that is being tried", () => {
     await page.reload();
     await expect(trial(page).getByRole("status")).toHaveText("试改 1 处");
     await expect.poll(async () => widthOf((await sceneFrames(page))[0])).toBe(1920);
+  });
+});
+
+/**
+ * With another panel in front of it the page of the preview still counts as visible, and the browser
+ * neither lays it out nor draws it, without a word to anybody.
+ */
+test.describe("a scene in a preview behind another panel", () => {
+  test.use({ withProject: false });
+  needsPlainStage();
+
+  interface Heard {
+    readonly states: string[];
+    readonly problems: { readonly code?: string; readonly message?: string }[];
+  }
+
+  /**
+   * Notes what the preview says of its scenes. The tests listen there and look at nothing in the
+   * preview while it is covered: that alone would have the browser lay it out.
+   */
+  const listen = (page: Page) =>
+    page.addInitScript(() => {
+      if (window !== window.top) return;
+      const heard: Heard = { states: [], problems: [] };
+      const hears = (event: MessageEvent) => {
+        const preview = document.querySelector<HTMLIFrameElement>(
+          'iframe[data-compositor="preview"]',
+        );
+        if (!preview || event.source !== preview.contentWindow) return;
+        const { type, status, problem } = event.data ?? {};
+        if (type === "scene-status") heard.states.push(status.state);
+        if (type === "scene-problem") heard.problems.push(problem);
+      };
+      Object.assign(window, { aqHeard: heard, hears } satisfies HearsFirst & { aqHeard: Heard });
+    });
+  const heardIn = (page: Page) =>
+    page.evaluate(() => (window as unknown as { aqHeard: Heard }).aqHeard);
+  const forget = (page: Page) =>
+    page.evaluate(() => {
+      const { states, problems } = (window as unknown as { aqHeard: Heard }).aqHeard;
+      states.length = 0;
+      problems.length = 0;
+    });
+  const expectState = (page: Page, state: string, timeout: number) =>
+    expect.poll(async () => (await heardIn(page)).states, { timeout }).toContain(state);
+
+  /** A picture in the middle of a ground, each in one color. Pictures have to be decoded. */
+  const card = (ground: string, picture: Color, more = "") => {
+    const [red, green, blue] = picture;
+    const data = png(800, 600, () => [red, green, blue]).toString("base64");
+    return `<!doctype html><style>
+      html, body { margin: 0; height: 100%; background: ${ground} }
+      img { position: absolute; left: 30%; top: 30%; width: 40%; height: 40% }
+    </style><img src="data:image/png;base64,${data}">${more}`;
+  };
+
+  /** That the preview shows such a card. */
+  async function expectCard(page: Page, ground: Color, picture: Color): Promise<void> {
+    if (canCapture) {
+      await expect
+        .poll(async () => distance(await colorAt(page, 1800, 1000), ground))
+        .toBeLessThan(8);
+      await expect
+        .poll(async () => distance(await colorAt(page, 960, 540), picture))
+        .toBeLessThan(8);
+      return;
+    }
+    // Shown as it is, there are no pixels to read, but the page that shows is right there.
+    await expect(async () => {
+      const [frame] = await sceneFrames(page);
+      const shown = await frame?.evaluate(async () => {
+        const image = document.querySelector("img") as HTMLImageElement;
+        await image.decode();
+        return { ground: getComputedStyle(document.body).backgroundColor, width: image.width };
+      });
+      expect(shown).toEqual({ ground: `rgb(${ground.slice(0, 3).join(", ")})`, width: 768 });
+    }).toPass({ timeout: 10_000 });
+  }
+
+  /** Code that goes wrong on its first run, which is how to hear that it ran. */
+  const WRONG = `<script>throw new Error("said while covered")</script>`;
+  const expectWrong = (page: Page) =>
+    expect
+      .poll(async () => (await heardIn(page)).problems.map(({ message }) => message), {
+        timeout: 15_000,
+      })
+      .toContainEqual(expect.stringContaining("said while covered"));
+  /** The console has it too, and nothing else. */
+  function expectOnlyWrong(logged: string[]): void {
+    expect(logged.filter((text) => !text.includes("said while covered"))).toEqual([]);
+    logged.splice(0);
+  }
+
+  /** Whatever the browser did not get done for a page that nobody saw is not worth a word. */
+  async function expectNothingWrong(page: Page): Promise<void> {
+    const { states, problems } = await heardIn(page);
+    expect(states).not.toContain("stopped");
+    expect(states).not.toContain("retrying");
+    expect(problems.flatMap(({ code }) => (code ? [code] : []))).toEqual([]);
+    await expect(
+      page.getByText(/卡死了|没有准备好|没画出来|没有绘制/),
+      "words about something wrong",
+    ).toHaveCount(0);
+  }
+
+  /** The longest that a scene waits for the browser is three seconds, for pictures to be decoded. */
+  const PAST_ALL_WAITS_MS = 5000;
+
+  const writeScene = (page: Page, html: string) =>
+    page.evaluate(
+      (text) =>
+        (window as unknown as { aqExecute: (call: unknown) => unknown }).aqExecute({
+          type: "file.write",
+          params: { path: "scenes/a/index.html", text },
+        }),
+      html,
+    );
+
+  /** Opens a project that has one scene, with the code in front of the preview all the while. */
+  async function openCovered(page: Page, html: string): Promise<void> {
+    await listen(page);
+    await openForScenes(page);
+    // Without any code in it, so that there is nothing to ask about.
+    await chooseFolder(page, projectFolder({}, []));
+    await expect(tab(page, "preview")).toBeVisible();
+    await coverPreview(page);
+    await openScene(page, html);
+    await expectCovered(page);
+  }
+
+  test("opens after a reload, says what is wrong with its code, and shows when people come back", async ({
+    page,
+    problems,
+  }) => {
+    test.setTimeout(90_000);
+    await openCovered(page, card("#e02020", [0, 200, 255, 255], WRONG));
+    await waitSaved(page);
+    // Without capture this is a reload as well, to the page that runs scenes without it.
+    if (canCapture) await page.reload();
+    else await reopenForScenes(page);
+    await expectCovered(page);
+
+    await expectState(page, "ready", 15_000);
+    await expectWrong(page);
+    await page.waitForTimeout(PAST_ALL_WAITS_MS);
+    await expectCovered(page);
+    await expectNothingWrong(page);
+
+    await showTab(page, "preview");
+    await expectCard(page, [224, 32, 32, 255], [0, 200, 255, 255]);
+    // The first frames after that are when it could go wrong.
+    await page.waitForTimeout(1500);
+    await expectNothingWrong(page);
+    expectOnlyWrong(problems);
+  });
+
+  test("takes new code there, and has it on the picture when people come back", async ({
+    page,
+    devPage,
+    problems,
+  }) => {
+    test.skip(!devPage, needsDevPage("window.aqExecute"));
+    test.setTimeout(90_000);
+    await openCovered(page, card("#e02020", [0, 200, 255, 255]));
+    await showTab(page, "preview");
+    await expectState(page, "ready", 15_000);
+    await expectCard(page, [224, 32, 32, 255], [0, 200, 255, 255]);
+    await showTab(page, "code");
+    await expectCovered(page);
+    await forget(page);
+
+    await writeScene(page, card("#2020e0", [255, 255, 0, 255], WRONG));
+    // It takes over with its first picture, which is not before people come back. It runs, though.
+    await expectWrong(page);
+    await page.waitForTimeout(PAST_ALL_WAITS_MS);
+    await expectCovered(page);
+    await expectNothingWrong(page);
+
+    await showTab(page, "preview");
+    await expectCard(page, [32, 32, 224, 255], [255, 255, 0, 255]);
+    await page.waitForTimeout(1500);
+    await expectNothingWrong(page);
+    expectOnlyWrong(problems);
+  });
+
+  /** One animation starts the next with its end, and the end of that gives the page this ground. */
+  const relay = (ground: string) => `<!doctype html><style>
+      html, body { margin: 0; height: 100%; background: #800000 }
+      @keyframes move { to { translate: 100px } }
+      .on { animation: move 1s linear both }
+    </style><i id="a" class="on"></i><i id="b"></i><script>
+      a.addEventListener("animationend", () => (b.className = "on"));
+      b.addEventListener("animationend", () => (document.body.style.background = "${ground}"));
+    </script>`;
+
+  const expectGround = (page: Page, ground: Color) =>
+    expect
+      .poll(async () => distance(await colorAt(page, 1800, 1000), ground), { timeout: 15_000 })
+      .toBeLessThan(8);
+  /** Longer than a scene may go on its way to a frame without getting further. */
+  const PAST_ANY_WAY_MS = 13_000;
+
+  test("does not miss the events of its animations there", async ({ page, devPage }) => {
+    test.skip(!canCapture, "This looks at the picture.");
+    test.skip(!devPage, needsDevPage("window.aqExecute"));
+    test.setTimeout(120_000);
+    await openCovered(page, relay("#008000"));
+    await showTab(page, "preview");
+    await goTo(page, "4");
+    await expectGround(page, [0, 128, 0, 255]);
+    await showTab(page, "code");
+    await expectCovered(page);
+    await waitSaved(page);
+    await page.reload();
+    await expectCovered(page);
+    await expectState(page, "ready", 15_000);
+    await page.waitForTimeout(PAST_ANY_WAY_MS);
+    await expectNothingWrong(page);
+    await showTab(page, "preview");
+    await expectGround(page, [0, 128, 0, 255]);
+
+    await showTab(page, "code");
+    await expectCovered(page);
+    await writeScene(page, relay("#000080"));
+    await page.waitForTimeout(PAST_ALL_WAITS_MS);
+    await showTab(page, "preview");
+    await expectGround(page, [0, 0, 128, 255]);
+    await expectNothingWrong(page);
+  });
+
+  test("goes to where the playhead gets put there, through all the events on the way", async ({
+    page,
+  }) => {
+    test.skip(!canCapture, "This looks at the picture.");
+    test.setTimeout(90_000);
+    // Each round makes the ground a little greener.
+    const rounds = `<!doctype html><style>
+        html, body { margin: 0; height: 100%; background: #000 }
+        @keyframes move { to { translate: 100px } }
+        #again { animation: move 500ms linear infinite }
+      </style><i id="again"></i><script>
+        let past = 0;
+        again.addEventListener("animationiteration", () => {
+          document.body.style.background = "rgb(0, " + (past += 1) * 12 + ", 0)";
+        });
+      </script>`;
+    await openCovered(page, rounds);
+    await waitSaved(page);
+    await page.reload();
+    await expectCovered(page);
+    await expectState(page, "ready", 15_000);
+    await page.waitForTimeout(PAST_ALL_WAITS_MS);
+    await goTo(page, "5");
+    await page.waitForTimeout(PAST_ANY_WAY_MS);
+    await expectCovered(page);
+    await expectNothingWrong(page);
+    await showTab(page, "preview");
+    await expectGround(page, [0, 120, 0, 255]);
+    await expectNothingWrong(page);
+  });
+
+  test("gets there as well where only the corner is out of sight that the scenes are in", async ({
+    page,
+    devPage,
+  }) => {
+    test.skip(!canCapture, "This looks at the picture.");
+    test.skip(!devPage, needsDevPage("window.aqExecute"));
+    test.setTimeout(90_000);
+    await listen(page);
+    await openForScenes(page);
+    await openScene(page, relay("#008000"));
+    await goTo(page, "4");
+    await expectGround(page, [0, 128, 0, 255]);
+    // The window is too small for all of the preview: it gets drawn, and its scenes do not.
+    const size = page.viewportSize() as { width: number; height: number };
+    const small = { width: 400, height: 300 };
+    await page.setViewportSize(small);
+    const box = await page.locator('iframe[data-compositor="preview"]').boundingBox();
+    if (!box) throw new Error("No preview");
+    expect(box.x).toBeLessThan(small.width);
+    expect(box.x + box.width).toBeGreaterThan(small.width);
+    await writeScene(page, relay("#000080"));
+    await page.waitForTimeout(PAST_ANY_WAY_MS);
+    await expectNothingWrong(page);
+    await page.setViewportSize(size);
+    await expectGround(page, [0, 0, 128, 255]);
+    await expectNothingWrong(page);
+  });
+
+  test("shows no word of trouble when people come back at any moment", async ({ page }) => {
+    test.skip(!canCapture, "Without capture there is no picture to take.");
+    test.setTimeout(150_000);
+    await openCovered(page, card("#e02020", [0, 200, 255, 255]));
+    await waitSaved(page);
+    // Around when the scene stops waiting for its picture to be decoded, and takes one without it.
+    for (const wait of [2800, 2900, 3000, 3100]) {
+      await page.reload();
+      await expectCovered(page);
+      await expectState(page, "ready", 15_000);
+      await page.waitForTimeout(wait);
+      await showTab(page, "preview");
+      await expectCard(page, [224, 32, 32, 255], [0, 200, 255, 255]);
+      await page.waitForTimeout(500);
+      await expectNothingWrong(page);
+      await showTab(page, "code");
+      await expectCovered(page);
+      await waitSaved(page);
+    }
+  });
+
+  test("is not said to have failed any more once its code is right again", async ({
+    page,
+    devPage,
+    problems,
+  }) => {
+    test.skip(!devPage, needsDevPage("window.aqExecute"));
+    test.setTimeout(90_000);
+    await openCovered(page, card("#e02020", [0, 200, 255, 255]));
+    await showTab(page, "preview");
+    await expectState(page, "ready", 15_000);
+    await expectCard(page, [224, 32, 32, 255], [0, 200, 255, 255]);
+    await showTab(page, "code");
+    await expectCovered(page);
+
+    await writeScene(page, card("#e02020", [0, 200, 255, 255], "<script>let a = ;</script>"));
+    await expectState(page, "stopped", 15_000);
+    await forget(page);
+    await writeScene(page, card("#2020e0", [255, 255, 0, 255]));
+    await expectState(page, "ready", 15_000);
+    await expectCovered(page);
+    expect((await heardIn(page)).states.at(-1)).toBe("ready");
+    await showTab(page, "problems");
+    await expect(content(page, "problems").getByText("没有发现问题")).toBeVisible();
+
+    await showTab(page, "preview");
+    await expectCard(page, [32, 32, 224, 255], [255, 255, 0, 255]);
+    expect(problems.filter((text) => !text.includes("Unexpected token"))).toEqual([]);
+    problems.splice(0);
+  });
+
+  test("still counts as hung when it does hang", async ({ page, problems }) => {
+    // With the limits people have, which are 20 seconds and up to 30 on a slow computer.
+    test.setTimeout(120_000);
+    await openCovered(page, `<!doctype html><script>for (;;);</script>`);
+    await expectState(page, "stopped", 60_000);
+    await expectCovered(page);
+    await showTab(page, "preview");
+    await expect(page.getByText(/卡死了/).first()).toBeVisible();
+    // What the page says of the scene that hangs is what this is about.
+    problems.splice(0);
   });
 });
 
