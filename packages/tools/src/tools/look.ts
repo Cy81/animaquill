@@ -403,7 +403,7 @@ function failureWords(
       };
     case "graphics-lost":
       return {
-        text: "the graphics card of this computer was reset while this was drawn; ask for it again",
+        text: "the graphics card of this computer was reset while this was drawn; ask for it again, and where a scene draws with WebGL, in about two minutes",
       };
     case "compositor":
       return { text: "the renderer of the editor stopped answering" };
