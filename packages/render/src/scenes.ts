@@ -929,7 +929,11 @@ export class SceneLayers {
     entry.stopLingering = undefined;
     entry.layer = layer;
     if (wasGoing) {
-      // Both stopped when it left.
+      // Both stopped when it left. What changed since goes first, or the first picture of the frame
+      // they go to would look as it did before.
+      this.#sendTime(entry);
+      this.#sendValues(entry);
+      this.#sendResolution(entry, plan);
       for (const run of [entry.current, entry.next]) {
         if (run) this.#startMoving(entry, run, plan);
       }

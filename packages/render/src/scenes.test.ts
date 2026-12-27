@@ -939,6 +939,32 @@ describe("which scenes run", () => {
     expect(hosts).toHaveLength(1);
   });
 
+  it("gets what changed while its clip was away before it goes anywhere", () => {
+    const { scenes, hosts, plan } = showing();
+    const [host] = hosts as [FakeHost];
+    scenes.follow(plan, 25);
+    const order: string[] = [];
+    const note = (name: "time" | "channels" | "resolution" | "seek") => {
+      const tell = host[name].bind(host) as (...given: unknown[]) => unknown;
+      Object.assign(host, {
+        [name]: (...given: unknown[]) => {
+          order.push(name);
+          return tell(...given);
+        },
+      });
+    };
+    for (const name of ["time", "channels", "resolution", "seek"] as const) note(name);
+    const time = { zero: 10, direction: 1, speed: 2 } as const;
+    const changed = {
+      ...planOf(layer("a", { content: { "o.x": 3 }, time })),
+      width: plan.width / 2,
+      height: plan.height / 2,
+    };
+    scenes.follow(changed, 13);
+    expect(order).toEqual(["time", "channels", "resolution", "seek"]);
+    expect(host.values.at(-1)).toEqual({ "o.x": 3 });
+  });
+
   it("makes no more pictures for playing it backwards once its clip went", async () => {
     const { scenes, hosts } = setup({}, { budget: () => new FrameBudget(1e9) });
     const time = { zero: 10, direction: -1, speed: 1 } as const;
