@@ -756,6 +756,15 @@ test.describe("empty tracks", () => {
     await panel(page).getByRole("button", { name: "添加轨道" }).click();
     await page.getByRole("menuitem", { name: "视频轨道" }).click();
     await expect(trackHeader(page, "视频 2")).toBeVisible();
+    // The new track pushes the clip down a row, which the list of clips says a moment later than
+    // the picture. Whoever goes by the list before that presses on the new track.
+    await expect
+      .poll(async () => {
+        const [, middle] = await middleOf(clips(page).first());
+        const { y, height } = await boxOf(trackHeader(page, "视频 1"));
+        return middle > y && middle < y + height;
+      })
+      .toBe(true);
   });
 
   const toUpper = async (page: Page) => {
