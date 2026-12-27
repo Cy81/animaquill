@@ -169,7 +169,8 @@ export class CurrentPictures {
     this.#watching.add(element);
     if (!this.#stop) {
       this.#stop = this.#options.subscribe(this.#look);
-      this.#waitToTryAgain();
+      // One that is being drawn right now is the try that was waited for, and says how it went.
+      if (!this.#drawing) this.#waitToTryAgain();
     }
     if (typeof IntersectionObserver === "function") {
       this.#shown ??= new IntersectionObserver(this.#look);

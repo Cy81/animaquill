@@ -182,6 +182,32 @@ describe("drawing them", () => {
     expect(pictures.getSnapshot()).toEqual({});
   });
 
+  it("waits just as long where the tab went and came back while it was drawing", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { at } = project();
+    const from = Date.now();
+    const tries: number[] = [];
+    const pictures = new CurrentPictures({
+      subscribe: () => () => {},
+      now: () => at(1, "red"),
+      views: async () => {
+        tries.push(Date.now() - from);
+        await new Promise((drawn) => setTimeout(drawn, 2000));
+        throw new StillFailed({ reason: "graphics-lost" });
+      },
+    });
+    const element = { isConnected: true } as Element;
+    const stop = pictures.watch(element);
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(tries).toEqual([400, 7400]);
+    stop();
+    pictures.watch(element);
+    await vi.advanceTimersByTimeAsync(600_000);
+    // The second one ended at 9400, and the last one comes 130 seconds after that.
+    expect(tries).toEqual([400, 7400, 139_400]);
+  });
+
   it("waits for a moment, draws a clip once, and nothing while no tab shows them", async () => {
     vi.useFakeTimers();
     const { at } = project();
