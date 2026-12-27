@@ -99,6 +99,8 @@ export interface CodeRun {
   readonly moments: number;
   /** What should have run and did not, with why, in words. */
   readonly missed: readonly { readonly owner: Owner; readonly why: string }[];
+  /** What ran, and may have more wrong with its text than was found, see `LookedMoment.unsettled`. */
+  readonly unsure: readonly Owner[];
   /** Everything asked for had run already, as it is. */
   readonly upToDate: boolean;
 }
@@ -312,7 +314,8 @@ export async function runCode(
     });
   }
   const upToDate = known > 0 && scenes.length + sounds.length + missed.length === 0;
-  const nothing = { scenes: 0, sounds: 0, moments: 0, missed, upToDate };
+  const unsure: Owner[] = [];
+  const nothing = { scenes: 0, sounds: 0, moments: 0, missed, unsure, upToDate };
   if (!host.run || scenes.length + sounds.length === 0) return nothing;
   const [format] = state.manifest.formats;
   const stage = scenes[0] && planOf(state, scenes[0].timeline, undefined)?.stage;
@@ -332,6 +335,8 @@ export async function runCode(
     }
     count.scenes += 1;
     count.moments += result.moments.length;
+    if (result.moments.some(({ unsettled }) => unsettled))
+      unsure.push({ kind: result.kind, id: result.id });
     const run = scenes.find(({ scene }) => scene === result.id);
     if (!run || !format) continue;
     const saw = foundIn(state, result, run, format.id, check);
@@ -339,7 +344,7 @@ export async function runCode(
     seen.push(...saw.seen);
   }
   host.found?.(found, seen);
-  return { ...count, missed, upToDate };
+  return { ...count, missed, unsure, upToDate };
 }
 
 /** The scenes and sounds on timelines whose code did not run in this editor as it is now. */

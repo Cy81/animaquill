@@ -277,12 +277,32 @@ export const seenMoments = (
     ];
   });
 
+/** The moments of a look that nobody can call fine, see `LookedMoment.unsettled`. */
+export const unsureMoments = (
+  moments: readonly { readonly seconds: number; readonly seen: LookedMoment }[],
+): readonly number[] => moments.flatMap(({ seconds, seen }) => (seen.unsettled ? [seconds] : []));
+
 /** At most this many things wrong with a picture are told: more are the same mistake again. */
 const MOST_FINDINGS = 12;
 
-/** What is wrong with the pictures, as a part of a result. */
-export function findingLines(findings: readonly PictureFinding[]): readonly string[] {
-  if (findings.length === 0) return ["picture issues: none"];
+/** What nobody knows of the pictures, in words. */
+function unsureText(unsure: readonly number[]): string {
+  const more = unsure.length - MOST_FINDINGS;
+  const times = unsure.slice(0, MOST_FINDINGS).map(momentText).join(", ");
+  return `not known at t=${times}${more > 0 ? ` and ${more} more` : ""}: the text there was not checked to the end`;
+}
+
+/** What is wrong with the pictures, as a part of a result, and at which moments nobody knows. */
+export function findingLines(
+  findings: readonly PictureFinding[],
+  unsure: readonly number[] = [],
+): readonly string[] {
+  if (findings.length === 0)
+    return [
+      unsure.length > 0
+        ? `picture issues: none found, and ${unsureText(unsure)}`
+        : "picture issues: none",
+    ];
   const more = findings.length - MOST_FINDINGS;
   return [
     "picture issues:",
@@ -291,6 +311,7 @@ export function findingLines(findings: readonly PictureFinding[]): readonly stri
       return `- t=${momentText(moments[0] as number)}${others} ${words}`;
     }),
     ...(more > 0 ? [`- and ${more} more`] : []),
+    ...(unsure.length > 0 ? [`- ${unsureText(unsure)}`] : []),
   ];
 }
 

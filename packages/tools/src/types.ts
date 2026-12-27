@@ -344,7 +344,10 @@ export interface LookedMoment {
   readonly texts: readonly LookTexts[];
   /** The picture is one color or a smooth gradient, with nothing on it. */
   readonly flat?: boolean;
-  /** Something looked wrong, and nobody looked again whether that stays: nothing is sure of it. */
+  /**
+   * There may be more wrong with it than what was found: a scene did not say in time what text it
+   * shows, or something looked wrong, and nobody could look again whether that stays.
+   */
   readonly unsettled?: boolean;
   /** Of `motion`: the share of the pixels that differ from the shot before, 0 to 1. */
   readonly changed?: number;

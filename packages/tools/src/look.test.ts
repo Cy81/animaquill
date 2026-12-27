@@ -2,7 +2,7 @@ import { ProjectStore, aiTask, withId, type RenderLayer } from "@animaquill/core
 import { createProject, writeProject } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import { frameFacts, planOf } from "./look-facts.ts";
-import { testHost, toolsOn } from "./test-support.ts";
+import { openSample, testHost, toolsOn } from "./test-support.ts";
 import { factLines, type LookData } from "./tools/look.ts";
 import type { LookAnswer, LookRequest, LookedShot, ToolHost } from "./types.ts";
 
@@ -501,6 +501,44 @@ describe("aq_render_frames", () => {
     const { text } = await call("aq_render_frames", { times: ["2"] });
     expect(text).toContain("\ncode problems: none\n");
     expect(text).toContain("\npicture issues: none\n");
+  });
+
+  it("does not say that nothing is wrong where the text was not checked to the end", async () => {
+    const faint = {
+      text: "看不清的字",
+      x: 300,
+      y: 300,
+      width: 400,
+      height: 80,
+      size: 80,
+      contrast: 1.2,
+    };
+    const { look } = renderer((request) =>
+      seen(request, {
+        moments: request.shots.map(({ seconds }) => ({
+          texts: seconds < 26 ? [{ layer: "clip_card", texts: [faint] }] : [],
+          ...(seconds > 28 && { unsettled: true }),
+        })),
+      }),
+    );
+    const { call } = toolsOn({ ...testHost(openSample()), look });
+    const some = await call("aq_render_frames", { times: ["27", "28.5", "29"] });
+    const unknown = "not known at t=28.5, 29: the text there was not checked to the end";
+    expect(some.text).toContain(`\npicture issues: none found, and ${unknown}\n`);
+    expect(lookOf(some.data)).toMatchObject({ found: [], unsure: true });
+    // Next to what is wrong elsewhere it is said as well.
+    const both = await call("aq_render_frames", { times: ["25.5", "28.5", "29"] });
+    expect(both.text).toMatch(/\npicture issues:\n- t=25\.5 text "看不清的字".*contrast 1\.2/);
+    expect(both.text).toContain(`\n- ${unknown}\n`);
+    expect(lookOf(both.data).unsure).toBe(true);
+    // Nobody measures a part of the picture, and nothing is said of it.
+    const region = { x: 0, y: 0, width: 400, height: 200 };
+    const part = await call("aq_render_frames", { times: ["29"], region });
+    expect(part.text).not.toContain("not known");
+    expect(lookOf(part.data).unsure).toBeUndefined();
+    const fine = await call("aq_render_frames", { times: ["27"] });
+    expect(fine.text).toContain("\npicture issues: none\n");
+    expect(lookOf(fine.data).unsure).toBeUndefined();
   });
 
   it("says how things move, frame by frame, and when nothing does", async () => {

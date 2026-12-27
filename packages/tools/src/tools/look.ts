@@ -18,6 +18,7 @@ import {
   motionLines,
   pictureFindings,
   seenMoments,
+  unsureMoments,
 } from "../look-report.ts";
 import { unrunFiles } from "../check-code.ts";
 import { stoppedText } from "../problems-en.ts";
@@ -156,6 +157,8 @@ export interface LookData {
   readonly shots: readonly LookShotData[];
   /** What the code of the scenes did wrong as they ran for this, and what is wrong with the picture. */
   readonly found?: readonly LookProblem[];
+  /** There may be more wrong with some of its moments than was found, see `LookedMoment.unsettled`. */
+  readonly unsure?: true;
   /** The changed code of the conversation that did not run in this editor since, by file. */
   readonly unrun?: readonly string[];
   /** Where the frame could not be rendered. */
@@ -693,6 +696,7 @@ export const renderFrames: ToolDefinition<Params> = {
     const issues = args.region
       ? []
       : pictureFindings(state, timeline, format.id, plan, moments, check);
+    const unsure = args.region ? [] : unsureMoments(moments);
     host.found?.(issues, args.region ? [] : seenMoments(timeline, format.id, plan, moments));
     const shown: Rect = args.region ?? picture;
     const images: ToolImage[] = [];
@@ -821,14 +825,15 @@ export const renderFrames: ToolDefinition<Params> = {
       tokens: looked.sees ? tokens : 0,
       shots: shotData,
       found: foundOf([...looked.problems, ...issues].map(({ problem }) => problem)),
+      ...(unsure.length > 0 && { unsure: true }),
       unrun: unrun(),
     };
     const code = codeLines(state, looked.problems, looked.ran);
     // What the code did wrong comes first: the picture is not what it should be then.
     const parts =
       looked.problems.length > 0
-        ? [...code, ...findingLines(issues), ...head, ...lines]
-        : [...head, ...code, ...findingLines(issues), ...lines];
+        ? [...code, ...findingLines(issues, unsure), ...head, ...lines]
+        : [...head, ...code, ...findingLines(issues, unsure), ...lines];
     const result: ToolResult = answer(call, parts, { look: data });
     return looked.sees && images.length > 0 ? { ...result, images } : result;
   },

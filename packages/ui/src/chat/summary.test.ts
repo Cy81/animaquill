@@ -318,6 +318,20 @@ describe("the problems of a task", () => {
       good: false,
     });
     expect(words(move, looked(0, true, { unrun: [], region }))).toBeUndefined();
+    // Nor is all of it where a scene did not say what text it shows.
+    expect(words(code, looked(0, true, { unrun: [], unsure: true }))).toEqual({
+      key: "ran",
+      good: false,
+    });
+    expect(words(code, looked(2), looked(0, true, { unrun: [], unsure: true }))).toMatchObject({
+      key: "lookedFound",
+    });
+    // Nor does it leave an earlier look the last word, and there is none where no code changed.
+    expect(words(code, looked(0), looked(0, true, { unrun: [], unsure: true }))).toEqual({
+      key: "ran",
+      good: false,
+    });
+    expect(words(looked(0), looked(0, true, { unrun: [], unsure: true }))).toBeUndefined();
     // `run: "none"`, with and without other problems.
     expect(words(code, checked(0, 0, 1, [PATH]))).toEqual({ key: "notRun", good: false });
     expect(words(code, checked(1, 0, 1, [PATH]))).toMatchObject({

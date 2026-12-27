@@ -137,14 +137,15 @@ async function open(
   await showTab(page, "chat");
 }
 
-/** The lines a result has of what is wrong, without the first frame, which is empty in some. */
+/** What a result says is wrong or not known, without the first frame, which is empty in some. */
 function wrongIn(text: string): string[] {
   const lines = text.split("\n");
   const found: string[] = [];
   for (const [index, line] of lines.entries()) {
-    if (!/^(code problems|picture issues)/.test(line) || line.includes(": none")) continue;
+    if (!/^(code problems|picture issues)/.test(line) || /: none( \(|$)/.test(line)) continue;
+    if (line.includes("not known")) found.push(line);
     for (const each of lines.slice(index + 1)) {
-      if (!/^([EWC] |- t=|- and )/.test(each)) break;
+      if (!/^([EWC] |- t=|- and |- not known )/.test(each)) break;
       if (!each.startsWith("- t=0 the picture is one flat")) found.push(each);
     }
   }
@@ -282,7 +283,7 @@ test("tells what is wrong with a scene, from its code and from its picture", asy
   expect(bad).toMatch(/^- t=2 text "贴着右边".* ends 0 units from the right edge/m);
   // A name nobody defined: which, and where; the picture comes all the same.
   expect(throws).toMatch(/^E scene-error .*scenes\/throws\/index\.html:8.*drawEye is not defined/m);
-  expect(throws).toContain("picture issues: none");
+  expect(throws).toContain("\npicture issues: none\n");
   expect(check).toMatch(/ran 2 scenes at 6 moments/);
   expect(check).toMatch(/drawEye is not defined/);
   expect(check).toMatch(/text-overlap/);
@@ -476,8 +477,16 @@ test("judges a title by what is behind it, and forgets what was wrong once that 
     ],
   });
   const path = "scenes/base/index.html";
-  const [dark = "", known = "", , , mended = "", check = "", all = ""] = await talk(page, [
-    { name: "aq_render_frames", input: { times: ["2"] } },
+  let opened = 0;
+  page.on("framenavigated", (frame) => {
+    if (frame.url().includes("/scene.html") && frame.parentFrame()?.name() === "look") opened += 1;
+  });
+  const [dark = ""] = await talk(page, [{ name: "aq_render_frames", input: { times: ["2"] } }]);
+  expect(dark).toMatch(/^- t=2 text "深色的标题文字".* has contrast 1\.\d/m);
+  // It asks both scenes about their text again later on, in the pages they have: one that starts
+  // over meanwhile has no answer, and what is wrong with its text would go by without a word.
+  expect(opened).toBe(2);
+  const [known = "", , , mended = "", check = "", all = ""] = await talk(page, [
     { name: "aq_check_run", input: { run: "none" } },
     { name: "aq_file_read", input: { path } },
     { name: "aq_file_write", input: { path, text: base("#f4f1ea") } },
@@ -485,13 +494,74 @@ test("judges a title by what is behind it, and forgets what was wrong once that 
     { name: "aq_check_run", input: {} },
     { name: "aq_check_run", input: { run: "all" } },
   ]);
-  expect(dark).toMatch(/^- t=2 text "深色的标题文字".* has contrast 1\.\d/m);
   expect(known).toContain("text-contrast");
-  expect(mended).toContain("picture issues: none");
+  expect(mended).toContain("\npicture issues: none\n");
   expect(check).not.toContain("text-contrast");
   // By itself the title is on black, which says nothing of how it is on the light picture.
   expect(all).toContain("ran 2 scenes");
   expect(all).not.toContain("text-contrast");
+});
+
+test("says at which moment nobody could make sure, and nothing of a scene on its way in", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  // For real milliseconds: the clock of a scene follows the timeline.
+  await page.addInitScript(() => {
+    const now = performance.now.bind(performance);
+    Object.assign(window, {
+      burn(ms: number) {
+        const until = now() + ms;
+        while (now() < until);
+      },
+    });
+  });
+  // Its two lines lie on each other. Asked again where they are, it takes longer than anybody waits.
+  const late = doc(
+    `${T("压在下面的标题")}<p style="position:absolute;left:200px;top:440px;margin:0;font-size:60px">压在上面的说明</p><script>
+      const { getClientRects } = Range.prototype;
+      let asked = 0;
+      Range.prototype.getClientRects = function () {
+        asked += 1;
+        if (asked === 3) burn(2600);
+        return getClientRects.call(this);
+      };
+    </script>`,
+  );
+  const keys = [
+    { time: "0", value: 0 },
+    { time: "1", value: 1 },
+  ];
+  const small = doc(
+    `${T("标题")}<p style="position:absolute;left:200px;top:600px;margin:0;font-size:12px">很小的一行</p>`,
+  );
+  await open(page, {
+    scenes: { fine: doc(T("淡进来的标题")), late, small },
+    clips: [
+      { scene: "fine", start: "0", duration: "5", properties: { opacity: { keys } } },
+      { scene: "late", start: "5", duration: "5" },
+      { scene: "small", start: "10", duration: "5" },
+      { scene: "small", start: "15", duration: "0.3" },
+    ],
+  });
+  const [first = "", second = "", many = "", short = ""] = await talk(page, [
+    { name: "aq_render_frames", input: { times: ["0", "2"] } },
+    { name: "aq_render_frames", input: { times: ["7"] } },
+    { name: "aq_render_frames", input: { range: { from: "10", to: "15" }, count: 8 } },
+    { name: "aq_render_frames", input: { times: ["15.1"] } },
+  ]);
+  // Nobody waits for a scene at a moment it is transparent, and nothing of it can be wrong there.
+  expect(wrongIn(first)).toEqual([]);
+  expect(wrongIn(second)).toEqual([
+    "picture issues: none found, and not known at t=7: the text there was not checked to the end",
+  ]);
+  // What stays wrong is made sure of at each frame, and in a clip that is over right after it too.
+  expect(wrongIn(many)).toEqual([
+    expect.stringMatching(/^- t=10 \(and at 7 more\) text "很小的一行".* is \d+ units high/),
+  ]);
+  expect(wrongIn(short)).toEqual([
+    expect.stringMatching(/^- t=15\.1 text "很小的一行".* is \d+ units high/),
+  ]);
 });
 
 test("the card calls nothing fine that did not run", async ({ page, problems }) => {

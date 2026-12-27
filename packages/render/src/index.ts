@@ -277,7 +277,10 @@ export interface LookedCell {
   readonly texts: readonly LookLayerTexts[];
   /** It is one color or a smooth gradient, with nothing on it. */
   readonly flat?: boolean;
-  /** Something looked wrong with it, and nobody looked again whether that stays. */
+  /**
+   * There may be more wrong with it than what was found: a scene did not say in time what text it
+   * shows, or something looked wrong, and nobody could look again whether that stays.
+   */
   readonly unsettled?: boolean;
   /** The share of its pixels that differ from the moment before it in the look. */
   readonly changed?: number;

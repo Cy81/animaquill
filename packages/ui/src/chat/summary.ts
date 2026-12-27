@@ -208,7 +208,7 @@ export type CheckOfTurn =
   | {
       readonly state: "checked";
       readonly problems: number;
-      /** How many scenes and sounds it was to run and did not, and how many others never ran here. */
+      /** How many scenes and sounds it did not run or measure to the end, and how many never ran here. */
       readonly notRun: number;
       readonly neverRan: number;
       /** Some of what did not run is code this task changed. */
@@ -235,6 +235,7 @@ export function problemsOfTurn(entries: readonly ChatEntry[]): ProblemsOfTurn {
   let check: CheckOfTurn = { state: "none" };
   /** The code the task changed that did not run since, as far as its tools told. */
   let pending: readonly string[] = [];
+  let hasCode = false;
   const stillPending = (unrun: unknown) =>
     Array.isArray(unrun) ? pending.filter((path) => unrun.includes(path)) : pending;
   for (const entry of entries) {
@@ -250,7 +251,11 @@ export function problemsOfTurn(entries: readonly ChatEntry[]): ProblemsOfTurn {
       if (found > 0) check = { state: "looked", problems: found, pending: isPending };
       // A look says less than the check there may be, and nothing of what it did not run or measure.
       else if (!entry.ok || check.state === "checked" || isPending) continue;
-      else if (!isRecord(look.region)) check = { state: "looked", problems: 0, pending: false };
+      else if (!isRecord(look.region) && look.unsure !== true)
+        check = { state: "looked", problems: 0, pending: false };
+      // Where it could not make sure of all it looked at, nor is what an earlier one found fine.
+      else if (look.unsure === true && check.state === "looked" && check.problems === 0)
+        check = { state: hasCode ? "ran" : "none" };
       else if (check.state === "not-run") check = { state: "ran" };
       continue;
     }
@@ -282,6 +287,7 @@ export function problemsOfTurn(entries: readonly ChatEntry[]): ProblemsOfTurn {
         : [],
     );
     if (code.length > 0) {
+      hasCode = true;
       pending = [...new Set([...pending, ...code])];
       check = { state: "not-run" };
     } else if (check.state === "checked" || check.state === "looked" || check.state === "ran")

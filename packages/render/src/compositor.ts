@@ -21,6 +21,7 @@ import {
   type Matrix,
   filesOfLayer,
   type Rect,
+  shownAt,
   showsAt as isOnAt,
 } from "@animaquill/core/view";
 import { Composer, type Context2D } from "./compose.ts";
@@ -1098,7 +1099,8 @@ async function makeStill(seconds: number): Promise<ImageBitmap> {
 /** What the picture that was just painted looks like, small, and where the text on it is. */
 async function glimpseNow(shown: RenderPlan, seconds: number): Promise<GlimpseAnswer> {
   const gray = grayOf(canvas);
-  const texts = (await textsOn(shown, seconds)).flatMap(({ layer, texts: found }) =>
+  const said = await textsOn(shown, seconds);
+  const texts = said.texts.flatMap(({ layer, texts: found }) =>
     found.flatMap((text) => placeText(shown, layer, text, seconds) ?? []),
   );
   return { gray, ...(texts.length > 0 && { texts }) };
@@ -1191,13 +1193,17 @@ function linesOf(layer: RenderLayer): LookLayerTexts | undefined {
   return { layer: layer.id, texts: found, more: false };
 }
 
-/** Where the text on the picture is, of texts and of the pages of scenes, right after it was painted. */
+/**
+ * Where the text on the picture is, of texts and of the pages of scenes, right after it was painted,
+ * and whether every scene that shows said so.
+ */
 async function textsOn(
   shown: RenderPlan,
   seconds: number,
   boxes = false,
-): Promise<LookLayerTexts[]> {
+): Promise<{ readonly texts: LookLayerTexts[]; readonly all: boolean }> {
   const found: LookLayerTexts[] = [];
+  let all = true;
   for (const layer of shown.layers) {
     if (!showsAt(layer, seconds)) continue;
     if (layer.source.kind === "text") {
@@ -1207,8 +1213,10 @@ async function textsOn(
     if (layer.source.kind !== "scene") continue;
     const said = await scenes.textsOf(layer.id, boxes);
     if (said && (said.texts.length > 0 || said.boxes)) found.push({ layer: layer.id, ...said });
+    // One that is transparent now is not waited for, and may not even be open yet.
+    if (!said && shownAt(layer, seconds) > 0) all = false;
   }
-  return found;
+  return { texts: found, all };
 }
 
 /** Whether a layer of its own lies over a part of the picture of another one. */
@@ -1298,8 +1306,6 @@ function withHidden(
 
 /** How much later a look sees whether a text that looks wrong stays that way, in seconds. */
 const LATER = 0.2;
-/** Of the moments of one look, so many get looked at again. */
-const MOST_AGAIN = 4;
 
 /** What the pages of some layers say of their text at another moment of the look. */
 async function textsAt(
@@ -1309,7 +1315,9 @@ async function textsAt(
 ): Promise<ReadonlyMap<string, readonly PageText[]>> {
   const found = new Map<string, readonly PageText[]>();
   loop.wanted = seconds;
-  scenes.follow(settledPlan, seconds, shown);
+  // With all that `paintStill` says: for another `pixelRatio` every scene would start over, and the
+  // page that was just asked would be gone before it answers.
+  scenes.follow(settledPlan, seconds, shown, full);
   for (const id of ids) {
     try {
       (await scenes.exactPicture(id)).release();
@@ -1322,7 +1330,10 @@ async function textsAt(
   return found;
 }
 
-/** Of so many clips a look finds out whether text outside of them, or hard to see, ever shows. */
+/**
+ * Of so many clips a look finds out whether text outside of them, or hard to see, ever shows. A
+ * check of the code runs each scene by itself, and so finds it out of every one.
+ */
 const MOST_OUTSIDE = 2;
 
 /**
@@ -1343,10 +1354,12 @@ async function settleOutside(
     });
     if (!seen.some(({ texts }) => texts.some(({ outside }) => outside))) continue;
     const others: (readonly PageText[] | undefined)[] = seen.map(({ texts }) => texts);
+    const isAsked = settled < MOST_OUTSIDE;
     for (const at of [(start + end) / 2, end - TIME_TOLERANCE * 2]) {
       if (seen.some(({ seconds }) => Math.abs(seconds - at) <= frame * 1.5)) continue;
-      others.push(settled < MOST_OUTSIDE ? (await textsAt(shown, at, [id])).get(id) : undefined);
+      others.push(isAsked ? (await textsAt(shown, at, [id])).get(id) : undefined);
     }
+    const isSilent = isAsked && others.includes(undefined);
     settled += 1;
     const stays = (text: PageText) =>
       others.every((texts) => {
@@ -1360,8 +1373,11 @@ async function settleOutside(
         );
       });
     for (const [index, cell] of cells.entries()) {
+      const said = cell.texts.find(({ layer }) => layer === id);
+      const isUnsure = isSilent && said?.texts.some(({ outside }) => outside) === true;
       cells[index] = {
         ...cell,
+        ...(isUnsure && { unsettled: true }),
         texts: cell.texts.map((each) =>
           each.layer === id
             ? {
@@ -1421,7 +1437,6 @@ async function lookAgain(
   cells: LookedCell[],
   check: LookCheck,
 ): Promise<void> {
-  let again = 0;
   for (const [index, { seconds }] of moments.entries()) {
     const { texts } = cells[index] as LookedCell;
     if (texts.length === 0) continue;
@@ -1429,21 +1444,19 @@ async function lookAgain(
       pictureIssues(placeTexts(shown, seconds, texts), shown.stage, check),
     );
     if (layers.size === 0) continue;
-    again += 1;
     const wanted = shown.layers.filter(({ id }) => layers.has(id));
     const later = Math.min(...wanted.map(({ end }) => end)) - TIME_TOLERANCE * 2;
     const at = seconds + LATER < later ? seconds + LATER : Math.max(0, seconds - LATER);
-    const isAsked = again <= MOST_AGAIN;
-    const after = isAsked
-      ? await textsAt(
-          shown,
-          at,
-          wanted.map(({ id }) => id),
-        )
-      : new Map<string, readonly PageText[]>();
+    const after = await textsAt(
+      shown,
+      at,
+      wanted.map(({ id }) => id),
+    );
+    // What is wrong here gets no word below without an answer, and may be wrong all the same.
+    const isUnsure = wanted.some(({ id }) => !after.has(id));
     cells[index] = {
       ...(cells[index] as LookedCell),
-      ...(!isAsked && { unsettled: true }),
+      ...(isUnsure && { unsettled: true }),
       texts: texts.map((each) =>
         layers.has(each.layer)
           ? { ...each, texts: markMoving(each.texts, after.get(each.layer)) }
@@ -1486,7 +1499,8 @@ async function answerLook(data: Extract<ToCompositor, { type: "look" }>): Promis
       await paintStill(seconds);
       const place = places[index] as (typeof places)[number];
       painter.drawImage(canvas, place.x, place.y, place.width, place.height);
-      let texts = data.texts || motion ? await textsOn(shown, seconds, motion) : [];
+      const said = data.texts || motion ? await textsOn(shown, seconds, motion) : undefined;
+      let texts = said?.texts ?? [];
       if (!check && !motion) {
         cells.push({ texts });
         continue;
@@ -1501,6 +1515,7 @@ async function answerLook(data: Extract<ToCompositor, { type: "look" }>): Promis
       cells.push({
         texts,
         ...(check && isFlat(pixels.data, size.width, size.height) && { flat: true }),
+        ...(check && said?.all === false && { unsettled: true }),
         ...(changed !== undefined && { changed }),
       });
     }

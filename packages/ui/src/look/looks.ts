@@ -827,8 +827,9 @@ export class FrameLooks {
         texts: true,
         check,
       });
-      this.#options.checked?.(scene, revision);
       const seen = moments.map((_, at) => momentOf(result.cells[at] ?? { texts: [] }));
+      // One that is not checked to the end stays to be checked.
+      if (!seen.some(({ unsettled }) => unsettled)) this.#options.checked?.(scene, revision);
       const ran = { ...what, problems: heard.problems, ran: true, moments: seen } as const;
       return { ran, isCrowded: false };
     } catch (error) {

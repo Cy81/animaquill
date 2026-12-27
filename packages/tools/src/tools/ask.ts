@@ -323,6 +323,7 @@ export const checkRun: ToolDefinition<z.output<typeof CheckParams>> = {
     let listed: readonly ProjectProblem[] = [];
     let known = 0;
     const missed = ran?.missed ?? [];
+    const unsure = ran?.unsure ?? [];
     // A command line runs no code and says so once, not of each.
     const runs = host.run !== undefined || host.ranNow !== undefined;
     const unrun = wantsProblems && runs ? neverRan(host, state) : [];
@@ -347,14 +348,20 @@ export const checkRun: ToolDefinition<z.output<typeof CheckParams>> = {
       ].join("; ");
       const all = missed.length + (ran?.scenes ?? 0) + (ran?.sounds ?? 0);
       // Code nobody ran may have anything wrong with it: the numbers after this are not all.
+      const open = [
+        ...(missed.length > 0 ? [`${missed.length} of ${all} did not run`] : []),
+        ...(unsure.length > 0 ? [`the text of ${unsure.length} of ${all} is not known`] : []),
+      ];
       head.unshift(
-        missed.length > 0
-          ? `not all checked, ${missed.length} of ${all} did not run; so far ${text}`
-          : text,
+        open.length > 0 ? `not all checked, ${open.join(" and ")}; so far ${text}` : text,
       );
       for (const { owner, why } of missed.slice(0, MOST_MISSED))
         head.push(`not run: ${owner.kind} ${owner.id}: ${why}`);
       if (missed.length > MOST_MISSED) head.push(`not run: ${missed.length - MOST_MISSED} more`);
+      if (unsure.length > 0) {
+        const names = unsure.map((owner) => `${owner.kind} ${owner.id}`).join(", ");
+        head.push(`ran without its text being checked to the end: ${names}`);
+      }
       const others = unrun.filter(
         ({ kind: what, id }) => !missed.some(({ owner }) => owner.kind === what && owner.id === id),
       );
@@ -405,7 +412,8 @@ export const checkRun: ToolDefinition<z.output<typeof CheckParams>> = {
           total: known,
           unrun: unrunFiles(host, state, caller.changedCode),
           ran: { scenes: ran?.scenes ?? 0, sounds: ran?.sounds ?? 0, moments: ran?.moments ?? 0 },
-          notRun: missed.length,
+          // With what ran and was not checked to the end, which is not fine either.
+          notRun: missed.length + unsure.length,
           neverRan: unrun.filter(
             ({ kind: what, id }) =>
               !missed.some(({ owner }) => owner.kind === what && owner.id === id),

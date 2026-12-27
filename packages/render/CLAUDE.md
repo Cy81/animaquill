@@ -2,7 +2,7 @@
 
 - 预览和导出用同一个合成器，每帧的结果只由时间和输入决定。
 - 转场由 `src/compose.ts` 画，没有转场的图层照旧直接画。
-- 场景的捕获倍率（`capture`，这一刻拍多少像素）和代码读到的 `aq.view.pixelRatio`（成片全尺寸的倍率）是两个数：捕获倍率随时能换，不进场景的键，不重新加载、不跑项目代码。比原计划小或只画一部分的计划要带上 `full`，否则代码画出来的和成片不一样。
+- 场景的捕获倍率（`capture`，这一刻拍多少像素）和代码读到的 `aq.view.pixelRatio`（成片全尺寸的倍率）是两个数：捕获倍率随时能换，不进场景的键，不重新加载、不跑项目代码。比原计划小或只画一部分的计划要带上 `full`，否则代码画出来的和成片不一样；中途有一次没带，场景就全部重开，正在问的那一页没了，答不出来。
 - 场景的一张画面从下到上是背景、放在后面的 canvas、整页 HTML、放在前面的 canvas（`scene/src/runtime/layers.ts`）。canvas 的前后按页面结构算，不看这一帧显示了什么，淡入淡出时才不跳。背景要单独画时由 `stage.ts` 的 `partBackground` 从 body 上分出来，要在请求绘制之前做。
 - 场景的画面哪里有东西（`scene-cover`，长边 96 格，一格是平均的不透明度）由 `src/cover.ts` 从留着的那张画面缩出来，编辑器靠它点穿透明的地方。只给被问手柄的图层，播放时不算；同一层两张至少隔 100 毫秒，算得慢就隔得更久，最后一张一定发。场景到了这一帧却没有画面的（整页藏着时浏览器截不出来），发的是这时看得到的：上一张的；一张都没有就是全空，画着占位图案的（`showsPlaceholder`，开发页的 `?sceneStage=plain` 也算）是全满。缩小要在显卡上做、只读回小图，而且要取平均（`imageSmoothingQuality` 不能是 `low`），否则细线就没了。
 - 显卡会断开，画布和留着的图当场变空。合成器里凡是交出去的成品走 `sendIfWhole`、报失败走 `sendFailure`，先看一眼 `src/graphics-watch.ts` 的探子；断开只说一次 `graphics-lost`，由外面换一个新的合成器。文件读不了一律由 `src/read-failures.ts` 说：解码器比画布先知道显卡断了，不等一下就会怪到好的文件头上。`graphics-watch.ts` 也进做代理的 worker，不要让它引别的。
@@ -19,7 +19,7 @@
 - 播放时，`FrameLoop` 每帧之前先等排着的消息收完（`heard`），只画最新的时刻；少了这一步，慢的电脑会把每个时刻都画一遍，越积越多，场景得不到时间打开。
 - 播放到一个还没有第一张画面的场景时，画面留在上一张（`last-picture.ts`），停着、拖动和导出不留。哪些场景该在跑只由 `scenesNear` 说：合成器和界面的安全记录（`ui/src/preview/link.ts`）用同一个，播放时下一个提前 6 秒打开。
 - SVG 每帧按图形画（`src/images.ts`），不要先栅格化，否则放大就糊。画之前经过 `media/src/svg.ts` 去掉脚本和动画；用 `data:` 地址载入：`blob:` 的带 `foreignObject` 时会污染画布，导出就读不出来。
-- AI 看画面时的标注、总览的拼图和对比的差异都在合成器里画（`src/look.ts`、合成器的 `look` 消息），出来的只有编码后的图。看出毛病的时刻过 0.2 秒再看一次，把还在动的去掉。看不清的字再看片段后半段，轮到它时会亮起来的（颜色或透明度变了）也去掉。
+- AI 看画面时的标注、总览的拼图和对比的差异都在合成器里画（`src/look.ts`、合成器的 `look` 消息），出来的只有编码后的图。看出毛病的时刻过 0.2 秒再看一次，把还在动的去掉；没能再看的标成 `unsettled`，不能说成没有问题。看不清的字再看片段后半段，轮到它时会亮起来的（颜色或透明度变了）也去掉。
 - 倒着读视频用 `src/reverse-reader.ts` 的 `ReverseReader`（问法和 `VideoCursor` 一样，时刻往前走时仍用 `VideoCursor`）：取的是开始时刻**早于**这一刻的最后一帧，不是正好在这一刻的那帧。留着等着显示的帧都是复制品（`frame-copy.ts`：导出留解码器的原格式，预览用 `previewCopyOf`，多半是画面大小的图，用 `standsFor` 带着原来的尺寸，“固定大小”的片段才不会跟着变小），不许留着解码器给的帧，硬件解码器会停住；要留帧的都从 `frame-budget.ts` 领份额，上限是硬的。刚放过的几帧也留着（算在份额里），小步来回不用重解。声音倒着读是 `audio/src/time/resample.ts` 的 `retimed`，它要求从哪里开始读样本的位置都一样：Vorbis 和按毫秒记时间的容器（MKV、WebM）靠 `audio/src/engine/place.ts` 校正，读文件的声音都走 `readSamples`。改这些要跑 `packages/ui/e2e/reverse.spec.ts`（`e2e/fixtures/numbered` 里的视频每帧画着自己的帧号）。
 - 倒放的片段（`isTurned`）由 `VideoReads` 交给 `turned-reader.ts`：平时用 `ReverseReader`，整条时间轴倒着播时换成 `VideoCursor`，定格只用 `VideoCursor`；三种情况取的都是同一帧。
 - 倒放的场景不自己走：播放时也逐帧 `seek`。跑过定时器或 `requestAnimationFrame` 的场景不能往回，连着往回时由 `scene-reel.ts` 一段一段地从头跑，留下画面倒着用，份额和视频同一份预算。凡是让留着的画面过时的改动（值、速度、像素、换了实例）都要 `#endReel`。

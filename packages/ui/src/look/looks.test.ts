@@ -1,6 +1,6 @@
 import { ProjectStore } from "@animaquill/core";
 import { memoryChatImages } from "@animaquill/host";
-import { StillFailed, type FullPicture, type LookSpec } from "@animaquill/render";
+import { StillFailed, type FullPicture, type LookedCell, type LookSpec } from "@animaquill/render";
 import { createProject, writeProject } from "@animaquill/schema";
 import type { LookRequest, RanObject } from "@animaquill/tools";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -46,7 +46,7 @@ function setUp(extra: Partial<FrameLooksOptions> = {}) {
       height: 576,
       ...(spec.lossless && { lossless: new Blob(["png"], { type: "image/png" }) }),
       ...(spec.base && { diff: { image: new Blob(["d"], { type: "image/jpeg" }), ratio: 0.1 } }),
-      cells: spec.cells.map(() => ({ texts: [] })),
+      cells: spec.cells.map((): LookedCell => ({ texts: [] })),
     };
   });
   const notify = vi.fn();
@@ -374,6 +374,29 @@ describe("running code for a check", () => {
     expect(checked.mock.calls.map(([scene]) => scene).toSorted()).toEqual(["a", "b"]);
     expect(disposed).toHaveBeenCalled();
     expect(looks.getSnapshot()).toEqual({ kind: "idle" });
+  });
+
+  it("runs one again that did not say what text it shows", async () => {
+    const checked = vi.fn();
+    const { looks, look } = setUp({ checked });
+    const picture = { image: new Blob(["jpeg"]), width: 1024, height: 576 };
+    look.mockResolvedValueOnce({
+      ...picture,
+      cells: [{ texts: [] }, { texts: [], unsettled: true }],
+    });
+    const check = {
+      state: withScenes(["a"]),
+      scenes: [run("a", 0)],
+      sounds: [],
+      within: 5,
+      check: {},
+    };
+    expect(await looks.run(check)).toMatchObject([
+      { ran: true, moments: [{}, { unsettled: true }] },
+    ]);
+    expect(checked).not.toHaveBeenCalled();
+    await looks.run(check);
+    expect(checked).toHaveBeenCalledTimes(1);
   });
 
   it("does not wait for people for longer than it has, and does not call that a pass", async () => {

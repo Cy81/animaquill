@@ -288,6 +288,32 @@ describe("aq_check_run", () => {
     expect(seen.every(({ except }) => except?.includes("text-contrast"))).toBe(true);
   });
 
+  it("does not call a scene fine that did not say what text it shows, and keeps what was known", async () => {
+    const { call, caller, seen } = runningOn((request) =>
+      request.scenes.map(({ scene, moments }): RanObject => ({
+        kind: "scene",
+        id: scene,
+        ran: true,
+        moments: moments.map((_, index) => ({
+          texts: [],
+          changed: 0.2,
+          ...(index === 1 && { unsettled: true }),
+        })),
+        problems: [],
+      })),
+    );
+    await change(call);
+    caller.beginAnswer();
+    const result = await call("aq_check_run");
+    expect(firstLine(result.text)).toMatch(
+      /^not all checked, the text of 1 of 1 is not known; so far .*; ran 1 scene at 3 moments;/,
+    );
+    expect(result.text).toContain("\nran without its text being checked to the end: scene title\n");
+    expect(result.data).toMatchObject({ ran: { scenes: 1, moments: 3 }, notRun: 1 });
+    // What was found before at that one moment is not over because of this.
+    expect(seen).toHaveLength(2);
+  });
+
   it("tells which changed files did not run, whatever it was asked for", async () => {
     const { call, caller } = runningOn();
     await change(call);
