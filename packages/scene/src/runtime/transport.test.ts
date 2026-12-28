@@ -568,6 +568,17 @@ describe("Transport", () => {
       expect(seen).toEqual([]);
     });
 
+    it("takes no picture that was asked for on the way to a frame, and not taken by then", async () => {
+      const { transport, seen, log, settled } = passed();
+      transport.seek(1, 120);
+      await Promise.resolve();
+      transport.retake();
+      transport.seek(2, 40);
+      await settled();
+      expect(log).toEqual(["replay 2 40"]);
+      expect(seen).toEqual([]);
+    });
+
     it("takes pictures again once it is asked for the very frame it stands on", async () => {
       const { transport, seen, settled } = passed();
       transport.seek(1, 40);
