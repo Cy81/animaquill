@@ -9,6 +9,7 @@ import { dropTarget } from "./growing.ts";
 import { isMadeFile } from "./index.ts";
 import { browserLocalFolders } from "./local-folders.ts";
 import { browserCoverStore } from "./covers.ts";
+import { blobsKnown } from "./known-blobs.ts";
 import { browserOrganizer } from "./organizer.ts";
 import { browserPresence } from "./presence.ts";
 import { browserAgents } from "./agents-browser.ts";
@@ -336,9 +337,10 @@ async function ownCopy(file: Blob): Promise<Blob> {
 }
 
 /**
- * Whether what a record holds can still be read. A file kept as a reference before `ownCopy`, as in
- * a private window, cannot once the file on the disk went or changed: that is a file the project
- * does not have, which people can bring in again, not one that fails wherever it is used.
+ * Whether what a record holds can still be read. It has to be known by now, see `blobsKnown`. A file
+ * kept as a reference before `ownCopy`, as in a private window, cannot be read once the file on the
+ * disk went or changed: that is a file the project does not have, which people can bring in again,
+ * not one that fails wherever it is used.
  */
 async function canRead(file: Blob): Promise<boolean> {
   try {
@@ -349,7 +351,11 @@ async function canRead(file: Blob): Promise<boolean> {
   }
 }
 
-function openMedia(database: () => Promise<IDBDatabase>, project: string): MediaStore {
+function openMedia(
+  database: () => Promise<IDBDatabase>,
+  known: () => Promise<void>,
+  project: string,
+): MediaStore {
   return {
     async put(hash, file) {
       const copy = await ownCopy(file);
@@ -362,6 +368,7 @@ function openMedia(database: () => Promise<IDBDatabase>, project: string): Media
       // What is kept now is what comes back, as large as the file was.
       const read = (await database()).transaction(MEDIA).objectStore(MEDIA).get([project, hash]);
       const kept = (await resultOf<MediaRecord | undefined>(read))?.file;
+      await known();
       if (!kept || kept.size !== file.size || !(await canRead(kept))) {
         throw new Error(`The file ${hash} was not kept as it is`);
       }
@@ -394,6 +401,7 @@ function openMedia(database: () => Promise<IDBDatabase>, project: string): Media
       const request = transaction.objectStore(MEDIA).get([project, hash]);
       const record = await resultOf<MediaRecord | undefined>(request);
       if (!record) return undefined;
+      await known();
       if (await canRead(record.file)) return record.file;
       console.warn("A file kept in this browser cannot be read any more", hash);
       return undefined;
@@ -433,6 +441,7 @@ const hold = (locks: LockManager, name: string) =>
 
 function createLibrary(
   database: () => Promise<IDBDatabase>,
+  known: () => Promise<void>,
   lockManager: () => LockManager | undefined,
   forgetPlaces: (project: string) => Promise<unknown>,
 ): ProjectLibrary {
@@ -567,7 +576,7 @@ function createLibrary(
       const record = await resultOf<ProjectRecord | undefined>(request);
       return openLog(database, id, record?.instance);
     },
-    media: (id) => openMedia(database, id),
+    media: (id) => openMedia(database, known, id),
     async remove(id, { folder = false } = {}) {
       const transaction = (await database()).transaction(allStores, "readwrite");
       const read = transaction.objectStore(PROJECTS).get(id);
@@ -1041,7 +1050,7 @@ export function createHost(
     : browserLocalFolders(database, locks);
   return {
     settings,
-    projects: createLibrary(projects, locks, forget),
+    projects: createLibrary(projects, () => blobsKnown(database), locks, forget),
     address: browserAddress(),
     windowMemory,
     unsent,

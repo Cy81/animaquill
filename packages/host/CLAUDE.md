@@ -9,3 +9,4 @@
 - 读文件夹不要用 `FileSystemDirectoryHandle.values()`：Chrome 不允许的名字（比如 `aux.js`、`~草稿.html`）它不列出来，也不报错，文件就无声丢了。
 - 开始页的收藏、分组、最近打开（`Host.organizer`）存在这个浏览器里，不进项目。改了跑 `src/organizer.test.ts`。
 - 没发出去的话（`Host.unsent`）存 localStorage，同步读写，页面关掉时不丢；旁边的文件（`Host.unsentFiles`）存单独的数据库 `animaquill-unsent`，14 天没人要就清掉。
+- 从 IndexedDB 读出来的 `Blob`，切（`slice`）、拿它拼新的 `Blob` 或者交给会这么做的地方之前，先等 `blobsKnown`（`src/known-blobs.ts`）：不等的话，Chrome 偶尔会关掉整个页面。先读一口、等几毫秒都不算数。只整个读完、做成地址、解成图片或者原样存回去的不用等。

@@ -82,6 +82,7 @@ describe("what everything the editor keeps in the browser is called", () => {
     await host.chatImages?.keys();
     await host.organizer.read();
     await host.covers?.read([project]);
+    await host.projects.media(project).put("hash", new Blob(["a"]));
     const room = host.agentPost?.enter(project, { owned() {}, mail() {}, budget() {} });
     await room?.roster(true);
     room?.budget.add(1);
@@ -100,6 +101,7 @@ describe("what everything the editor keeps in the browser is called", () => {
       "aq-offline-animaquill-exports": 1,
       "aq-offline-animaquill-folders": 1,
       "aq-offline-animaquill-keys": 1,
+      "aq-offline-animaquill-known-blobs": 1,
       "aq-offline-animaquill-organizer": 1,
       "aq-offline-animaquill-saved-folders": 1,
       "aq-offline-animaquill-takes": 1,

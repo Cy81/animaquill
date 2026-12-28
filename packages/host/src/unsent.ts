@@ -1,3 +1,4 @@
+import { blobsKnown } from "./known-blobs.ts";
 import { scoped } from "./scope.ts";
 
 /**
@@ -101,12 +102,14 @@ export function browserUnsentFiles(factory: () => IDBFactory = () => indexedDB):
   return {
     async read(keys) {
       if (keys.length === 0) return [];
-      return within("readonly", async (store) => {
+      const files = await within("readonly", async (store) => {
         const records = await Promise.all(
           keys.map((key) => resultOf(store.get(key) as IDBRequest<FileRecord | undefined>)),
         );
         return records.flatMap((record) => (record?.file instanceof File ? [record.file] : []));
       });
+      if (files.length > 0) await blobsKnown(factory);
+      return files;
     },
     async add(files) {
       if (files.length === 0) return;

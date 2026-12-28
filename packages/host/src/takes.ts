@@ -1,3 +1,4 @@
+import { blobsKnown } from "./known-blobs.ts";
 import { scoped } from "./scope.ts";
 
 /**
@@ -143,6 +144,8 @@ export function browserTakes(
     async pieces(id) {
       const store = (await database()).transaction(PIECES).objectStore(PIECES);
       const found = (await resultOf(store.getAll(piecesOf(id)))) as PieceRecord[];
+      // A file gets made of them.
+      if (found.length > 0) await blobsKnown(factory);
       return found.map(({ data }) => data);
     },
     remove,
