@@ -41,6 +41,16 @@ function setup() {
   const state = { wanted: undefined as string | undefined, comes: true, fails: false };
   /** Lets the decoder give what it was asked for. */
   let decode = () => {};
+  /** What giving a decoder back waits for, if anything. */
+  let ending: Promise<void> | undefined;
+  const holdEnd = () => {
+    let go = () => {};
+    ending = new Promise<void>((resolve) => (go = resolve));
+    return () => {
+      ending = undefined;
+      go();
+    };
+  };
   const ready = vi.fn();
   const reader = new SharpenedReader<Frame, Frame>(inner, {
     wanted: () => state.wanted,
@@ -60,6 +70,7 @@ function setup() {
           async return() {
             log.push(`ends ${time}`);
             ended();
+            await ending;
             return { value: undefined, done: true };
           },
         };
@@ -74,7 +85,7 @@ function setup() {
     decode();
     await settled();
   };
-  return { open, log, state, ready, reader, sizeAt, decoded };
+  return { open, log, state, ready, reader, sizeAt, decoded, holdEnd };
 }
 
 describe("a frame that is larger than the ones that are kept", () => {
@@ -138,6 +149,25 @@ describe("a frame that is larger than the ones that are kept", () => {
     expect(open.has("2 large")).toBe(true);
     expect(await sizeAt(2)).toBe("larger");
     expect(open).toEqual(new Set(["2 small", "2 larger"]));
+  });
+
+  it("counts as read where it is taken before the decoder is given back", async () => {
+    const { log, state, ready, sizeAt, decoded, holdEnd } = setup();
+    state.wanted = "large";
+    await sizeAt(2);
+    const end = holdEnd();
+    await decoded();
+    // Something else has the picture drawn again right then.
+    expect(await sizeAt(2)).toBe("large");
+    expect(ready).not.toHaveBeenCalled();
+    end();
+    await settled();
+    // The panel gets larger.
+    state.wanted = "larger";
+    await sizeAt(2);
+    await decoded();
+    expect(await sizeAt(2)).toBe("larger");
+    expect(log.filter((line) => line === "decodes 2")).toHaveLength(2);
   });
 
   it("is not asked for over and over where it does not come", async () => {

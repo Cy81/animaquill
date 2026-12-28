@@ -113,6 +113,26 @@ describe("the automatic quality", () => {
     }
   });
 
+  it("goes down for slow motion that falls behind, and never up for slow motion that does not", () => {
+    // A quarter of 30 frames a second: 7 of them are all there is to show.
+    const slowed = { ...at(7, 7), slowed: true } as const;
+    const auto = started();
+    scales(auto, [slow, slow, ...times(AUTO_RULES.settle, smooth)]);
+    expect(auto.scale).toBe(0.5);
+    // At normal speed it would be too much again, and that would only show then.
+    expect(scales(auto, [undefined, ...times(60, slowed)]).at(-1)).toBe(0.5);
+    // Not one of those counts for normal speed.
+    expect(scales(auto, times(AUTO_RULES.upAfter - 1, smooth)).at(-1)).toBe(0.5);
+    expect(scales(auto, [smooth])).toEqual([1]);
+    // Nor does it say that the step up was fine: once it fails, the next try takes longer to come.
+    scales(auto, times(60, slowed));
+    scales(auto, [slow, slow, ...times(AUTO_RULES.settle, smooth)]);
+    expect(auto.scale).toBe(0.5);
+    expect(scales(auto, times(AUTO_RULES.upAfter, smooth)).at(-1)).toBe(0.5);
+    const behind = { ...at(3, 7), slowed: true } as const;
+    expect(scales(auto, times(2, behind)).at(-1)).toBe(0.25);
+  });
+
   it("forgets about failed tries once a step up lasted", () => {
     const auto = started();
     const down = [slow, slow, ...times(AUTO_RULES.settle, smooth)];

@@ -1,6 +1,6 @@
 import type { RenderLayer, RenderPlan } from "@animaquill/core";
 import { describe, expect, it } from "vitest";
-import { keptCopyOf, sharpCopyOf } from "./copy-size.ts";
+import { isLowered, keptCopyOf, sharpCopyOf } from "./copy-size.ts";
 import { PREVIEW_FRAMES_BYTES } from "./frame-budget.ts";
 
 const VIDEO = { width: 1920, height: 1080 };
@@ -53,28 +53,54 @@ describe("the size of the frames that are kept", () => {
 
   it("goes by the picture that stands still as long as all between two key frames fits", () => {
     const clip = layer("a");
-    const sizes = { still, moving: quarter, limit };
+    const sizes = { still, moving: quarter, full: VIDEO, limit };
     // Of 1920 by 1080 there is room for 32, of which one shows, one comes next and two did.
-    expect(keptCopyOf(clip, { ...VIDEO, longest: 28 }, planOf(clip), sizes)).toEqual(whole);
-    expect(keptCopyOf(clip, { ...VIDEO, longest: 29 }, planOf(clip), sizes)).toEqual(small);
-    expect(keptCopyOf(clip, { ...VIDEO, longest: 250 }, planOf(clip), sizes)).toEqual(small);
+    expect(keptCopyOf(clip, { ...VIDEO, longest: 28 }, planOf(clip), sizes)).toMatchObject(whole);
+    expect(keptCopyOf(clip, { ...VIDEO, longest: 29 }, planOf(clip), sizes)).toMatchObject(small);
+    expect(keptCopyOf(clip, { ...VIDEO, longest: 250 }, planOf(clip), sizes)).toMatchObject(small);
     // Where both are the same there is nothing to choose.
-    const same = { still, moving: still, limit };
-    expect(keptCopyOf(clip, { ...VIDEO, longest: 250 }, planOf(clip), same)).toEqual(whole);
+    const same = { still, moving: still, full: VIDEO, limit };
+    expect(keptCopyOf(clip, { ...VIDEO, longest: 250 }, planOf(clip), same)).toMatchObject(whole);
   });
 
   it("shares the room with the clips that are read backwards along with it", () => {
     const clip = layer("a");
-    const sizes = { still, moving: quarter, limit };
+    const sizes = { still, moving: quarter, full: VIDEO, limit };
     const keptWith = (...others: RenderLayer[]) =>
       keptCopyOf(clip, { ...VIDEO, longest: 15 }, planOf(clip, ...others), sizes);
-    expect(keptWith()).toEqual(whole);
-    expect(keptWith(layer("b", { start: 8, end: 20 }))).toEqual(small);
+    expect(keptWith()).toMatchObject(whole);
+    expect(keptWith(layer("b", { start: 8, end: 20 }))).toMatchObject(small);
     // The next one gets ready before this one ends.
-    expect(keptWith(layer("b", { start: 10, end: 20 }))).toEqual(small);
-    expect(keptWith(layer("b", { start: 30, end: 40 }))).toEqual(whole);
+    expect(keptWith(layer("b", { start: 10, end: 20 }))).toMatchObject(small);
+    expect(keptWith(layer("b", { start: 30, end: 40 }))).toMatchObject(whole);
     const forwards = layer("b", { time: { zero: 0, direction: 1, speed: 2 } });
     const frozen = layer("c", { time: { zero: 0, direction: -1, speed: 0 } });
-    expect(keptWith(forwards, frozen)).toEqual(whole);
+    expect(keptWith(forwards, frozen)).toMatchObject(whole);
+  });
+
+  it("shrinks them quickly only while they show nowhere but on a picture that moves", () => {
+    const clip = layer("a");
+    const plan = planOf(clip);
+    const kept = (longest: number, sizes: { still: typeof still; moving: typeof still }) =>
+      keptCopyOf(clip, { ...VIDEO, longest }, plan, { ...sizes, full: VIDEO, limit });
+    expect(kept(250, { still, moving: quarter })).toEqual({ ...small, quick: true });
+    expect(kept(10, { still, moving: quarter })).toEqual({ ...whole, quick: false });
+    // The panel gets as small as it plays: the same size, for a picture that stands still as well.
+    expect(kept(250, { still: quarter, moving: quarter })).toEqual({ ...small, quick: false });
+  });
+});
+
+describe("a picture whose quality is lowered", () => {
+  const full = { width: 640, height: 360 };
+
+  it("moves with fewer pixels than the screen shows of the export", () => {
+    const moving = { width: 320, height: 180 };
+    expect(isLowered({ still: { width: 1280, height: 720 }, moving, full })).toBe(true);
+    expect(isLowered({ still: { width: 400, height: 225 }, moving, full })).toBe(true);
+    expect(isLowered({ still: moving, moving, full })).toBe(false);
+  });
+
+  it("is not one that only stands still with more pixels than the export has", () => {
+    expect(isLowered({ still: { width: 1280, height: 720 }, moving: full, full })).toBe(false);
   });
 });

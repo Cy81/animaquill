@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { encodeIn, hashOf } from "./proxy-support.ts";
-import { canCapture, compositor, expect, goTo, test } from "./scene-support.ts";
-import { content, previewAtFullSize } from "./support.ts";
+import { field } from "./property-helpers.ts";
+import { canCapture, clickFirstClip, compositor, expect, goTo, test } from "./scene-support.ts";
+import { content, previewAtFullSize, showTab } from "./support.ts";
 import {
   BARS,
   MOVING,
@@ -160,7 +161,8 @@ test("far apart key frames are decoded once at a low quality, and the one it sto
     };
   });
   const shape = { width: 1920, height: 1080, fps: 30 };
-  // As large as they are in the file, the frames of all 4 seconds take more room than there is.
+  // The encoder puts in key frames of its own for such bars: the most from one to the next are 64.
+  // As large as they are in the file there is room for half of those.
   const bytes = await encodeIn(page, shape, 120, { codec: "avc1.640028", keyEvery: 120 });
   const made = { ...film(bytes, "4", shape), clips: [clip("film", "0", "4")] };
   const large = { id: "large", name: "大屏", width: 1920, height: 1080, fps: "30" };
@@ -207,6 +209,81 @@ test("far apart key frames are decoded once at a low quality, and the one it sto
   expect(after - before).toBe(0);
   await expect.poll(async () => (await softest()).width).toBe(1920);
   await expect.poll(async () => (await softest()).most).toBeLessThanOrEqual(2);
+});
+
+test("a clip that has no room for the frames of one key frame gets the one it stops at as large as it shows now", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await page.context().addInitScript(() => {
+    const made: string[] = [];
+    const counted = Object.assign(window, { made, decoded: 0 });
+    const { transferToImageBitmap } = OffscreenCanvas.prototype;
+    OffscreenCanvas.prototype.transferToImageBitmap = function (this: OffscreenCanvas) {
+      made.push(`${this.width}x${this.height}`);
+      return transferToImageBitmap.call(this);
+    };
+    const { decode } = VideoDecoder.prototype;
+    VideoDecoder.prototype.decode = function (chunk) {
+      counted.decoded += 1;
+      return decode.call(this, chunk);
+    };
+  });
+  const shape = { width: 1920, height: 1080, fps: 30 };
+  // One key frame for all of it: of a single colour, the encoder puts in none of its own.
+  const look = { colour: "#808080" };
+  const bytes = await encodeIn(page, shape, 330, { codec: "avc1.640028", keyEvery: 330, look });
+  const properties = { "transform.scale": 0.2 };
+  const clips = [clip("one", "0", "10", { properties }), clip("two", "10", "10", { properties })];
+  const made = { ...film(bytes, "11", shape), clips, seconds: 20 };
+  const large = { id: "large", name: "大屏", width: 1920, height: 1080, fps: "30" };
+  await open(page, folderOf({ ...made, format: large, commands: [reverse("one", "two")] }));
+  await previewAtFullSize(page);
+  const preview = content(page, "preview");
+  await preview.getByRole("button", { name: "预览画质" }).click();
+  await page.getByRole("radio", { name: /^1\/4/u }).click();
+  await page.keyboard.press("Escape");
+  await clickFirstClip(page);
+  await showTab(page, "properties");
+  const picture = await compositor(page);
+  type Counted = { made: string[]; decoded: number };
+  const decoded = () => picture.evaluate(() => (window as unknown as Counted).decoded);
+  /** Once no more is made: how many copies there were of each size since the last time. */
+  const sizes = async () => {
+    for (let before = -1; ;) {
+      const now =
+        (await decoded()) +
+        (await picture.evaluate(() => (window as unknown as Counted).made.length));
+      if (now === before) break;
+      before = now;
+      await page.waitForTimeout(1000);
+    }
+    const all = await picture.evaluate(() => (window as unknown as Counted).made.splice(0));
+    return (size: string) => all.filter((one) => one === size).length;
+  };
+  await sizes();
+  const before = await decoded();
+  await preview.getByRole("button", { name: "播放", exact: true }).click();
+  await page.waitForTimeout(2000);
+  const after = await decoded();
+  await preview.getByRole("button", { name: "暂停", exact: true }).click();
+  expect(after - before).toBe(0);
+  await sizes();
+  // The next clip gets ready there, and nobody sees it yet: only the first one gets a larger frame.
+  await goTo(page, "0:09/20");
+  expect((await sizes())("480x270")).toBe(1);
+  const knob = content(page, "properties").getByRole("slider", { name: "缩放", exact: true });
+  await knob.focus();
+  const scale = field(page, "缩放");
+  for (let index = 0; index < 60 && (await scale.inputValue()) !== "50%"; index += 1) {
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(40);
+  }
+  await expect(scale).toHaveValue("50%");
+  expect((await sizes())("960x540")).toBeGreaterThan(0);
+  // As large as that also where it goes on from there.
+  await goTo(page, "0:09/10");
+  expect((await sizes())("960x540")).toBe(1);
 });
 
 test("a picture that moves shows each frame for as long backwards", async ({ page }) => {

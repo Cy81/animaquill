@@ -228,6 +228,13 @@ function drawnAt(plan: RenderPlan, { width, height }: Size): RenderPlan {
   return width === plan.width && height === plan.height ? plan : { ...plan, width, height };
 }
 
+/** Whether a property of a clip is about its picture: not its sound, nor an effect of that. */
+function showsOn(layer: RenderLayer, path: string): boolean {
+  if (path.startsWith("audio.")) return false;
+  const of = effectOfPath(path);
+  return !of || layer.effects?.some(({ id }) => id === of.effect) === true;
+}
+
 /** The frame of the compositor, in CSS pixels, and how many pixels of the screen go into one. */
 interface Viewport extends Size {
   readonly ratio: number;
@@ -297,7 +304,7 @@ export class PreviewLink {
   #handlesFor: readonly string[] = [];
   readonly #elements: ElementBoxes | undefined;
   /** What the last plan was drawn at, and what it is while it moves. */
-  #sizes: { readonly drawn: Size; readonly moving: Size } | undefined;
+  #sizes: { readonly drawn: Size; readonly still: Size; readonly moving: Size } | undefined;
   /** The frame of the compositor, once somebody measured it. */
   #viewport: Viewport | undefined;
   /** Whether its frame takes any room on the page. */
@@ -715,14 +722,18 @@ export class PreviewLink {
     const full = { width: plan.width, height: plan.height };
     const { drawn, still, moving, sizes } = this.#sizesOf(full);
     const known = this.#sizes;
-    const isAsLarge = known && isSameSize(drawn, known.drawn) && isSameSize(moving, known.moving);
+    const isAsLarge =
+      known &&
+      isSameSize(drawn, known.drawn) &&
+      isSameSize(still, known.still) &&
+      isSameSize(moving, known.moving);
     if (this.#plan && samePlan(plan, this.#plan) && isAsLarge) {
       // The room for it can be another all the same.
       this.#quality.noteSize(sizes);
       return;
     }
     this.#plan = plan;
-    this.#sizes = { drawn, moving };
+    this.#sizes = { drawn, still, moving };
     this.#layers = new Map(plan.layers.map((layer) => [layer.id, layer]));
     const shows = shownBy(plan);
     this.#scenes = plan.layers.flatMap((layer) => {
@@ -769,6 +780,18 @@ export class PreviewLink {
     return { drawn, still, moving, sizes };
   }
 
+  /** Whether a drag has another value now that shows, other than how loud something is. */
+  #changesPicture(dragged: PreviewedValues): boolean {
+    return [...dragged].some(([id, values]) => {
+      const layer = this.#layers.get(id);
+      const before = this.#dragged?.get(id);
+      return (
+        layer !== undefined &&
+        [...values].some(([path, value]) => value !== before?.get(path) && showsOn(layer, path))
+      );
+    });
+  }
+
   /** Only what changed crosses over, because this happens with every move of a drag. */
   #sendPreview = (): void => {
     if (!this.#ready) return;
@@ -777,8 +800,11 @@ export class PreviewLink {
     if (this.#planned !== this.#store.getState()) this.#sendPlan();
     const dragged = this.#properties.getPreviewed();
     if (dragged !== this.#dragged) {
+      // Only a lower quality makes it worth fewer pixels: without one, all it does is that text gets
+      // softer and sharper again where the preview is larger than the export.
+      if (this.#quality.getSnapshot().scale < 1 && this.#changesPicture(dragged))
+        this.#motion.moved();
       this.#dragged = dragged;
-      if (dragged.size > 0) this.#motion.moved();
     }
     const typed = this.#typing?.getTyped() ?? NOTHING_TYPED;
     const previewed = withTypedValues(this.#properties.getPreviewed(), typed);

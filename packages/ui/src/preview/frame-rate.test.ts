@@ -213,16 +213,18 @@ describe("the meter in the status bar", () => {
     play(true, 0.25);
     run(feed, 1000, 8);
     expect(meter.getSnapshot()).toMatchObject({
-      reading: { painted: 8, fps: 7, dropped: 0, short: false },
+      // The eighth is one that the second before came short of.
+      reading: { painted: 7, fps: 7, dropped: 0, short: false, slowed: true },
     });
     play(true, -0.5);
     run(feed, 1000, 8);
     // That is half of what there was to show.
     expect(meter.getSnapshot()).toMatchObject({
-      reading: { painted: 8, fps: 15, dropped: 7, short: true },
+      reading: { painted: 8, fps: 15, dropped: 7, short: true, slowed: true },
     });
     play(true, 2);
     run(feed, 1000, 28);
+    expect(meter.getSnapshot()).not.toHaveProperty("reading.slowed");
     expect(read.mock.calls.map(([reading]) => reading?.fps)).toEqual([
       undefined,
       7,

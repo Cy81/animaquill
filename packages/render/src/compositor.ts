@@ -26,7 +26,7 @@ import {
 import { Composer, type Context2D } from "./compose.ts";
 import { effectInputSize, fittingRoom } from "./effects/size.ts";
 import { EffectRunner, type EffectStep } from "./effects/run.ts";
-import { keptCopyOf, sharpCopyOf } from "./copy-size.ts";
+import { isLowered, keptCopyOf, sharpCopyOf, type KeptCopy } from "./copy-size.ts";
 import { fileTimeOf, showsAt, type TimedFrame } from "./cursor.ts";
 import { EXPORT_FRAMES_BYTES, FrameBudget, PREVIEW_FRAMES_BYTES } from "./frame-budget.ts";
 import {
@@ -44,7 +44,7 @@ import { FrameLoop, type PendingFrame } from "./frame-loop.ts";
 import { LastPicture } from "./last-picture.ts";
 import { PlaybackHealth } from "./health.ts";
 import type { Corners } from "./transitions/code.ts";
-import { VideoReads, type SpecialReader } from "./reads.ts";
+import { layerById, VideoReads, type SpecialReader } from "./reads.ts";
 import { withChannels } from "./plan.ts";
 import { videoPicture, type Picture, type VideoSampleLike } from "./picture.ts";
 import { passing } from "./shrink.ts";
@@ -408,26 +408,30 @@ let frameBudget: FrameBudget | undefined;
 const budgetOf = () =>
   (frameBudget ??= new FrameBudget(loop.exporting ? EXPORT_FRAMES_BYTES : PREVIEW_FRAMES_BYTES));
 
-/** How large the picture is once it stands still, and while it moves. */
+/** How large the picture is once it stands still, while it moves, and as it would be exported. */
 const sizesOf = (shown: RenderPlan) => ({
   still: stillSize ?? shown,
   moving: movingSize ?? shown,
-  limit: PREVIEW_FRAMES_BYTES,
+  full: full ?? shown,
 });
 
 /** What a clip that plays backwards gets its frames from in the preview. */
-function previewReaderOf(layer: RenderLayer, source: VideoFrames, { width, height }: Size) {
-  // Copies that are too small for a picture that stands still only ever show while it moves.
-  const quick = plan && width < sharpCopyOf(layer, source, plan, stillSize ?? plan).width;
+function previewReaderOf(id: string, source: VideoFrames, { width, height, quick }: KeptCopy) {
   const reader = new ReverseReader(
     source.backwards(),
     (sample: VideoSample) => previewCopyOf(sample, width, height, quick),
     budgetOf(),
     Math.min(pictureBytesOf(width, height), rawBytesOf(source.width, source.height)),
   );
-  /** How large the frame it stops at has to be, where that is larger than the ones it keeps. */
+  /**
+   * How large the frame it stops at has to be, where that is larger than the ones it keeps. By the
+   * clip as it is now: it can get larger while the same ones are kept. One that only gets ready has
+   * nobody to look at it yet, and would take a decoder from those that show.
+   */
   const sharp = (): Size | undefined => {
     if (!plan || stillSize || !movingSize) return undefined;
+    const layer = layerById(plan.layers, id);
+    if (!layer || !showsAt(layer, loop.wanted)) return undefined;
     const size = sharpCopyOf(layer, source, plan, plan);
     return size.width > width ? size : undefined;
   };
@@ -453,11 +457,14 @@ function readerOf(
   if (!isTurned(layer)) return undefined;
   const still = standsStill(layer);
   // An export has the frames as the decoder gave them, a preview as large as they show.
-  const size =
-    loop.exporting || still || !plan ? source : keptCopyOf(layer, source, plan, sizesOf(plan));
-  const { width, height } = size;
+  const size: KeptCopy =
+    loop.exporting || still || !plan
+      ? { width: source.width, height: source.height, quick: false }
+      : keptCopyOf(layer, source, plan, { ...sizesOf(plan), limit: PREVIEW_FRAMES_BYTES });
+  const { width, height, quick } = size;
   return {
-    key: still ? "still" : `back ${width}x${height}`,
+    // Frames that were shrunk quickly are not for a picture that stands still, though as large.
+    key: still ? "still" : `back ${width}x${height}${quick ? " quick" : ""}`,
     open: () =>
       new TurnedReader<VideoPictureFrame>(
         source,
@@ -469,7 +476,7 @@ function readerOf(
                 budgetOf(),
                 rawBytesOf(width, height),
               )
-            : previewReaderOf(layer, source, size),
+            : previewReaderOf(layer.id, source, size),
         still,
       ),
   };
@@ -606,11 +613,12 @@ async function measureKeyFrames(
 
 /**
  * Whether being in time matters more for a video than how even it looks, see `VideoPictureOptions`:
- * where the picture has fewer pixels than once it stands still, which is while it moves, and where
+ * where the picture moves and its quality is lowered, see `isLowered`, and where
  * decoding the video does not keep up while it plays, which only gets worse by halving its frames.
  */
 const isQuick = (file: string): boolean =>
-  stillSize !== undefined || (playing && slowVideos.isSlow(file));
+  (stillSize !== undefined && plan !== undefined && isLowered(sizesOf(plan))) ||
+  (playing && slowVideos.isSlow(file));
 
 /** What reading the frame of a video layer needs, see `videoLayerFrame`. */
 const videoParts: VideoLayerParts<VideoFile, VideoPictureFrame> = {

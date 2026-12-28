@@ -18,6 +18,8 @@ export interface FrameRateReading {
   readonly dropped: number;
   /** Whether people would see it. */
   readonly short: boolean;
+  /** Slower than normal: keeping up with that says nothing about keeping up with normal speed. */
+  readonly slowed?: true;
 }
 
 export type FrameRateSnapshot =
@@ -65,7 +67,8 @@ export class PaintWindow {
     if (span < LEAST_SPAN_MS || !(fps > 0)) return undefined;
     let count = 0;
     for (const time of this.#times) if (time > start && time <= end) count += 1;
-    const painted = Math.round((count * 1000) / span);
+    // One that the second before came short of can make it more than there is to show.
+    const painted = Math.min(Math.round((count * 1000) / span), Math.ceil(fps));
     const dropped = Math.max(Math.round((fps * span) / 1000 - count), 0);
     return { painted, fps, dropped, short: painted < fps * SHORT_OF_RATE };
   }
@@ -181,7 +184,9 @@ export class PreviewFrameRate {
     const feed = this.#feeds.at(-1);
     const fps = this.#playback.getSnapshot().model?.rate.fps;
     if (!feed || this.#since === undefined || fps === undefined) return;
-    const reading = feed.window.read(this.#now(), this.#since, newPlaces(fps, this.#rate));
+    const counted = feed.window.read(this.#now(), this.#since, newPlaces(fps, this.#rate));
+    const reading =
+      counted && Math.abs(this.#rate) < 1 ? { ...counted, slowed: true as const } : counted;
     const current = this.#snapshot;
     if (current.state !== "playing" || !sameReading(current.reading, reading))
       this.#set({ state: "playing", reading });

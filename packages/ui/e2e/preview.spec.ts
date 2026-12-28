@@ -528,7 +528,7 @@ test("the status bar says how many frames the preview really shows", async ({ pa
   await expect(status).toHaveText(/^预览 [1-9]\d*\/30 帧$/);
   await status.hover();
   await expect(
-    page.getByText(/最近 1 秒实际画出 \d+ 帧，项目帧率 30 帧，丢了 \d+ 帧。点击修改画质。$/),
+    page.getByText(/最近 1 秒实际画出 \d+ 帧，该有 30 帧，丢了 \d+ 帧。点击修改画质。$/),
   ).toBeVisible();
   // It opens the same choices as the preview does.
   await status.click();

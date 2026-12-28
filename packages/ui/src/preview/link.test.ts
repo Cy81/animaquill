@@ -517,6 +517,64 @@ describe("the quality of the preview", () => {
     expect(last()?.width).toBe(1600);
   });
 
+  it("stays as sharp as it is for a drag that changes nothing on the picture", () => {
+    vi.useFakeTimers();
+    const { hello, link, quality, preview, ofType } = setup();
+    link.setViewport(1600, 900);
+    hello();
+    quality.choose("quarter");
+    const before = ofType("plan").length;
+    // Of the clip, of its sound, and of an effect of its sound.
+    for (const path of ["audio.volume", "audio.pan", "effect.echo.time"]) {
+      for (const value of [1, 2, 3]) {
+        vi.advanceTimersByTime(20);
+        preview(showing({ opacity: 0.3, [path]: value }));
+      }
+      vi.advanceTimersByTime(200);
+    }
+    expect(ofType("plan")).toHaveLength(before);
+  });
+
+  it("stays as large as it is for a drag where nobody lowered the quality, on a dense screen too", () => {
+    vi.useFakeTimers();
+    const { hello, link, preview, ofType, clock, tick } = setup();
+    link.setViewport(1600, 900, 2);
+    hello();
+    const widths = () => ofType("plan").map(({ plan }) => plan.width);
+    expect(widths()).toEqual([3200]);
+    for (const value of [1, 2, 3]) {
+      vi.advanceTimersByTime(20);
+      preview(showing({ "transform.x": value }));
+    }
+    expect(widths()).toEqual([3200]);
+    preview(new Map());
+    vi.advanceTimersByTime(200);
+    // Playing has no more pixels than the export, as ever.
+    clock.playing = true;
+    tick(0);
+    expect(widths()).toEqual([3200, 1920]);
+  });
+
+  it("says how large it gets once it stands still, also where only that changes", () => {
+    vi.useFakeTimers();
+    const { hello, link, quality, ofType, clock, tick } = setup();
+    link.setViewport(1600, 900);
+    hello();
+    quality.choose("half");
+    clock.playing = true;
+    tick(0);
+    expect(ofType("plan").at(-1)).toMatchObject({
+      plan: { width: 960 },
+      still: { width: 1600, height: 900 },
+    });
+    // The panel gets just as small as it plays.
+    link.setViewport(960, 540);
+    vi.advanceTimersByTime(200);
+    expect(ofType("plan").at(-1)).toMatchObject({ plan: { width: 960 } });
+    expect(ofType("plan").at(-1)).not.toHaveProperty("still");
+    expect(ofType("plan").at(-1)).not.toHaveProperty("moving");
+  });
+
   it("stays as sharp as it was while nobody can see it, without any room or in a hidden page", () => {
     vi.useFakeTimers();
     const { hello, link, quality, fromCompositor, clock, tick, play, frameRate } = setup();

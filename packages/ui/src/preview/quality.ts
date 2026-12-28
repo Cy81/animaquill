@@ -81,7 +81,8 @@ export class AutoQuality {
       this.#settle = Math.max(this.#settle, AUTO_RULES.start);
       return false;
     }
-    if (this.#sinceUp !== undefined) {
+    // Slow motion asks for less. Where even that is too much it goes down, and that is all it says.
+    if (this.#sinceUp !== undefined && !reading.slowed) {
       this.#sinceUp += 1;
       if (this.#sinceUp >= AUTO_RULES.lasts) {
         this.#sinceUp = undefined;
@@ -106,6 +107,7 @@ export class AutoQuality {
       this.#go(lower);
       return true;
     }
+    if (reading.slowed) return false;
     this.#kept.push(reading.painted >= reading.fps * AUTO_RULES.keepsUp);
     const within = Math.round(this.#upAfter * AUTO_RULES.upWithin);
     if (this.#kept.length > within) this.#kept.shift();

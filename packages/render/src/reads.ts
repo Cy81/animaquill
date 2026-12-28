@@ -27,7 +27,7 @@ interface Entry<Frame extends TimedFrame> {
 
 /** Finding a layer by id for each read, many times a second, should not go through the whole plan. */
 const byId = new WeakMap<readonly RenderLayer[], ReadonlyMap<string, RenderLayer>>();
-function layerById(layers: readonly RenderLayer[], id: string): RenderLayer | undefined {
+export function layerById(layers: readonly RenderLayer[], id: string): RenderLayer | undefined {
   let found = byId.get(layers);
   if (!found) {
     found = new Map(layers.map((layer) => [layer.id, layer]));

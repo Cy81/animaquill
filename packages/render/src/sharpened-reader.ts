@@ -99,6 +99,8 @@ export class SharpenedReader<
     const reading = { size, timestamp, end: () => void samples.return().catch(() => {}) };
     this.#reading = reading;
     const isOver = () => this.#reading !== reading;
+    // It can be taken before the decoder is given back, so that `#next` does not tell.
+    let isRead = false;
     const run = async () => {
       try {
         const { value: sample } = await samples.next();
@@ -116,6 +118,7 @@ export class SharpenedReader<
           return;
         }
         this.#next = { size, frame };
+        isRead = true;
       } finally {
         await samples.return();
       }
@@ -127,7 +130,7 @@ export class SharpenedReader<
         if (isOver()) return;
         this.#reading = undefined;
         if (this.#next) this.#parts.ready();
-        else this.#failed = timestamp;
+        else if (!isRead) this.#failed = timestamp;
       });
     this.#ending.add(ending);
   }

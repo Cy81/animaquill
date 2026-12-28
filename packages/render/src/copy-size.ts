@@ -44,6 +44,27 @@ export function sharpCopyOf(
   return previewSizeOf({ width, height }, { width: width * scale, height: height * scale });
 }
 
+/** How large a picture is: once it stands still, while it moves, and as it would be exported. */
+export interface PictureSizes {
+  readonly still: Size;
+  readonly moving: Size;
+  readonly full: Size;
+}
+
+/**
+ * Whether a picture that moves has fewer pixels than people would see of the export, which is what a
+ * lower quality does. That it gets even more than those once it stands still, as on a dense screen,
+ * says nothing about the quality.
+ */
+export const isLowered = ({ still, moving, full }: PictureSizes): boolean =>
+  moving.width < Math.min(still.width, full.width);
+
+/** How large the frames are that are kept, and whether being in time matters more for them. */
+export interface KeptCopy extends Size {
+  /** See `VideoPictureOptions`: for those that only ever show while the picture moves. */
+  readonly quick: boolean;
+}
+
 /** How many clips that play backwards may be read while this one is, along with it. */
 function readAlongWith(layer: RenderLayer, plan: RenderPlan): number {
   const { start, end } = rangeOf(layer);
@@ -68,12 +89,14 @@ export function keptCopyOf(
     readonly longest: number;
   },
   plan: RenderPlan,
-  { still, moving, limit }: { readonly still: Size; readonly moving: Size; readonly limit: number },
-): Size {
-  const sharp = sharpCopyOf(layer, video, plan, still);
+  { limit, ...sizes }: PictureSizes & { readonly limit: number },
+): KeptCopy {
+  const { still, moving } = sizes;
+  const sharp = { ...sharpCopyOf(layer, video, plan, still), quick: false };
   if (still.width === moving.width && still.height === moving.height) return sharp;
   const part = limit / readAlongWith(layer, plan);
   const room = Math.floor(part / pictureBytesOf(sharp.width, sharp.height));
   if (video.longest <= framesThatWait(room)) return sharp;
-  return sharpCopyOf(layer, video, plan, moving);
+  const small = sharpCopyOf(layer, video, plan, moving);
+  return { ...small, quick: small.width < sharp.width && isLowered(sizes) };
 }

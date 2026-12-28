@@ -1,6 +1,8 @@
 import type { Download, Page } from "@playwright/test";
 import { openFile, replaceAll, save } from "./code-support.ts";
+import { encodeIn, hashOf } from "./proxy-support.ts";
 import { canCapture, goTo, openForScenes, openScene, sceneFrames } from "./scene-support.ts";
+import { folderOf, open as openFolder } from "./speed-support.ts";
 import { compositor, content, expect, previewAtFullSize, test } from "./support.ts";
 
 /**
@@ -83,15 +85,19 @@ const pictureOf = async (page: Page) =>
     return { width: canvas.width, hash, small: [...reduced] };
   });
 
-/** The picture once it stopped changing, with this width if there is one. */
-async function settledPicture(page: Page, width?: number) {
+/**
+ * The picture once it stopped changing, with this width if there is one. As wide as the screen has it
+ * is read each time: a window of another size gets its layout in a few steps.
+ */
+async function settledPicture(page: Page, width?: number | "screen") {
   let last = await pictureOf(page);
   await expect
     .poll(
       async () => {
         const before = last;
         last = await pictureOf(page);
-        return (width === undefined || last.width === width) && last.hash === before.hash;
+        const wanted = width === "screen" ? (await widthsOf(page)).screen : (width ?? last.width);
+        return last.width === wanted && last.hash === before.hash;
       },
       { intervals: [300] },
     )
@@ -143,7 +149,7 @@ test("a scene that runs goes on, and shows the same frame with fewer pixels", as
   ]) {
     await page.setViewportSize(size);
     await expect.poll(async () => (await widthsOf(page)).drawn).toBeLessThan(size.width);
-    const picture = await settledPicture(page, (await widthsOf(page)).screen);
+    const picture = await settledPicture(page, "screen");
     const off = picture.small.map((part, index) => Math.abs(part - (full.small[index] ?? 0)));
     expect(off.reduce((sum, part) => sum + part, 0) / off.length).toBeLessThan(4);
   }
@@ -322,7 +328,7 @@ test("an export is the frame of the preview pixel by pixel, whatever quality cam
       .click();
     return bytesOf(await download);
   };
-  const hashOf = (png: Buffer) =>
+  const hashInPreview = (png: Buffer) =>
     page.evaluate(async (base64) => {
       const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
       const frame = new VideoFrame(await createImageBitmap(new Blob([bytes])), { timestamp: 0 });
@@ -333,11 +339,11 @@ test("an export is the frame of the preview pixel by pixel, whatever quality cam
       for (const part of pixels) hash = Math.imul(hash ^ part, 16777619);
       return hash;
     }, png.toString("base64"));
-  expect(await hashOf(await exportNow())).toBe(shown.hash);
+  expect(await hashInPreview(await exportNow())).toBe(shown.hash);
   await choose(page, "1/4");
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect.poll(async () => (await widthsOf(page)).drawn).toBeLessThan(1440);
-  expect(await hashOf(await exportNow())).toBe(shown.hash);
+  expect(await hashInPreview(await exportNow())).toBe(shown.hash);
 });
 
 test("each choice says how large it draws while it plays, and that is what it draws", async ({
@@ -411,4 +417,69 @@ test("a page that nobody looks at does not count as one that cannot keep up", as
   await show("visible");
   await expect(status).toHaveText(/^预览 [1-9]/);
   expect(await quality.innerText()).toBe(before);
+});
+
+test.describe("on a dense screen, where the preview is larger than the export", () => {
+  test.use({ deviceScaleFactor: 2, viewport: { width: 2000, height: 1300 } });
+
+  test("a small video is shrunk evenly while it plays, as long as nobody lowered the quality", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const shape = { width: 1280, height: 720, fps: 30 };
+    const bytes = await encodeIn(page, shape, 180);
+    const film = {
+      name: "数字.mp4",
+      kind: "video",
+      path: "assets/film.mp4",
+      storage: "git",
+      hash: hashOf(bytes),
+      info: { ...shape, fps: "30", duration: "6" },
+    };
+    const source = { kind: "video", media: { asset: "film" } };
+    const properties = { "transform.scale": 0.3 };
+    const clips = [{ id: "film", start: "0", duration: "6", source, properties }];
+    await openFolder(
+      page,
+      folderOf({ assets: { film }, files: { "assets/film.mp4": bytes }, clips }),
+    );
+    const picture = await compositor(page);
+    await picture.evaluate(() => {
+      const seen = Object.assign(window, { halves: 0 });
+      const { drawImage } = OffscreenCanvasRenderingContext2D.prototype;
+      OffscreenCanvasRenderingContext2D.prototype.drawImage = function (
+        this: OffscreenCanvasRenderingContext2D,
+        ...rest: unknown[]
+      ) {
+        if (this.canvas.width === 640) seen.halves += 1;
+        return Reflect.apply(drawImage, this, rest);
+      } as typeof drawImage;
+    });
+    const preview = content(page, "preview");
+    /** How many frames of the video were halved in a second and a half of playing, and at what size. */
+    const played = async () => {
+      await goTo(page, "0:00/00");
+      await preview.getByRole("button", { name: "播放", exact: true }).click();
+      await page.waitForTimeout(700);
+      const read = () =>
+        picture.evaluate(() => {
+          const seen = window as unknown as { halves: number };
+          const halves = seen.halves;
+          seen.halves = 0;
+          return { halves, width: document.querySelector("canvas")?.width };
+        });
+      await read();
+      await page.waitForTimeout(1500);
+      const now = await read();
+      await preview.getByRole("button", { name: "暂停", exact: true }).click();
+      return now;
+    };
+    await choose(page, "全分辨率");
+    const full = await played();
+    // Fewer pixels than it has on the screen, and still all of the export.
+    expect(full.width).toBe(640);
+    expect(full.halves).toBeGreaterThan(0);
+    await choose(page, "1/2");
+    expect(await played()).toEqual({ halves: 0, width: 320 });
+  });
 });
