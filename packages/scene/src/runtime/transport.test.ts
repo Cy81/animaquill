@@ -546,7 +546,10 @@ describe("Transport", () => {
       transport.seek(1, 0);
       await settled();
       transport.play({ frame: 0, at: 0, rate: 1 });
+      // Values that change along the clip come again with every frame of it.
+      transport.refresh();
       await screenFrame(100);
+      transport.refresh();
       await screenFrame(200);
       expect(log).toEqual(["replay 1 0"]);
       expect(seen).toEqual([]);
@@ -563,6 +566,17 @@ describe("Transport", () => {
       await settled();
       expect(log).toEqual(["replay 1 40"]);
       expect(seen).toEqual([]);
+    });
+
+    it("takes pictures again once it is asked for the very frame it stands on", async () => {
+      const { transport, seen, settled } = passed();
+      transport.seek(1, 40);
+      await settled();
+      transport.seek(2, 100);
+      await settled();
+      transport.retake();
+      await settled();
+      expect(seen).toEqual(["drawn 100", "taken 100"]);
     });
 
     it("draws again once it is asked for a frame it can get to after all", async () => {
