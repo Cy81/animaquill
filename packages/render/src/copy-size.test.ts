@@ -1,6 +1,6 @@
 import type { RenderLayer, RenderPlan } from "@animaquill/core";
 import { describe, expect, it } from "vitest";
-import { isLowered, keptCopyOf, sharpCopyOf } from "./copy-size.ts";
+import { copyKeyOf, isLowered, keptCopyOf, sharpCopyOf } from "./copy-size.ts";
 import { PREVIEW_FRAMES_BYTES } from "./frame-budget.ts";
 
 const VIDEO = { width: 1920, height: 1080 };
@@ -85,6 +85,11 @@ describe("the size of the frames that are kept", () => {
       keptCopyOf(clip, { ...VIDEO, longest }, plan, { ...sizes, full: VIDEO, limit });
     expect(kept(250, { still, moving: quarter })).toEqual({ ...small, quick: true });
     expect(kept(10, { still, moving: quarter })).toEqual({ ...whole, quick: false });
+    // Such copies are not for a picture that stands still, though they are as large.
+    const key = copyKeyOf({ ...small, quick: true });
+    expect(copyKeyOf({ ...small, quick: false })).not.toBe(key);
+    expect(copyKeyOf({ ...whole, quick: true })).not.toBe(key);
+    expect(copyKeyOf({ ...small, quick: true })).toBe(key);
     // The panel gets as small as it plays: the same size, for a picture that stands still as well.
     expect(kept(250, { still: quarter, moving: quarter })).toEqual({ ...small, quick: false });
   });

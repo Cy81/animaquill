@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Bubble } from "../app/Bubble.tsx";
 import { Tip } from "../app/Tip.tsx";
 import { useWorkbench } from "../app/context.ts";
+import { shownRates } from "./frame-rate.ts";
 import { playedSize, QUALITY_CHOICES, type QualityChoice, type QualityScale } from "./quality.ts";
 import styles from "./Quality.module.css";
 
@@ -113,9 +114,6 @@ export function QualityButton() {
   );
 }
 
-/** Rounded the way the frame rate of the project is shown. */
-const shownRate = (fps: number) => Number(fps.toFixed(2));
-
 /**
  * How the preview keeps up while it plays, for the right of the status bar: how many frames it
  * really shows of those the project has. It opens the same choices as the button of the preview,
@@ -134,7 +132,7 @@ export function PreviewStatus() {
   const reading = frames.state === "playing" ? frames.reading : undefined;
   // What it opened stays while playing ends.
   if (!size || (!reading && !anchor)) return null;
-  const rate = reading && { painted: reading.painted, fps: shownRate(reading.fps) };
+  const rate = reading && shownRates(reading);
   const value = rate ? t("preview.status.playing", rate) : "";
   const usage = t("preview.status.usage", {
     choice: name(choice, scale),

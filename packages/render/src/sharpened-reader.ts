@@ -4,6 +4,11 @@ import type { ReverseSource } from "./reverse-reader.ts";
 
 /** What a frame that was copied too small gets read again with, larger. */
 export interface Sharpening<Sample extends TimedFrame, Frame extends TimedFrame> {
+  /**
+   * Whether it is in the picture now. One that only gets ready has nobody to look at it, and a larger
+   * frame would take a decoder from those that show.
+   */
+  isSeen(): boolean;
   /** How large it has to be now, by a name, or nothing where the copies are as large as it shows. */
   wanted(): string | undefined;
   readonly source: Pick<ReverseSource<Sample>, "samples">;
@@ -49,17 +54,24 @@ export class SharpenedReader<
     const frame = await this.#reader.at(seconds);
     if (!frame || this.#closed) return frame;
     const { timestamp } = frame;
-    const size = this.#parts.wanted();
+    const isSeen = this.#parts.isSeen();
+    const size = isSeen ? this.#parts.wanted() : undefined;
     if (this.#next) {
       this.#sharp?.frame.close();
       this.#sharp = this.#next;
       this.#next = undefined;
     }
-    if (size === undefined || !isSameTime(this.#sharp?.frame.timestamp, timestamp)) this.#letGo();
+    // Out of the picture it stays for coming back to the same frame, as with one step out and in.
+    const isLargeEnough = isSeen && size === undefined;
+    if (isLargeEnough || !isSameTime(this.#sharp?.frame.timestamp, timestamp)) this.#letGo();
     if (this.#reading?.timestamp !== timestamp || this.#reading.size !== size) this.#stop();
     if (this.#failed !== timestamp) this.#failed = undefined;
-    if (size === undefined) return frame;
-    if (this.#sharp?.size !== size && !this.#reading && this.#failed === undefined) {
+    if (
+      size !== undefined &&
+      this.#sharp?.size !== size &&
+      !this.#reading &&
+      this.#failed === undefined
+    ) {
       this.#read(timestamp, size);
     }
     // One of another size is still better than the small one, until the right one is there.

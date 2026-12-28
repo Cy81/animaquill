@@ -36,8 +36,8 @@ export interface VideoSampleLike {
 export interface VideoPictureOptions {
   readonly standsFor?: VideoSampleLike["standsFor"];
   /**
-   * Drawn small in one go, without halving it first: for a picture that moves with fewer pixels than
-   * the screen has. Halving a frame of 4K takes longer than drawing it, for every frame anew.
+   * Drawn small in one go, without halving it first: for a picture that moves at a lowered quality,
+   * and for a video that decodes too slowly while it plays, see `isQuick` of the compositor. Halving a frame of 4K takes longer than drawing it, for every frame anew.
    */
   readonly quick?: boolean;
   readonly halves?: PassingHalves;

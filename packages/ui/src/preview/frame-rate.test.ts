@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Emitter } from "../workbench/emitter.ts";
-import { PaintWindow, PreviewFrameRate } from "./frame-rate.ts";
+import { PaintWindow, PreviewFrameRate, shownRates } from "./frame-rate.ts";
 
 /** Frames that reached the canvas evenly over the last `ms`, as the compositor tells it. */
 const evenly = (count: number, ms: number) =>
@@ -65,6 +65,14 @@ describe("counting what reached the canvas", () => {
     const window = new PaintWindow();
     window.add(10_000, [Number.NaN, -5, Number.POSITIVE_INFINITY, 10]);
     expect(window.read(10_000, 0, 30)?.painted).toBe(1);
+  });
+});
+
+describe("the two numbers people see", () => {
+  it("are never more frames than there are to show, also at 29.97 of them", () => {
+    expect(shownRates({ painted: 30, fps: 30_000 / 1001 })).toEqual({ painted: 29.97, fps: 29.97 });
+    expect(shownRates({ painted: 29, fps: 30_000 / 1001 })).toEqual({ painted: 29, fps: 29.97 });
+    expect(shownRates({ painted: 30, fps: 30 })).toEqual({ painted: 30, fps: 30 });
   });
 });
 

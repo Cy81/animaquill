@@ -65,6 +65,13 @@ export interface KeptCopy extends Size {
   readonly quick: boolean;
 }
 
+/**
+ * Tells copies from others that cannot stand in for them. Those that were shrunk quickly are not for a
+ * picture that stands still, though they are as large.
+ */
+export const copyKeyOf = ({ width, height, quick }: KeptCopy): string =>
+  `${width}x${height}${quick ? " quick" : ""}`;
+
 /** How many clips that play backwards may be read while this one is, along with it. */
 function readAlongWith(layer: RenderLayer, plan: RenderPlan): number {
   const { start, end } = rangeOf(layer);

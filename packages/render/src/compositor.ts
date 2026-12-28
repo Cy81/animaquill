@@ -26,7 +26,7 @@ import {
 import { Composer, type Context2D } from "./compose.ts";
 import { effectInputSize, fittingRoom } from "./effects/size.ts";
 import { EffectRunner, type EffectStep } from "./effects/run.ts";
-import { isLowered, keptCopyOf, sharpCopyOf, type KeptCopy } from "./copy-size.ts";
+import { copyKeyOf, isLowered, keptCopyOf, sharpCopyOf, type KeptCopy } from "./copy-size.ts";
 import { fileTimeOf, showsAt, type TimedFrame } from "./cursor.ts";
 import { EXPORT_FRAMES_BYTES, FrameBudget, PREVIEW_FRAMES_BYTES } from "./frame-budget.ts";
 import {
@@ -423,19 +423,20 @@ function previewReaderOf(id: string, source: VideoFrames, { width, height, quick
     budgetOf(),
     Math.min(pictureBytesOf(width, height), rawBytesOf(source.width, source.height)),
   );
-  /**
-   * How large the frame it stops at has to be, where that is larger than the ones it keeps. By the
-   * clip as it is now: it can get larger while the same ones are kept. One that only gets ready has
-   * nobody to look at it yet, and would take a decoder from those that show.
-   */
+  /** The clip as it is now: it can get larger while the same frames are kept. */
+  const current = () => plan && layerById(plan.layers, id);
+  /** How large the frame it stops at has to be, where that is larger than the ones it keeps. */
   const sharp = (): Size | undefined => {
-    if (!plan || stillSize || !movingSize) return undefined;
-    const layer = layerById(plan.layers, id);
-    if (!layer || !showsAt(layer, loop.wanted)) return undefined;
+    const layer = current();
+    if (!plan || !layer || stillSize || !movingSize) return undefined;
     const size = sharpCopyOf(layer, source, plan, plan);
     return size.width > width ? size : undefined;
   };
   return new SharpenedReader<VideoSample, CopiedFrame>(reader, {
+    isSeen() {
+      const layer = current();
+      return layer !== undefined && showsAt(layer, loop.wanted);
+    },
     wanted() {
       const size = sharp();
       return size && `${size.width}x${size.height}`;
@@ -461,10 +462,9 @@ function readerOf(
     loop.exporting || still || !plan
       ? { width: source.width, height: source.height, quick: false }
       : keptCopyOf(layer, source, plan, { ...sizesOf(plan), limit: PREVIEW_FRAMES_BYTES });
-  const { width, height, quick } = size;
+  const { width, height } = size;
   return {
-    // Frames that were shrunk quickly are not for a picture that stands still, though as large.
-    key: still ? "still" : `back ${width}x${height}${quick ? " quick" : ""}`,
+    key: still ? "still" : `back ${copyKeyOf(size)}`,
     open: () =>
       new TurnedReader<VideoPictureFrame>(
         source,

@@ -38,6 +38,15 @@ const newPlaces = (fps: number, rate: number): number =>
   Math.abs(rate) < 1 ? Math.floor(fps * Math.abs(rate)) : fps;
 
 /**
+ * The two numbers of a reading as people see them, rounded the way the frame rate of the project is
+ * shown. `painted` is a whole number and 29.97 is not, which would make it more than there is.
+ */
+export function shownRates({ painted, fps }: Pick<FrameRateReading, "painted" | "fps">) {
+  const shown = Number(fps.toFixed(2));
+  return { painted: Math.min(painted, shown), fps: shown };
+}
+
+/**
  * When frames reached the canvas, by the clock of the editor. The compositor says how long ago, so
  * the two clocks never have to agree, and what it said is complete up to when it was heard.
  */

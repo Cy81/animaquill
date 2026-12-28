@@ -38,7 +38,12 @@ function setup() {
     giveUpUnlessLeadsTo: () => true,
     close: async () => letGo(),
   };
-  const state = { wanted: undefined as string | undefined, comes: true, fails: false };
+  const state = {
+    wanted: undefined as string | undefined,
+    seen: true,
+    comes: true,
+    fails: false,
+  };
   /** Lets the decoder give what it was asked for. */
   let decode = () => {};
   /** What giving a decoder back waits for, if anything. */
@@ -53,6 +58,7 @@ function setup() {
   };
   const ready = vi.fn();
   const reader = new SharpenedReader<Frame, Frame>(inner, {
+    isSeen: () => state.seen,
     wanted: () => state.wanted,
     source: {
       samples([time = 0]) {
@@ -149,6 +155,36 @@ describe("a frame that is larger than the ones that are kept", () => {
     expect(open.has("2 large")).toBe(true);
     expect(await sizeAt(2)).toBe("larger");
     expect(open).toEqual(new Set(["2 small", "2 larger"]));
+  });
+
+  it("stays while nobody sees the clip, for coming back to it, and none is read then", async () => {
+    const { log, open, state, sizeAt, decoded } = setup();
+    state.wanted = "large";
+    // One that only gets ready.
+    state.seen = false;
+    expect(await sizeAt(2)).toBe("small");
+    expect(log).toEqual([]);
+    state.seen = true;
+    await sizeAt(2);
+    await decoded();
+    expect(await sizeAt(2)).toBe("large");
+    // One step back out of the clip, which gets ready for the frame it starts with, and in again.
+    state.seen = false;
+    await sizeAt(2);
+    expect(open.has("2 large")).toBe(true);
+    state.seen = true;
+    expect(await sizeAt(2)).toBe("large");
+    expect(log).toEqual(["decodes 2", "ends 2"]);
+    // Another frame lets go of it, also where nobody sees that.
+    state.seen = false;
+    await sizeAt(1);
+    expect(open).toEqual(new Set(["1 small"]));
+    // What is under way when it goes out of the picture ends.
+    state.seen = true;
+    await sizeAt(3);
+    state.seen = false;
+    await sizeAt(3);
+    expect(log.slice(2)).toEqual(["decodes 3", "ends 3"]);
   });
 
   it("counts as read where it is taken before the decoder is given back", async () => {
