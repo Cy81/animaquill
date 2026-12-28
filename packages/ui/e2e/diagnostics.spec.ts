@@ -112,13 +112,13 @@ test("playing from one clip into the next needs no decoder to start", async ({ p
 
   await openPanel(page);
   await press(page, "开始记录");
-  const preview = content(page, "preview");
-  await preview.getByRole("button", { name: "播放", exact: true }).click();
-  await expect(preview.locator("output")).toContainText("0:03/", { timeout: 8000 });
-  await preview.getByRole("button", { name: "暂停", exact: true }).click();
-  await page.waitForTimeout(700);
+  const play = content(page, "preview").getByRole("button", { name: "播放", exact: true });
+  await play.click();
+  await expect(play).toBeHidden();
+  // To its end: a busy machine is there before anybody could stop it.
+  await expect(play).toBeVisible({ timeout: 20_000 });
   const report = JSON.parse(await finishAndRead(page));
-  // Around where one ends and the other starts. A busy machine stops late, back at the start by then.
+  // Around where one ends and the other starts: at the end it goes back to the start.
   const started = report.events.filter(
     ({ kind, cold, seconds }: { kind: string; cold?: number; seconds: number }) =>
       kind === "frame" && (cold ?? 0) > 0 && seconds >= 1 && seconds < 3,

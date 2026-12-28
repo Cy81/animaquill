@@ -23,6 +23,8 @@ const BONES = 300;
  * the React people get. `AQ_REACT=production scripts/e2e properties-perf.spec.ts` measures with it.
  */
 const MIN_SHARE_OF_FRAMES = 0.4;
+/** As many as the film has: nobody sees more, and an editor that gets more has more to lose. */
+const FILM_FRAMES = 30;
 /** How long the page may stop at most, while playing. Every row drawing again took 730 ms. */
 const LONGEST_TASK_MS = 500;
 /** Rows are there for what is on screen, and not for each of the 1200 properties. */
@@ -108,7 +110,7 @@ async function play(page: Page, name: string): Promise<Played> {
 }
 
 function expectSmooth(played: Played, alone: Played, name: string): void {
-  const frames = alone.framesPerSecond * MIN_SHARE_OF_FRAMES;
+  const frames = Math.min(alone.framesPerSecond, FILM_FRAMES) * MIN_SHARE_OF_FRAMES;
   expect(played.framesPerSecond, name).toBeGreaterThanOrEqual(frames);
   expect(played.longestTaskMs, name).toBeLessThan(LONGEST_TASK_MS);
 }

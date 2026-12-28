@@ -444,9 +444,18 @@ test.describe("in the properties tab", () => {
 
     // One that just went on is open, and its title folds it up at once, while it stands out.
     await showTab(page, "effects");
+    // That is for a moment only, and on a busy machine it is over before anybody could look.
+    const stoodOut = await properties(page).evaluateHandle((element) => {
+      const seen = new Set<string | null>();
+      new MutationObserver(() => {
+        const fresh = element.querySelector("[data-fresh]");
+        if (fresh) seen.add(fresh.getAttribute("aria-label"));
+      }).observe(element, { attributes: true, childList: true, subtree: true });
+      return seen;
+    });
     await item(page, "色温").click();
     await expect(effectsOn(page)).toHaveCount(3);
-    await expect(effectsOn(page).nth(2)).toHaveAttribute("data-fresh", "true");
+    await expect.poll(() => stoodOut.evaluate((seen) => [...seen])).toEqual(["色温"]);
     await heading("色温").click();
     await expect(heading("色温")).toHaveAttribute("aria-expanded", "false", { timeout: 500 });
     await expect(effectsOn(page).nth(2).getByRole("group", { name: "色温" })).toHaveCount(0);

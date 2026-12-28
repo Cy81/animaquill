@@ -1029,22 +1029,24 @@ test.describe("code objects", () => {
     return folder;
   }
 
+  /** Where somebody is, once the scene they are in shows. */
+  const placeOf = async (page: Page, person: string) => {
+    for (const frame of await sceneFrames(page)) {
+      const place = await frame
+        .evaluate((name) => document.body.dataset[name], person)
+        .catch(() => undefined);
+      if (place !== undefined) return place.split(" ").map(Number);
+    }
+    return undefined;
+  };
+
   test("what the pointer is on lights up and is what moves, whatever is selected", async ({
     page,
   }) => {
     await openForScenes(page);
     await importFolder(page, peopleBehind());
     await showTab(page, "properties");
-    const placeOf = async (person: string) => {
-      for (const frame of await sceneFrames(page)) {
-        const place = await frame
-          .evaluate((name) => document.body.dataset[name], person)
-          .catch(() => undefined);
-        if (place !== undefined) return place.split(" ").map(Number);
-      }
-      return undefined;
-    };
-    await expect.poll(() => placeOf("p7")).toEqual([0, 220]);
+    await expect.poll(() => placeOf(page, "p7")).toEqual([0, 220]);
     const picture = content(page, "preview").getByLabel("预览画面上的手柄").first();
     const box = await picture.boundingBox();
     if (!box) throw new Error("no picture");
@@ -1069,7 +1071,7 @@ test.describe("code objects", () => {
     await content(page, "preview").screenshot({ path: test.info().outputPath("other.png") });
     await drag(page, from, { x: from.x, y: from.y + 30 });
     await expect
-      .poll(async () => Math.abs(((await placeOf("p6"))?.[1] ?? 0) - (220 + 30 * per)))
+      .poll(async () => Math.abs(((await placeOf(page, "p6"))?.[1] ?? 0) - (220 + 30 * per)))
       .toBeLessThan(2);
     await expect(field(page, "位置 Y")).toHaveValue("0");
     await expect(page.getByRole("contentinfo")).toContainText("改了“人物 6”的位置");
@@ -1081,7 +1083,7 @@ test.describe("code objects", () => {
     await content(page, "preview").screenshot({ path: test.info().outputPath("title.png") });
     await drag(page, title, { x: title.x, y: title.y - 40 });
     await expectNear(page, "位置 Y", 220 - 40 * per);
-    expect(await placeOf("p7")).toEqual([0, 220]);
+    expect(await placeOf(page, "p7")).toEqual([0, 220]);
   });
 
   for (const { backing, isClear } of [
@@ -1097,6 +1099,7 @@ test.describe("code objects", () => {
       const pen = isClear ? arm.replace("background: #000", "") : arm;
       await importFolder(page, peopleBehind({ "transform.scale": 0.5 }, pen));
       await showTab(page, "properties");
+      await expect.poll(() => placeOf(page, "p7")).toEqual([0, 220]);
       const picture = content(page, "preview").getByLabel("预览画面上的手柄").first();
       const box = await picture.boundingBox();
       if (!box) throw new Error("no picture");

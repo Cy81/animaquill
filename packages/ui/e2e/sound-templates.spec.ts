@@ -101,6 +101,10 @@ test("music and an effect go on tracks of their own with a click each, and the e
     };
     Object.assign(window, { showSaveFilePicker: pick });
   });
+  // Both sounds are made after this, as the mix waits for them. An export does as well, which
+  // `video.spec.ts` looks at, but Playwright holds every new window until it has attached to it, and
+  // what frames send to the page meanwhile is lost: here that was now and then that a sound is made.
+  expect((await heard(page, {})).isError).toBe(false);
   const { rate, samples } = await soundOf(page, await exported(page));
   expect(samples.length / rate).toBeGreaterThan(3.5);
   // Sound all the way, up to where the music ends.

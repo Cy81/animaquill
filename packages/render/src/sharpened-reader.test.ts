@@ -157,6 +157,18 @@ describe("a frame that is larger than the ones that are kept", () => {
     expect(open).toEqual(new Set(["2 small", "2 larger"]));
   });
 
+  it("goes once the ones that are kept are as large as it shows", async () => {
+    const { open, state, sizeAt, decoded } = setup();
+    state.wanted = "large";
+    await sizeAt(2);
+    await decoded();
+    expect(await sizeAt(2)).toBe("large");
+    // The panel got smaller, or it plays on from here.
+    state.wanted = undefined;
+    expect(await sizeAt(2)).toBe("small");
+    expect(open).toEqual(new Set(["2 small"]));
+  });
+
   it("stays while nobody sees the clip, for coming back to it, and none is read then", async () => {
     const { log, open, state, sizeAt, decoded } = setup();
     state.wanted = "large";

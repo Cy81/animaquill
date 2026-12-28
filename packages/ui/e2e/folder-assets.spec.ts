@@ -345,17 +345,25 @@ test.describe("the compositor", () => {
     await expect.poll(() => isBlue(page)).toBe(true);
     // What arrives for the same file now is red all the way: what was read of the old one goes.
     const red = readFileSync(RED).toString("base64");
-    await content(page, "preview")
-      .locator("iframe")
-      .evaluate(
-        (element: HTMLIFrameElement, { id, data }) => {
-          const bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
-          const file = new Blob([bytes], { type: "video/webm" });
-          element.contentWindow?.postMessage({ type: "file", id, file }, "*");
-          element.contentWindow?.postMessage({ type: "seek", seconds: 1.5, jump: true }, "*");
-        },
-        { id: hashOf(RED_BLUE), data: red },
-      );
-    await expect.poll(() => isRed(page)).toBe(true);
+    const sendRed = () =>
+      content(page, "preview")
+        .locator("iframe")
+        .evaluate(
+          (element: HTMLIFrameElement, { id, data }) => {
+            const bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
+            const file = new Blob([bytes], { type: "video/webm" });
+            element.contentWindow?.postMessage({ type: "file", id, file }, "*");
+            element.contentWindow?.postMessage({ type: "seek", seconds: 1.5, jump: true }, "*");
+          },
+          { id: hashOf(RED_BLUE), data: red },
+        );
+    // The editor sends the one of the disk once more when it sees the new file in the folder, which
+    // on a fast computer is only now: red has to come after that.
+    await expect
+      .poll(async () => {
+        await sendRed();
+        return isRed(page);
+      })
+      .toBe(true);
   });
 });
